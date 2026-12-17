@@ -38,7 +38,13 @@ function boot() {
   // Audio & smooth walking controller
   const audio = new DungeonSynthAudio();
   const controller = new WalkController(camera, canvas, world.colliders, (fast) => {
-    const surf = controller.posX > 33.4 ? 'marble' : (controller.posX > 15.2 ? 'bridge' : (controller.posZ < -15.0 ? 'damp' : 'stone'));
+    const px = controller.posX, pz = controller.posZ;
+    let surf = 'stone';
+    if (px < -42.0 && pz > -3.2) surf = 'crypt';
+    else if (px < -24.0) surf = 'flagstone';
+    else if (px > 33.4) surf = 'marble';
+    else if (px > 15.2) surf = 'bridge';
+    else if (pz < -15.0) surf = 'damp';
     audio.playFootstep(fast, surf);
   });
 
@@ -47,6 +53,12 @@ function boot() {
   const enterBtn = $('enter-btn');
   const presetBtn = $('preset-btn');
   const audioBtn = $('audio-btn');
+  const audioMixBtn = $('audio-mix-btn');
+  const audioPanel = $('audio-panel');
+  const musicVolInput = $('music-vol');
+  const musicValLabel = $('music-val');
+  const sfxVolInput = $('sfx-vol');
+  const sfxValLabel = $('sfx-val');
   const proximity = $('proximity');
   const zoneLabel = $('zone-label');
   const discoverCount = $('discover-count');
@@ -84,11 +96,31 @@ function boot() {
     showToast(`ГРАФИКА: ${p.label}`);
   }
 
+  function syncAudioUI() {
+    const st = audio.getState();
+    const mPct = Math.round(st.musicVol * 100);
+    const sPct = Math.round(st.sfxVol * 100);
+    musicVolInput.value = String(mPct);
+    musicValLabel.textContent = `${mPct}%`;
+    sfxVolInput.value = String(sPct);
+    sfxValLabel.textContent = `${sPct}%`;
+    audioBtn.setAttribute('aria-pressed', String(st.enabled));
+    audioBtn.textContent = st.enabled ? (mPct === 0 && sPct > 0 ? '◈  ТОЛЬКО ЗВУКИ' : '♪  ЗВУК ВКЛ') : '♪  ЗВУК ВЫКЛ';
+  }
+
+  // Restore saved split volume preferences
+  try {
+    const sm = localStorage.getItem('cm_music_vol');
+    const ss = localStorage.getItem('cm_sfx_vol');
+    if (sm !== null) audio.setMusicVolume(Number(sm) / 100, false);
+    if (ss !== null) audio.setSfxVolume(Number(ss) / 100, false);
+  } catch { /* ignore storage errors */ }
+  syncAudioUI();
+
   async function toggleAudio() {
     try {
-      const on = await audio.toggle();
-      audioBtn.setAttribute('aria-pressed', String(on));
-      audioBtn.textContent = on ? '♪  ЗВУК ВКЛ' : '♪  ЗВУК ВЫКЛ';
+      await audio.toggle();
+      syncAudioUI();
     } catch {
       showToast('АУДИО НЕДОСТУПНО');
     }
@@ -113,7 +145,7 @@ function boot() {
       const found = world.interactables.filter((i) => i.discovered).length;
       discoverCount.textContent = `${found} / ${world.interactables.length}`;
       if (found === world.interactables.length) {
-        showToast('ВСЕ ВОСЕМЬ ЗАПИСЕЙ АРХИВА ОТКРЫТЫ ✦');
+        showToast(`ВСЕ ${world.interactables.length} ЗАПИСЕЙ АРХИВА ОТКРЫТЫ ✦`);
       }
     }
   }
@@ -151,7 +183,32 @@ function boot() {
 
   audioBtn.addEventListener('click', () => {
     toggleAudio();
-    if (playing && !activeLore) canvas.focus();
+    if (playing && !activeLore && audioPanel.hidden) canvas.focus();
+  });
+
+  audioMixBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = audioPanel.hidden;
+    audioPanel.hidden = !open;
+    audioMixBtn.setAttribute('aria-expanded', String(open));
+    if (open) document.exitPointerLock?.();
+  });
+
+  audioPanel.addEventListener('pointerdown', (e) => e.stopPropagation());
+  audioPanel.addEventListener('click', (e) => e.stopPropagation());
+
+  musicVolInput.addEventListener('input', () => {
+    const v = Number(musicVolInput.value);
+    audio.setMusicVolume(v / 100, true);
+    try { localStorage.setItem('cm_music_vol', String(v)); } catch { /* ignore */ }
+    syncAudioUI();
+  });
+
+  sfxVolInput.addEventListener('input', () => {
+    const v = Number(sfxVolInput.value);
+    audio.setSfxVolume(v / 100, true);
+    try { localStorage.setItem('cm_sfx_vol', String(v)); } catch { /* ignore */ }
+    syncAudioUI();
   });
 
   loreClose.addEventListener('click', closeLore);
@@ -161,6 +218,9 @@ function boot() {
       openLore(nearestItem);
     } else if (e.code === 'Escape' && activeLore) {
       closeLore();
+    } else if (e.code === 'Escape' && !audioPanel.hidden) {
+      audioPanel.hidden = true;
+      audioMixBtn.setAttribute('aria-expanded', 'false');
     } else if (e.code === 'KeyV' && !activeLore) {
       presetIndex = (presetIndex + 1) % RETRO_PRESETS.length;
       updatePreset();

@@ -124,17 +124,23 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask) {
   float hemi = N.y * 0.5 + 0.5;
   vec3 ambient = mix(uAmbientGround, uAmbientSky, hemi) * ao;
 
-  // Soft directional moonlight bounce (Hall 1 North-East windows, dim shadowed Grand Corridor,
-  // lush open zenith glass-dome moonlight inside Conservatory, crisp open-sky silver moonlight on Viaduct,
-  // and royal midnight-violet cosmic twilight inside the East Observatory!)
-  float consT = smoothstep(-13.8, -15.8, wp.z) * (1.0 - smoothstep(8.0, 12.0, wp.x));
+  // Soft directional moonlight & wing-specific ambient palettes:
+  // Hall 1 (cool silver-indigo), Corridor (dim smoky bronze), Conservatory (emerald-teal),
+  // Viaduct (crisp open-sky silver), Observatory (midnight-violet), Great Hall (warm smoky amber-umber),
+  // and Sunken Crypt stairwell (cold damp slate-olive)!
+  float westT = 1.0 - smoothstep(-24.2, -15.6, wp.x);
+  float cryptT = westT * smoothstep(-3.8, -0.2, wp.z) * smoothstep(-50.5, -48.0, wp.x) * (1.0 - smoothstep(-44.3, -42.0, wp.x));
+  float greatT = westT * (1.0 - cryptT);
+  float consT = smoothstep(-13.8, -15.8, wp.z) * (1.0 - smoothstep(8.0, 12.0, wp.x)) * (1.0 - westT);
   float viaT = smoothstep(14.8, 17.5, wp.x) * (1.0 - smoothstep(32.0, 34.5, wp.x));
   float obsT = smoothstep(32.0, 34.8, wp.x);
-  float corrT = (1.0 - consT) * (1.0 - viaT) * (1.0 - obsT) * smoothstep(-8.8, -10.6, wp.z);
+  float corrT = (1.0 - consT) * (1.0 - viaT) * (1.0 - obsT) * (1.0 - westT) * smoothstep(-8.8, -10.6, wp.z);
   ambient = mix(ambient, ambient * vec3(1.02, 0.96, 0.90), corrT * 0.45);
   ambient = mix(ambient, ambient * vec3(0.76, 1.24, 1.12), consT);
   ambient = mix(ambient, ambient * vec3(0.86, 0.96, 1.24), viaT * 0.85);
   ambient = mix(ambient, ambient * vec3(0.92, 0.82, 1.22), obsT * 0.78);
+  ambient = mix(ambient, ambient * vec3(1.24, 0.98, 0.76), greatT * 0.78);
+  ambient = mix(ambient, ambient * vec3(0.68, 0.80, 0.74), cryptT * 0.88);
   vec3 Lmoon = normalize(mix(-uMoonDir, vec3(0.08, 0.92, -0.38), clamp(consT * 0.65 + viaT * 0.45 + obsT * 0.35, 0.0, 0.8)));
   float ndlM = dot(N, Lmoon);
   float wrapM = clamp(ndlM * 0.65 + 0.35, 0.0, 1.0);
@@ -146,9 +152,13 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask) {
   float moonVis = mix(mix(hallMoonVis, corrMoonVis, corrT), 0.88 + 0.16 * clamp(wp.y / 6.0, 0.0, 1.0), consT);
   moonVis = mix(moonVis, 1.08 + 0.14 * clamp(wp.y / 5.0, 0.0, 1.0), viaT);
   moonVis = mix(moonVis, 0.58 + 0.42 * smoothstep(3.0, 10.5, wp.y), obsT);
+  moonVis = mix(moonVis, 0.52 + 0.32 * smoothstep(2.0, 11.0, wp.y), greatT);
+  moonVis = mix(moonVis, 0.18, cryptT);
   vec3 moonTint = mix(uMoonColor, vec3(0.54, 0.86, 0.82), consT * 0.62);
   moonTint = mix(moonTint, vec3(0.66, 0.78, 1.0), viaT * 0.58);
   moonTint = mix(moonTint, vec3(0.72, 0.66, 0.98), obsT * 0.62);
+  moonTint = mix(moonTint, vec3(0.96, 0.72, 0.48), greatT * 0.55);
+  moonTint = mix(moonTint, vec3(0.52, 0.66, 0.58), cryptT * 0.72);
   vec3 diffuse = moonTint * wrapM * moonVis * (0.48 + 0.52 * ao);
 
   // Subtle projected stained-glass moonlight caustics/patterns
@@ -205,24 +215,32 @@ vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
   float mistDist = smoothstep(2.2, 16.0, dist);
   float mistF = clamp(mistH * mistDist * 0.34 * hearthClear, 0.0, 0.36);
 
-  // Subtle upper-vault warm haze near chandelier, smoky twilight in Corridor, emerald-teal dew mist in Conservatory,
-  // crisp abyssal silver-indigo mist over the open-air Viaduct, and deep plum-indigo cosmic haze in Observatory!
-  float consT = smoothstep(-13.8, -15.8, wp.z) * (1.0 - smoothstep(8.0, 12.0, wp.x));
+  // Wing-specific volumetric haze & floor mist
+  float westT = 1.0 - smoothstep(-24.2, -15.6, wp.x);
+  float cryptT = westT * smoothstep(-3.8, -0.2, wp.z) * smoothstep(-50.5, -48.0, wp.x) * (1.0 - smoothstep(-44.3, -42.0, wp.x));
+  float greatT = westT * (1.0 - cryptT);
+  float consT = smoothstep(-13.8, -15.8, wp.z) * (1.0 - smoothstep(8.0, 12.0, wp.x)) * (1.0 - westT);
   float viaT = smoothstep(14.8, 17.5, wp.x) * (1.0 - smoothstep(32.0, 34.5, wp.x));
   float obsT = smoothstep(32.0, 34.8, wp.x);
-  float corrT = (1.0 - consT) * (1.0 - viaT) * (1.0 - obsT) * smoothstep(-8.8, -10.6, wp.z);
+  float corrT = (1.0 - consT) * (1.0 - viaT) * (1.0 - obsT) * (1.0 - westT) * smoothstep(-8.8, -10.6, wp.z);
   float chanDist = length(wp - vec3(0.0, 5.5, 0.0));
   vec3 fogTint = mix(uFogColor, vec3(0.12, 0.10, 0.13), smoothstep(10.0, 2.0, chanDist) * 0.28);
   fogTint = mix(fogTint, vec3(0.075, 0.082, 0.115), corrT * 0.65);
   fogTint = mix(fogTint, vec3(0.05, 0.12, 0.14), consT * 0.72);
   fogTint = mix(fogTint, vec3(0.055, 0.08, 0.16), viaT * 0.78);
   fogTint = mix(fogTint, vec3(0.075, 0.055, 0.145), obsT * 0.80);
+  fogTint = mix(fogTint, vec3(0.13, 0.088, 0.068), greatT * 0.78);
+  fogTint = mix(fogTint, vec3(0.045, 0.068, 0.058), cryptT * 0.88);
+  // Ease fog slightly inside the 31m-long Great Hall so the distant High Throne reads dramatically!
+  fogF *= mix(1.0, 0.74, greatT);
   vec3 mistTint = mix(uMistColor, vec3(0.11, 0.13, 0.18), corrT * 0.55);
   mistTint = mix(mistTint, vec3(0.09, 0.23, 0.22), consT * 0.78);
   mistTint = mix(mistTint, vec3(0.12, 0.17, 0.30), viaT * 0.85);
   mistTint = mix(mistTint, vec3(0.14, 0.10, 0.26), obsT * 0.72);
-  // Deepen nocturnal abyssal chasm fog below the Viaduct & exterior castle foundation skirts (y < -2.0)
-  float abyssF = smoothstep(-2.0, -24.0, wp.y) * 0.82;
+  mistTint = mix(mistTint, vec3(0.18, 0.12, 0.085), greatT * 0.74);
+  mistTint = mix(mistTint, vec3(0.07, 0.11, 0.09), cryptT * 0.86);
+  // Deepen nocturnal abyssal chasm fog below exterior foundation skirts (masked away from y=-1.80 Crypt!)
+  float abyssF = smoothstep(-3.2, -26.0, wp.y) * 0.82 * (1.0 - cryptT * 0.85);
   mistTint = mix(mistTint, vec3(0.06, 0.085, 0.17), abyssF);
   mistF = clamp(mistF + abyssF, 0.0, 0.88);
 

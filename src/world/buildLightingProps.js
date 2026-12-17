@@ -40,17 +40,17 @@ function addHaloSprite(gb, x, y, z, size, r, g, b, alpha, phase, flicker = 1.0) 
 /**
  * Build a hanging two-tier or single-tier Gothic wrought-iron & brass chandelier under a gently swaying pivot!
  */
-function buildChandelier(scene, mats, x, yHang, z, radius, twoTier, rng) {
-  const pivot = new TransformNode(`chandelier_${z}`, scene);
-  pivot.position.set(x, ARCH.VAULT_APEX_Y - 0.15, z);
-  const drop = ARCH.VAULT_APEX_Y - 0.15 - yHang;
+function buildChandelier(scene, mats, x, yHang, z, radius, twoTier, rng, ceilY = ARCH.VAULT_APEX_Y - 0.15) {
+  const pivot = new TransformNode(`chandelier_${x}_${z}`, scene);
+  pivot.position.set(x, ceilY, z);
+  const drop = ceilY - yHang;
 
-  const iron = new GeoBuilder(`ch_iron_${z}`, null);
-  const brass = new GeoBuilder(`ch_brass_${z}`, null);
-  const tracery = new GeoBuilder(`ch_trac_${z}`, null);
-  const wax = new GeoBuilder(`ch_wax_${z}`, null);
-  const flames = new GeoBuilder(`ch_flame_${z}`, null);
-  const halos = new GeoBuilder(`ch_halo_${z}`, null);
+  const iron = new GeoBuilder(`ch_iron_${x}_${z}`, null);
+  const brass = new GeoBuilder(`ch_brass_${x}_${z}`, null);
+  const tracery = new GeoBuilder(`ch_trac_${x}_${z}`, null);
+  const wax = new GeoBuilder(`ch_wax_${x}_${z}`, null);
+  const flames = new GeoBuilder(`ch_flame_${x}_${z}`, null);
+  const halos = new GeoBuilder(`ch_halo_${x}_${z}`, null);
 
   // Heavy suspension chain & carved central drop pendant urn
   iron.addStrut([0, 0, 0], [0, -drop, 0], 0.028, 0.024, 6);
@@ -257,11 +257,14 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
   // Subtle scrying basin mist shimmer halo
   addHaloSprite(halos, 3.45, 1.22, -6.45, 0.65, 0.38, 0.68, 1.0, 0.14, 4.2, 0.25);
 
-  // 5. Grand central two-tier wrought-iron chandelier + two flanking single-tier crown chandeliers!
+  // 5. Hall 1 chandeliers + 3 colossal two-tier wrought-iron wheel chandeliers along the Great Hall spine!
   const chandeliers = [
     buildChandelier(scene, mats, 0, 5.15, 0.0, 1.58, true, rng),
     buildChandelier(scene, mats, 0, 5.75, -5.2, 0.95, false, rng),
     buildChandelier(scene, mats, 0, 5.95, 5.2, 0.95, false, rng),
+    buildChandelier(scene, mats, -33.68, 8.35, -12.20, 2.05, true, rng, 16.55),
+    buildChandelier(scene, mats, -39.92, 8.15, -12.20, 2.18, true, rng, 16.55),
+    buildChandelier(scene, mats, -46.16, 8.35, -12.20, 2.05, true, rng, 16.55),
   ];
 
   // 6. Subtle adult Hogwarts touch: 9 enchanted floating beeswax votive tapers drifting high near apse & nave!
@@ -353,6 +356,19 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
     if (isGold) addMote(x, y, z, rng.range(0.016, 0.036), rng.range(0.18, 0.44), 0, 1.0, 0.84, 0.48, rng());
     else addMote(x, y, z, rng.range(0.018, 0.040), rng.range(0.16, 0.42), 0, 0.76, 0.68, 1.0, rng());
   }
+  // 96 warm golden dust motes & rising hearth embers drifting beneath the Great Hall hammerbeam roof!
+  for (let i = 0; i < 96; i++) {
+    const x = rng.range(-54.5, -25.0);
+    const y = rng.range(0.65, 13.8);
+    const z = rng.range(-20.4, -4.0);
+    const isEmber = rng() < 0.24;
+    if (isEmber) addMote(x, y, z, rng.range(0.015, 0.032), rng.range(0.24, 0.56), 1, 1.0, 0.56, 0.18, rng());
+    else addMote(x, y, z, rng.range(0.018, 0.042), rng.range(0.16, 0.40), 0, 1.0, 0.80, 0.46, rng());
+  }
+  // 24 damp pale-sage subterranean spores drifting in the Crypt stairwell & sarcophagus vista
+  for (let i = 0; i < 24; i++) {
+    addMote(rng.range(-48.4, -43.9), rng.range(-1.4, 2.8), rng.range(-2.2, 8.8), rng.range(0.016, 0.034), rng.range(0.14, 0.34), 0, 0.58, 0.78, 0.64, rng());
+  }
   const dustMesh = dustGb.toMesh(scene, mats.dust);
   if (dustMesh) dustMesh.alphaIndex = 8;
 
@@ -428,6 +444,35 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
     { x: 37.65, y: 2.15, z: -12.20, range: 11.5, r: 1.0, g: 0.58, b: 0.24, base: 3.2, fl: 0.13, sp: 8.4 },
     // 29: Observatory NE & SE braziers + chart tables warm golden glow
     { x: 41.95, y: 2.15, z: -12.20, range: 11.5, r: 1.0, g: 0.60, b: 0.26, base: 3.2, fl: 0.13, sp: 7.9 },
+    // --- West Wing: Great Hall of Ash & Oaths + Sunken Crypt (14 lights, indices 30..43; keeps [5],[11],[17],[25] unmutated!) ---
+    // 30: Ascending West stair gallery warm amber lantern glow
+    { x: -17.85, y: 4.35, z: -12.20, range: 11.5, r: 1.0, g: 0.66, b: 0.30, base: 3.4, fl: 0.10, sp: 6.4 },
+    // 31: Upper Gatehouse Landing lantern & flanking braziers
+    { x: -21.85, y: 5.85, z: -12.20, range: 13.0, r: 1.0, g: 0.68, b: 0.32, base: 3.9, fl: 0.11, sp: 7.1 },
+    // 32: Overlook Terrace & stairhead braziers warm welcome key
+    { x: -26.20, y: 4.85, z: -12.20, range: 15.5, r: 1.0, g: 0.66, b: 0.30, base: 4.4, fl: 0.12, sp: 6.8 },
+    // 33: Overlook Terrace North wing glow
+    { x: -26.00, y: 4.55, z: -6.20, range: 13.5, r: 1.0, g: 0.64, b: 0.28, base: 3.4, fl: 0.11, sp: 7.4 },
+    // 34: Overlook Terrace South wing glow
+    { x: -26.00, y: 4.55, z: -18.20, range: 13.5, r: 1.0, g: 0.64, b: 0.28, base: 3.4, fl: 0.11, sp: 7.0 },
+    // 35: Foot of grand central descending stairs braziers
+    { x: -32.40, y: 3.20, z: -12.20, range: 15.0, r: 1.0, g: 0.62, b: 0.26, base: 4.2, fl: 0.14, sp: 8.1 },
+    // 36: East Giant Wheel Chandelier illuminating banquet tables & hammerbeams
+    { x: -33.68, y: 9.10, z: -12.20, range: 22.0, r: 1.0, g: 0.70, b: 0.34, base: 6.2, fl: 0.08, sp: 5.8 },
+    // 37: Center Giant Wheel Chandelier
+    { x: -39.92, y: 8.95, z: -12.20, range: 24.0, r: 1.0, g: 0.68, b: 0.32, base: 6.8, fl: 0.08, sp: 5.4 },
+    // 38: West Giant Wheel Chandelier
+    { x: -46.16, y: 9.10, z: -12.20, range: 22.0, r: 1.0, g: 0.70, b: 0.34, base: 6.2, fl: 0.08, sp: 6.0 },
+    // 39: North Colossal Roaring Hearth fire key
+    { x: -39.92, y: 1.95, z: -4.85, range: 16.5, r: 1.0, g: 0.48, b: 0.16, base: 6.4, fl: 0.20, sp: 9.2 },
+    // 40: South Colossal Roaring Hearth fire key
+    { x: -39.92, y: 1.95, z: -19.55, range: 16.5, r: 1.0, g: 0.48, b: 0.16, base: 6.4, fl: 0.20, sp: 8.9 },
+    // 41: High Throne Dais & 4 framing cauldrons dramatic amber-gold key
+    { x: -51.40, y: 3.65, z: -12.20, range: 18.0, r: 1.0, g: 0.66, b: 0.30, base: 5.8, fl: 0.13, sp: 7.5 },
+    // 42: High Throne upper stained-glass lancet warm amber wash
+    { x: -53.20, y: 10.60, z: -12.20, range: 18.0, r: 0.98, g: 0.68, b: 0.36, base: 4.8, fl: 0.06, sp: 2.2 },
+    // 43: Sunken Crypt landing & recessed sarcophagus vault torchlight
+    { x: -46.16, y: 0.65, z: 3.85, range: 14.5, r: 0.96, g: 0.62, b: 0.30, base: 4.2, fl: 0.15, sp: 8.4 },
   ].map((l, i) => ({ ...l, intensity: l.base, phase: i * 1.93 }));
 
   return {

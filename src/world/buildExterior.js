@@ -99,10 +99,11 @@ export function buildExterior(scene, mats) {
   addCastleTower(sil, -15, 50, -48, 2.6, 56, 16, []);
   // Far North-East needle spire
   addCastleTower(sil, 22, 56, -48, 4.2, 68, 26, [[15.5, -Math.PI * 0.56]]);
-  // Distant Southern, South-West & West castle turrets visible through the Conservatory glasshouse & Viaduct
-  addCastleTower(sil, -34, -46, -48, 4.0, 62, 22, [[10.0, 0.72]]);
+  // Distant Southern, South-West & West castle turrets (relocated far West of the Great Hall at x=-24..-56!)
+  addCastleTower(sil, -34, -48, -48, 4.0, 62, 22, [[10.0, 0.72]]);
   addCastleTower(sil, 26, -54, -48, 4.4, 64, 24, [[12.0, 2.05], [6.0, 2.05]]);
-  addCastleTower(sil, -42, -16, -48, 3.6, 60, 19, [[8.0, 0.12]]);
+  addCastleTower(sil, -84, -18, -48, 4.2, 66, 22, [[10.5, 0.12]]);
+  addCastleTower(sil, -74, 22, -48, 3.8, 62, 20, [[9.0, -0.45]]);
   addCastleTower(sil, 52, -42, -48, 3.4, 60, 18, [[8.5, 2.1]]);
   sil.resetTint();
 
@@ -123,8 +124,8 @@ export function buildExterior(scene, mats) {
     }
     sil.resetTint();
   };
-  addRidge(125, 11.0, 12.5, 96, [0.95, 1.0, 1.12]);
-  addRidge(72, 2.5, 5.5, 84, [0.68, 0.74, 0.88]);
+  addRidge(168, 13.0, 14.5, 96, [0.95, 1.0, 1.12]);
+  addRidge(108, 3.0, 6.2, 84, [0.68, 0.74, 0.88]);
 
   const silMesh = sil.toMesh(scene, mats.silhouette);
 

@@ -20,7 +20,7 @@
     </div>
     <div class="hud-right">
       <span id="zone-label" class="zone-label">НЕФ ОБСЕРВАТОРИИ</span>
-      <span id="discover-count" class="discover-count" title="Найденные записи">0 / 13</span>
+      <span id="discover-count" class="discover-count" title="Найденные записи">0 / 18</span>
     </div>
   </header>
 
@@ -70,7 +70,22 @@
     </div>
     <div class="hud-buttons">
       <button id="preset-btn" class="btn-chip" type="button" title="Переключить режим графики (V)">◈ &nbsp; ЧЁТКИЙ HD</button>
-      <button id="audio-btn" class="btn-chip" type="button" aria-pressed="false" title="Включить или выключить музыку (M)">♪ &nbsp; ЗВУК ВЫКЛ</button>
+      <div class="audio-wrap">
+        <div id="audio-panel" class="audio-panel" role="region" aria-label="Настройки громкости" hidden>
+          <label class="mix-row" for="music-vol">
+            <span class="mix-label">♪ МУЗЫКА</span>
+            <input id="music-vol" class="mix-slider" type="range" min="0" max="100" step="1" value="60" />
+            <span id="music-val" class="mix-val">60%</span>
+          </label>
+          <label class="mix-row" for="sfx-vol">
+            <span class="mix-label">◈ ЭМБИЕНТ</span>
+            <input id="sfx-vol" class="mix-slider" type="range" min="0" max="100" step="1" value="90" />
+            <span id="sfx-val" class="mix-val">90%</span>
+          </label>
+        </div>
+        <button id="audio-btn" class="btn-chip" type="button" aria-pressed="false" title="Включить или выключить звук (M)">♪ &nbsp; ЗВУК ВЫКЛ</button>
+        <button id="audio-mix-btn" class="btn-chip btn-chip-icon" type="button" aria-expanded="false" aria-controls="audio-panel" title="Раздельная громкость музыки и эмбиента">≡</button>
+      </div>
     </div>
   </footer>
 

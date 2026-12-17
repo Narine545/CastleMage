@@ -6,6 +6,7 @@ import { buildConservatory } from './buildConservatory.js';
 import { buildCorridor } from './buildCorridor.js';
 import { buildExterior } from './buildExterior.js';
 import { buildFurniture } from './buildFurniture.js';
+import { buildGreatHall } from './buildGreatHall.js';
 import { buildHall } from './buildHall.js';
 import { buildLightingProps } from './buildLightingProps.js';
 import { buildObservatory } from './buildObservatory.js';
@@ -35,6 +36,9 @@ export function buildCastleScene(scene) {
     // East Wing: Gothic Viaduct & Eclipse Observatory Tower (Башня Затмений)
     'viaductCobble', 'obsStone', 'obsFloor', 'obsDome', 'obsCopper',
     'obsDarkWood', 'obsBanner', 'obsStarchart', 'obsClockRose',
+    // West Wing: Great Hall of Ash & Oaths + Sunken Crypt
+    'ghStone', 'ghFloor', 'ghTimber', 'ghCarpet', 'ghBanner',
+    'ghCryptStone', 'ghRoofSlate', 'ghGlass',
     // Shared specialty transparent static buckets
     'clearGlass', 'clocheGlass', 'waterJet',
   ];
@@ -45,6 +49,8 @@ export function buildCastleScene(scene) {
   builders.glassRose.defaultAoFn = null;
   builders.obsClockRose.defaultAoFn = null;
   builders.obsBanner.defaultAoFn = null;
+  builders.ghGlass.defaultAoFn = null;
+  builders.ghBanner.defaultAoFn = null;
   builders.consGlass.defaultAoFn = null;
   builders.clearGlass.defaultAoFn = null;
   builders.clocheGlass.defaultAoFn = null;
@@ -72,11 +78,14 @@ export function buildCastleScene(scene) {
   // 2c. Build East Wing: Open-Air Gothic Viaduct & «Башня Затмений» Observatory Rotunda (x = 15.42 .. 46.0)!
   const observatory = buildObservatory(scene, builders, mats, colliders, candleSpots, lanternAnchors);
 
+  // 2d. Build West Wing: Ascending Stairs, Upper Landing, «Великий Зал Пепла и Клятв» & Crypt Stairwell!
+  const greatHall = buildGreatHall(builders, colliders, candleSpots, lanternAnchors, rng);
+
   // 3. Build exterior starry sky dome, distant silhouetted castle spires, mountains & ravens
   const exterior = buildExterior(scene, mats);
 
   // 4. Build chandeliers, floating candles, braziers, flames, halos, god rays, dust motes & flickering light rig
-  const lighting = buildLightingProps(scene, builders, mats, windows, candleSpots, lanternAnchors, rng, observatory.brazierSpots);
+  const lighting = buildLightingProps(scene, builders, mats, windows, candleSpots, lanternAnchors, rng, [...observatory.brazierSpots, ...greatHall.brazierSpots]);
 
   // 5. Compile batched meshes and populate the planar floor MirrorTexture renderList!
   const meshes = {};
@@ -96,6 +105,7 @@ export function buildCastleScene(scene) {
     if (k === 'glass') m.alphaIndex = 2;
     if (k === 'glassRose') m.alphaIndex = 2;
     if (k === 'obsClockRose') m.alphaIndex = 2;
+    if (k === 'ghGlass') m.alphaIndex = 2;
     if (k === 'consGlass') m.alphaIndex = 2;
     if (k === 'clearGlass') m.alphaIndex = 3;
     if (k === 'clocheGlass') m.alphaIndex = 3;
@@ -134,11 +144,16 @@ export function buildCastleScene(scene) {
     fountain: { x: 0.0, y: 1.25, z: -22.20, radius: 3.10 },
     moontree: { x: 0.0, y: 1.65, z: -27.15, radius: 2.75 },
     herbarium: { x: 6.25, y: 1.10, z: -22.20, radius: 2.55 },
-    gate_west: { x: -13.90, y: 1.55, z: -12.20, radius: 2.65 },
+    gate_west: { x: -13.90, y: 1.55, z: -12.85, radius: 2.65 },
     gate_east: { x: 14.10, y: 1.55, z: -12.85, radius: 2.55 },
     viaduct: { x: 24.40, y: 1.35, z: -12.20, radius: 2.85 },
     armillary: { x: 39.80, y: 2.10, z: -12.20, radius: 3.35 },
     astrolabe_clock: { x: 44.30, y: 1.35, z: -12.20, radius: 2.55 },
+    great_stairs: { x: -27.20, y: 3.25, z: -8.20, radius: 2.85 },
+    banquet_hall: { x: -40.20, y: 1.15, z: -10.55, radius: 2.85 },
+    great_hearths: { x: -39.92, y: 1.65, z: -4.95, radius: 3.20 },
+    ash_throne: { x: -52.10, y: 2.35, z: -12.20, radius: 3.35 },
+    crypt_gate: { x: -46.16, y: -0.35, z: 3.30, radius: 2.65 },
   };
   const interactables = LORE_ENTRIES.map((entry) => ({
     ...entry,
@@ -237,7 +252,7 @@ export function buildCastleScene(scene) {
       drawCalls: Object.keys(meshes).length + lighting.chandeliers.length * 6 + 12,
       staticTriangles: totalTris,
       staticVertices: totalVerts,
-      candles: candleSpots.length + 18 + 8 + 8 + lighting.floatingCandles.length,
+      candles: candleSpots.length + 18 + 8 + 8 + 72 + lighting.floatingCandles.length,
     },
   };
 }
@@ -246,6 +261,15 @@ export function buildCastleScene(scene) {
  * Determine evocative Russian room-zone label for HUD based on player position.
  */
 export function getZoneName(x, z) {
+  if (x < -15.4) {
+    if (z > -3.2 && x < -42.5 && x > -49.8) return 'СПУСК В КРИПТУ';
+    if (x >= -20.22) return 'ЗАПАДНЫЙ ПОДЪЁМ';
+    if (x >= -24.32) return 'ВЕРХНИЕ СЕНИ · ПОРТАЛ';
+    if (x >= -27.52) return 'ГАЛЕРЕЯ ГЕРОЛЬДОВ · ТЕРРАСА';
+    if (x <= -48.60) return 'ПРЕСТОЛ ПЕПЛА И КЛЯТВ';
+    if (Math.abs(x + 39.92) < 4.5 && (z > -7.2 || z < -17.2)) return 'ВЕЛИКИЙ ЗАЛ · ОЧАГИ';
+    return 'ВЕЛИКИЙ ЗАЛ ПЕПЛА И КЛЯТВ';
+  }
   if (x > 33.4) {
     if (Math.hypot(x - 39.8, z + 12.2) < 3.1) return 'БАШНЯ ЗАТМЕНИЙ · АРМИЛЛА';
     if (x > 42.6 && Math.abs(z + 12.2) < 2.6) return 'АСТРАЛЬНЫЕ КУРАНТЫ';
@@ -263,7 +287,7 @@ export function getZoneName(x, z) {
   }
   if (z < -14.15) return 'ЮЖНЫЙ ПОРТАЛ · ОРАНЖЕРЕЯ';
   if (z < -10.15) {
-    if (x < -10.2) return 'ЗАПАДНАЯ РЕШЁТКА · БАШНЯ ЧАСОВ';
+    if (x < -10.2) return 'ЗАПАДНЫЕ ВРАТА · ВЕЛИКИЙ ЗАЛ';
     if (x > 10.2) return 'ВОСТОЧНЫЕ ВРАТА · ВИАДУК';
     if (Math.abs(x) < 2.4) return 'ПЕРЕКРЁСТОК ГАЛЕРЕИ';
     return 'ГАЛЕРЕЯ СВОДОВ';

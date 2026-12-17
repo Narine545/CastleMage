@@ -60,8 +60,7 @@ export function roomVertexAO(x, y, z, nx = 0, ny = 0, nz = 0) {
   let ao = 1.0;
 
   // Floor contact darkening (walls, piers, furniture feet)
-  const obsD = Math.hypot(x - 39.80, z + 12.20);
-  const floorBase = z > ARCH.DAIS_Z2 ? ARCH.DAIS_Y : (x > 33.5 ? (obsD < 1.85 ? 0.28 : (obsD < 2.45 ? 0.14 : 0.0)) : 0.0);
+  const floorBase = getFloorHeight(x, z);
   const h = Math.max(0, y - floorBase);
   if (ny < 0.85) {
     ao *= 0.56 + 0.44 * smoothstep(0.0, 0.85, h);
@@ -106,6 +105,11 @@ export function roomVertexAO(x, y, z, nx = 0, ny = 0, nz = 0) {
     const distApex = Math.max(0, y - 9.2) / 5.2;
     ao *= 0.86 + 0.14 * (1.0 - Math.min(1, distApex));
   }
+  // High timber-roof vault darkening inside the Great Hall (x < -24.0, y > 10.0)
+  if (x < -24.0 && y > 10.0) {
+    const distApex = Math.max(0, y - 10.6) / 6.2;
+    ao *= 0.80 + 0.20 * (1.0 - Math.min(1, distApex));
+  }
 
   // Near major Hall 1 piers
   if (z > ARCH.SOUTH_Z - 1.2) {
@@ -126,14 +130,18 @@ export function roomVertexAO(x, y, z, nx = 0, ny = 0, nz = 0) {
 
   ao = Math.min(1.0, Math.max(0.32, ao));
   // Subtle cool indigo shift in Hall 1, smoky warm bronze in Corridor, mossy emerald-teal in Conservatory,
-  // crisp silver-indigo on the open-air Viaduct, and regal midnight-violet in the Observatory!
-  const consT = smoothstep(-13.8, -15.8, z);
+  // crisp silver-indigo on Viaduct, regal midnight-violet in Observatory, warm ember-umber in Great Hall,
+  // and damp slate-olive in the Sunken Crypt stairwell!
+  const westT = 1.0 - smoothstep(-24.2, -15.6, x);
+  const cryptT = westT * smoothstep(-3.8, -0.2, z) * smoothstep(-50.5, -48.0, x) * (1.0 - smoothstep(-44.3, -42.0, x));
+  const greatT = westT * (1.0 - cryptT);
+  const consT = smoothstep(-13.8, -15.8, z) * (1.0 - westT);
   const viaT = smoothstep(14.8, 17.5, x) * (1.0 - smoothstep(32.0, 34.5, x));
   const obsT = smoothstep(32.0, 34.8, x);
-  const corrT = (1.0 - consT) * (1.0 - viaT) * (1.0 - obsT) * smoothstep(-8.8, -10.6, z);
-  const r = ao * (0.90 + 0.10 * ao + 0.03 * corrT - 0.04 * consT - 0.03 * viaT + 0.02 * obsT);
-  const g = ao * (0.93 + 0.07 * ao + 0.01 * corrT + 0.06 * consT + 0.01 * viaT - 0.04 * obsT);
-  const b = ao * (1.03 - 0.03 * ao - 0.05 * corrT - 0.02 * consT + 0.07 * viaT + 0.09 * obsT);
+  const corrT = (1.0 - consT) * (1.0 - viaT) * (1.0 - obsT) * (1.0 - westT) * smoothstep(-8.8, -10.6, z);
+  const r = ao * (0.90 + 0.10 * ao + 0.03 * corrT - 0.04 * consT - 0.03 * viaT + 0.02 * obsT + 0.08 * greatT - 0.09 * cryptT);
+  const g = ao * (0.93 + 0.07 * ao + 0.01 * corrT + 0.06 * consT + 0.01 * viaT - 0.04 * obsT + 0.02 * greatT - 0.02 * cryptT);
+  const b = ao * (1.03 - 0.03 * ao - 0.05 * corrT - 0.02 * consT + 0.07 * viaT + 0.09 * obsT - 0.09 * greatT - 0.04 * cryptT);
   return [r, g, b];
 }
 
@@ -182,6 +190,25 @@ export function isPointInPolygon(x, z, poly) {
  * Floor elevation at (x, z) including the 3 chamfered northern dais steps and flat conservatory wing.
  */
 export function getFloorHeight(x, z) {
+  // West Wing: Ascending Stairs, Upper Landing, Overlook Terrace, Descending Staircase, Throne Dais & Crypt Stairwell
+  if (x < -15.42) {
+    if (z > -3.20 && x < -42.5 && x > -49.8) {
+      if (z >= 0.80) return -1.80;
+      return -1.80 * ((z + 3.20) / 4.00);
+    }
+    if (x >= -20.22) {
+      return 2.16 * ((-15.42 - x) / 4.80);
+    }
+    if (x >= -27.52) return 2.16;
+    if (x >= -32.32 && z >= -14.48 && z <= -9.92) {
+      return 2.16 * (1.0 - (-27.52 - x) / 4.80);
+    }
+    if (x <= -48.60 && z >= -16.80 && z <= -7.60) {
+      if (x <= -50.60) return 0.90;
+      return 0.90 * ((-48.60 - x) / 2.00);
+    }
+    return 0.0;
+  }
   if (z < -8.0) {
     if (x > 33.5) {
       const d = Math.hypot(x - 39.80, z + 12.20);
@@ -227,6 +254,27 @@ export function getRoomPolygon() {
     [-1.22, -8.1],
     [-1.22, -10.2],
     [-14.8, -10.2],
+    // West Gatehouse -> Ascending Stair Gallery -> Upper Landing -> Royal Portal -> Great Hall & Crypt Stairwell
+    [-14.8, -10.84],
+    [-20.22, -10.84],
+    [-20.22, -9.40],
+    [-23.42, -9.40],
+    [-23.42, -10.30],
+    [-24.32, -10.30],
+    [-24.32, -3.20],
+    [-44.36, -3.20],
+    [-44.36, 3.60],
+    [-47.96, 3.60],
+    [-47.96, -3.20],
+    [-55.52, -3.20],
+    [-55.52, -21.20],
+    [-24.32, -21.20],
+    [-24.32, -14.10],
+    [-23.42, -14.10],
+    [-23.42, -15.00],
+    [-20.22, -15.00],
+    [-20.22, -13.56],
+    [-14.8, -13.56],
     [-14.8, -14.2],
     [-1.22, -14.2],
     [-1.22, -15.4],

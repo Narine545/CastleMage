@@ -372,141 +372,44 @@ function buildSealedWingGate(b, xEnd, side, lanternAnchors) {
   );
   b.dressed.addBox(xEnd + outX * (depth * 0.5), 0.015, zc, depth + 0.24, 0.03, hw * 2 + 0.24, 0, 1.8, 0.008);
 
-  // Heavy forged wrought-iron portcullis grille: lowered & sealed on West (side < 0),
-  // DRAMATICALLY RAISED OVERHEAD on East (side > 0) opening the passage to the Viaduct & Observatory!
+  // Heavy forged wrought-iron portcullis grille — DRAMATICALLY RAISED OVERHEAD on both East (Viaduct)
+  // and West (Ascending Stairs -> Great Hall of Ash & Oaths) so both wings are open to explore!
   const xg = xEnd + outX * 0.18;
   const archYAt = (u) => springY + rise * pointedArchY(Math.min(1, Math.abs(u) / hw), 0.86);
-  const isOpen = side > 0;
-  const liftY = isOpen ? 3.26 : 0.0;
+  const liftY = 3.26;
   for (let i = -4; i <= 4; i++) {
     const u = (i / 4.5) * hw;
     const yt = archYAt(u) - 0.02;
     const yb = liftY + 0.04;
     if (yt > yb + 0.12) {
       b.iron.addStrut([xg, yb, zc + u], [xg, yt, zc + u], 0.028, 0.028, 8);
-      // Forged spear-finial spike at bottom (looms menacingly at y ≈ 3.12..3.26 on raised East gate!)
       b.iron.addLathe(xg, liftY + 0.01, zc + u, [[0.006, 0], [0.034, 0.12], [0.024, 0.16]], 6, { smooth: false });
     }
   }
-  const crossYs = isOpen ? [3.42, 3.96] : [0.52, 1.38, 2.24, 3.12, 3.78];
-  for (const hy of crossYs) {
+  for (const hy of [3.42, 3.96]) {
     let uMax = hw - 0.02;
     if (hy > springY) {
       while (uMax > 0.1 && archYAt(uMax) < hy + 0.04) uMax -= 0.04;
     }
     if (uMax > 0.18) b.iron.addBox(xg, hy, zc, 0.048, 0.065, uMax * 2, 0, 1.2, 0.006);
   }
-  if (!isOpen) {
-    // Tarnished brass heraldic name-plate & padlock mounted centrally on the sealed West portcullis
-    b.brass.addBox(xg + inX * 0.035, 1.48, zc, 0.024, 0.22, 0.56, 0, 1.0, 0.006);
-    b.brass.addBox(xg + inX * 0.042, 1.48, zc - 0.24, 0.028, 0.028, 0.028, 0, 1.0, 0.004);
-    b.brass.addBox(xg + inX * 0.042, 1.48, zc + 0.24, 0.028, 0.028, 0.028, 0, 1.0, 0.004);
-    b.iron.addBox(xg + inX * 0.04, 1.18, zc, 0.065, 0.14, 0.10, 0, 1.0, 0.012);
-  } else {
-    // Raised portcullis winch chains descending along the North & South jambs + side brass plaque on pier
-    for (const zs of [-1, 1]) {
-      b.iron.addStrut([xg + inX * 0.06, 0.85, zc + zs * (hw - 0.09)], [xg + inX * 0.06, springY + 0.15, zc + zs * (hw - 0.09)], 0.018, 0.018, 6);
-      b.iron.addLathe(xg + inX * 0.06, 0.72, zc + zs * (hw - 0.09), [[0.045, 0], [0.055, 0.10], [0.032, 0.16]], 8, { smooth: true });
-    }
-    // Framed iron-and-brass plaque mounted on the South pier beside the raised East portcullis (never a bare sticker!)
-    b.iron.addBox(xEnd + inX * 0.024, 1.56, zc - hw - 0.30, 0.026, 0.28, 0.42, 0, 1.0, 0.008);
-    b.brass.addBox(xEnd + inX * 0.036, 1.56, zc - hw - 0.30, 0.020, 0.20, 0.34, 0, 1.0, 0.006);
-    // Solid exterior East end-wall cheeks & upper spandrel (Viaduct connects directly at x = xBack = 15.42!)
-    const xEndFace = xEnd + outX * 0.56;
-    const zMainS = CORR.Z_S - 0.56, zMainN = CORR.Z_N + 0.56;
-    b.corrStone.addQuad([xEndFace, -32.0, zMainS], [xEndFace, -32.0, zc - hw], [xEndFace, CORR.SPRING_Y + 0.08, zc - hw], [xEndFace, CORR.SPRING_Y + 0.08, zMainS], [outX, 0, 0]);
-    b.corrStone.addQuad([xEndFace, -32.0, zc + hw], [xEndFace, -32.0, zMainN], [xEndFace, CORR.SPRING_Y + 0.08, zMainN], [xEndFace, CORR.SPRING_Y + 0.08, zc + hw], [outX, 0, 0]);
-    for (let i = 0; i < archPts.length - 1; i++) {
-      const [ua, ya] = archPts[i], [ub, yb] = archPts[i + 1];
-      b.corrStone.addQuad([xEndFace, ya, zc + ua], [xEndFace, yb, zc + ub], [xEndFace, CORR.SPRING_Y + 0.08, zc + ub], [xEndFace, CORR.SPRING_Y + 0.08, zc + ua], [outX, 0, 0]);
-    }
-    return;
-  }
-
-  // Deep 4.8 m recessed vaulted stone vista extension beyond the portcullis (gives real castle depth!)
-  const extLen = 4.8;
-  const xFar = xBack + outX * extLen;
-  const eHW = hw + 0.08;
-  const xLo = Math.min(xBack, xFar), xHi = Math.max(xBack, xFar);
-  b.corrFloor.addQuad(
-    [xLo, 0, zc - eHW], [xHi, 0, zc - eHW], [xHi, 0, zc + eHW], [xLo, 0, zc + eHW],
-    [0, 1, 0], [[0, 0], [extLen / 2.4, 0], [extLen / 2.4, (eHW * 2) / 1.2], [0, (eHW * 2) / 1.2]]
-  );
+  // Raised portcullis winch chains descending along the North & South jambs + framed brass plaque on side pier
   for (const zs of [-1, 1]) {
-    const wz = zc + zs * eHW;
-    b.corrStone.addQuad([xLo, 0, wz], [xHi, 0, wz], [xHi, springY, wz], [xLo, springY, wz], [0, 0, -zs], [[0, 0], [2, 0], [2, 1.5], [0, 1.5]]);
+    b.iron.addStrut([xg + inX * 0.06, 0.85, zc + zs * (hw - 0.09)], [xg + inX * 0.06, springY + 0.15, zc + zs * (hw - 0.09)], 0.018, 0.018, 6);
+    b.iron.addLathe(xg + inX * 0.06, 0.72, zc + zs * (hw - 0.09), [[0.045, 0], [0.055, 0.10], [0.032, 0.16]], 8, { smooth: true });
   }
-  const eArch = samplePointedArch(eHW, springY, rise + 0.05, 12, 0.86);
-  for (let i = 0; i < eArch.length - 1; i++) {
-    const [ua, ya] = eArch[i], [ub, yb] = eArch[i + 1];
-    b.corrStone.addQuad([xLo, ya, zc + ua], [xHi, ya, zc + ua], [xHi, yb, zc + ub], [xLo, yb, zc + ub], [0, -1, 0]);
-  }
-  // One transverse rib & hanging atmospheric lantern inside the vista extension
-  const xMidExt = xBack + outX * 2.4;
-  b.dressed.addSweptTube(eArch.map(([u, y]) => [xMidExt, y, zc + u]), 0.09, { sides: 8, smooth: true });
-  addGalleryLantern(b, xMidExt, springY + rise - 0.04, zc, 1.25, lanternAnchors, 0.96);
-
-  // Far end wall of extension + unique wing silhouette hint!
-  if (side < 0) {
-    // West: ascending grand stone staircase climbing toward the Clock Tower & Upper Library!
-    for (let st = 0; st < 11; st++) {
-      const sx = xBack + outX * (1.15 + st * 0.32);
-      const sh = (st + 1) * 0.19;
-      b.dressed.addBox(sx, sh * 0.5, zc, 0.34, sh, eHW * 2 - 0.08, 0, 1.6, 0.012);
-    }
-    b.corrStone.addQuad([xFar, 0, zc - eHW], [xFar, 0, zc + eHW], [xFar, springY + rise + 0.1, zc + eHW], [xFar, springY + rise + 0.1, zc - eHW], [inX, 0, 0]);
-    // Distant closed arched oak library door at the top of the stairs (bottom flush on top step y=2.09)
-    b.wood.addBox(xFar + inX * 0.06, 3.12, zc, 0.08, 2.06, 1.56, 0, 1.4, 0.015);
-    b.dressed.addSweptTube(samplePointedArch(0.84, 3.35, 0.88, 12, 0.85).map(([u, y]) => [xFar + inX * 0.10, y, zc + u]), 0.08, { sides: 8, smooth: true });
-  } else {
-    // East: tall glowing moonlit stained-glass lancet window at far end beckoning toward the Old Viaduct!
-    const fhw = 0.88, fy0 = 1.05, fs = 3.10, fr = 1.15;
-    b.corrStone.addQuad([xFar, 0, zc - eHW], [xFar, 0, zc - fhw], [xFar, springY + rise + 0.1, zc - fhw], [xFar, springY + rise + 0.1, zc - eHW], [inX, 0, 0]);
-    b.corrStone.addQuad([xFar, 0, zc + fhw], [xFar, 0, zc + eHW], [xFar, springY + rise + 0.1, zc + eHW], [xFar, springY + rise + 0.1, zc + fhw], [inX, 0, 0]);
-    b.corrStone.addQuad([xFar, 0, zc - fhw], [xFar, 0, zc + fhw], [xFar, fy0, zc + fhw], [xFar, fy0, zc - fhw], [inX, 0, 0]);
-    const fa = samplePointedArch(fhw, fs, fr, 10, 0.88);
-    for (let i = 0; i < fa.length - 1; i++) {
-      b.corrStone.addQuad([xFar, fa[i][1], zc + fa[i][0]], [xFar, fa[i + 1][1], zc + fa[i + 1][0]], [xFar, springY + rise + 0.1, zc + fa[i + 1][0]], [xFar, springY + rise + 0.1, zc + fa[i][0]], [inX, 0, 0]);
-    }
-    const atFar = (u, y, d = 0) => [xFar + outX * d, y, zc + u];
-    addAlignedLancetTracery(b, atFar, fhw, fy0, fs, fr, 0.08, false);
-    b.dressed.addSweptTube(fa.map(([u, y]) => [xFar + inX * 0.06, y, zc + u]), 0.08, { sides: 8 });
-  }
-
-  // Solid outward-facing exterior castle shell wrapping the 4.8 m wing extension & end-wall cheeks (never hollow!)
-  const wallT = 0.50;
-  const zExtS = zc - eHW - wallT, zExtN = zc + eHW + wallT;
-  const xExtEnd = xFar + outX * wallT;
+  const plaqueZ = zc - hw - 0.30;
+  b.iron.addBox(xEnd + inX * 0.024, 1.56, plaqueZ, 0.026, 0.28, 0.42, 0, 1.0, 0.008);
+  b.brass.addBox(xEnd + inX * 0.036, 1.56, plaqueZ, 0.020, 0.20, 0.34, 0, 1.0, 0.006);
+  // Solid exterior end-wall cheeks & upper spandrel grounded to -32 (wing connects directly at x = xBack = ±15.42!)
   const xEndFace = xEnd + outX * 0.56;
-  const xELo = Math.min(xEndFace, xExtEnd), xEHi = Math.max(xEndFace, xExtEnd);
-  const extEave = springY + 0.18;
-  const extApex = springY + rise + 0.45;
-  // Exterior South & North stone walls of the 4.8 m extension + foundation skirt
-  for (const [zw, oz] of [[zExtS, -1], [zExtN, 1]]) {
-    b.corrStone.addQuad(
-      [xELo, -18.0, zw], [xEHi, -18.0, zw], [xEHi, extEave, zw], [xELo, extEave, zw],
-      [0, 0, oz], [[0, 0], [(xEHi - xELo) / uvS, 0], [(xEHi - xELo) / uvS, (extEave + 18) / uvS], [0, (extEave + 18) / uvS]]
-    );
-    b.dressed.addBox((xELo + xEHi) * 0.5, extEave, zw + oz * 0.06, xEHi - xELo + 0.1, 0.20, 0.20, 0, 2.0, 0.02);
-  }
-  // Pitched stone roof over the extension + far gable cap + vertical exterior end face
-  b.corrStone.addQuad([xELo, extEave, zExtS], [xEHi, extEave, zExtS], [xEHi, extApex, zc], [xELo, extApex, zc], [0, 0.72, -0.68], [[0, 0], [2.4, 0], [2.4, 1.4], [0, 1.4]]);
-  b.corrStone.addQuad([xEHi, extEave, zExtN], [xELo, extEave, zExtN], [xELo, extApex, zc], [xEHi, extApex, zc], [0, 0.72, 0.68], [[0, 0], [2.4, 0], [2.4, 1.4], [0, 1.4]]);
-  b.corrStone.addTri([xExtEnd, extEave, zExtS], [xExtEnd, extEave, zExtN], [xExtEnd, extApex, zc], [outX, 0, 0]);
-  if (side < 0) {
-    b.corrStone.addQuad([xExtEnd, -18.0, zExtS], [xExtEnd, -18.0, zExtN], [xExtEnd, extEave, zExtN], [xExtEnd, extEave, zExtS], [outX, 0, 0]);
-  } else {
-    // East end exterior wall keeping the far lancet window open to the night sky!
-    const fhw = 0.88;
-    b.corrStone.addQuad([xExtEnd, -18.0, zExtS], [xExtEnd, -18.0, zc - fhw], [xExtEnd, extEave, zc - fhw], [xExtEnd, extEave, zExtS], [outX, 0, 0]);
-    b.corrStone.addQuad([xExtEnd, -18.0, zc + fhw], [xExtEnd, -18.0, zExtN], [xExtEnd, extEave, zExtN], [xExtEnd, extEave, zc + fhw], [outX, 0, 0]);
-    b.corrStone.addQuad([xExtEnd, -18.0, zc - fhw], [xExtEnd, -18.0, zc + fhw], [xExtEnd, 1.05, zc + fhw], [xExtEnd, 1.05, zc - fhw], [outX, 0, 0]);
-  }
-  // Solid vertical exterior end-wall cheeks closing the main corridor gable face at x = ±15.36 down to foundation!
   const zMainS = CORR.Z_S - 0.56, zMainN = CORR.Z_N + 0.56;
-  b.corrStone.addQuad([xEndFace, -18.0, zMainS], [xEndFace, -18.0, zExtS], [xEndFace, CORR.SPRING_Y + 0.08, zExtS], [xEndFace, CORR.SPRING_Y + 0.08, zMainS], [outX, 0, 0]);
-  b.corrStone.addQuad([xEndFace, -18.0, zExtN], [xEndFace, -18.0, zMainN], [xEndFace, CORR.SPRING_Y + 0.08, zMainN], [xEndFace, CORR.SPRING_Y + 0.08, zExtN], [outX, 0, 0]);
-  b.corrStone.addQuad([xEndFace, extEave, zExtS], [xEndFace, extEave, zExtN], [xEndFace, CORR.SPRING_Y + 0.08, zExtN], [xEndFace, CORR.SPRING_Y + 0.08, zExtS], [outX, 0, 0]);
+  b.corrStone.addQuad([xEndFace, -32.0, zMainS], [xEndFace, -32.0, zc - hw], [xEndFace, CORR.SPRING_Y + 0.08, zc - hw], [xEndFace, CORR.SPRING_Y + 0.08, zMainS], [outX, 0, 0]);
+  b.corrStone.addQuad([xEndFace, -32.0, zc + hw], [xEndFace, -32.0, zMainN], [xEndFace, CORR.SPRING_Y + 0.08, zMainN], [xEndFace, CORR.SPRING_Y + 0.08, zc + hw], [outX, 0, 0]);
+  for (let i = 0; i < archPts.length - 1; i++) {
+    const [ua, ya] = archPts[i], [ub, yb] = archPts[i + 1];
+    b.corrStone.addQuad([xEndFace, ya, zc + ua], [xEndFace, yb, zc + ub], [xEndFace, CORR.SPRING_Y + 0.08, zc + ub], [xEndFace, CORR.SPRING_Y + 0.08, zc + ua], [outX, 0, 0]);
+  }
 }
 
 /**

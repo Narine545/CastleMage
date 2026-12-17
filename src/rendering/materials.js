@@ -89,6 +89,15 @@ export function createMaterialLibrary(scene) {
     obsClockRose: loadTex(scene, './textures/obs_clock_rose.png', { repeat: false, mipNearest: false }),
     obsBanner: loadTex(scene, './textures/obs_banner.png', { repeat: false }),
     obsStarchart: loadTex(scene, './textures/obs_starchart.png', { repeat: false, bilinear: true }),
+    // Unique textures for the West Wing: Great Hall of Ash & Oaths + Sunken Crypt Stairwell
+    ghStone: loadTex(scene, './textures/gh_stone.png'),
+    ghFloor: loadTex(scene, './textures/gh_floor.png'),
+    ghTimber: loadTex(scene, './textures/gh_timber.png'),
+    ghCarpet: loadTex(scene, './textures/gh_carpet.png', { repeat: true }),
+    ghBanner: loadTex(scene, './textures/gh_banner.png', { repeat: false, bilinear: true }),
+    ghGlass: loadTex(scene, './textures/gh_glass.png', { repeat: true, mipNearest: false }),
+    ghCryptStone: loadTex(scene, './textures/gh_crypt_stone.png'),
+    ghRoofSlate: loadTex(scene, './textures/gh_roof_slate.png'),
     // Procedural companion textures
     brass: createBrassTexture(scene),
     iron: createIronTexture(scene),
@@ -369,6 +378,15 @@ export function createMaterialLibrary(scene) {
     obsDarkWood: makeWorldMat('mat_obsDarkWood', tex.wood, { tint: '#543c44', bump: 0.40, spec: 0.32, specPower: 28, roughMix: 0.52, receiveCookie: false }),
     obsBanner: makeWorldMat('mat_obsBanner', tex.obsBanner, { tint: '#f0e8f4', bump: 0.24, spec: 0.18, specPower: 16, roughMix: 0.78, emissiveGain: 0.12, emissiveTint: '#a078b8', doubleSided: true, sway: 0.22, receiveCookie: false }),
     obsStarchart: makeWorldMat('mat_obsStarchart', tex.obsStarchart, { tint: '#fff2dc', bump: 0.10, spec: 0.16, specPower: 18, emissiveGain: 0.18, emissiveTint: '#d8be88', receiveCookie: false }),
+    // Unique West Wing (Great Hall of Ash & Oaths + Sunken Crypt) materials
+    ghStone: makeWorldMat('mat_ghStone', tex.ghStone, { tint: '#d4cabd', bump: 0.56, spec: 0.18, specPower: 22, roughMix: 0.64, receiveCookie: false }),
+    ghFloor: makeWorldMat('mat_ghFloor', tex.ghFloor, { tint: '#c8bfb2', bump: 0.44, spec: 0.42, specPower: 34, roughMix: 0.40, receiveCookie: false }),
+    ghTimber: makeWorldMat('mat_ghTimber', tex.ghTimber, { tint: '#c6b09a', bump: 0.48, spec: 0.24, specPower: 24, roughMix: 0.58, receiveCookie: false }),
+    ghCarpet: makeWorldMat('mat_ghCarpet', tex.ghCarpet, { tint: '#f0dfd2', bump: 0.28, spec: 0.08, specPower: 10, roughMix: 0.86, receiveCookie: false }),
+    ghBanner: makeWorldMat('mat_ghBanner', tex.ghBanner, { tint: '#f2e4d8', bump: 0.22, spec: 0.14, specPower: 14, roughMix: 0.80, emissiveGain: 0.14, emissiveTint: '#b87642', doubleSided: true, sway: 0.18, receiveCookie: false }),
+    ghCryptStone: makeWorldMat('mat_ghCryptStone', tex.ghCryptStone, { tint: '#b0b8ae', bump: 0.62, spec: 0.28, specPower: 26, roughMix: 0.54, receiveCookie: false }),
+    ghRoofSlate: makeWorldMat('mat_ghRoofSlate', tex.ghRoofSlate, { tint: '#b8b0a8', bump: 0.52, spec: 0.34, specPower: 30, roughMix: 0.48, receiveCookie: false }),
+    ghGlass: makeGlassMat('mat_ghGlass', tex.ghGlass, false),
     // Special FX materials
     sky: skyMat,
     glass: makeGlassMat('mat_glass', tex.stainedGlass, false),
@@ -469,6 +487,7 @@ export function createMaterialLibrary(scene) {
     mats.glass.setFloat('uClipY', 1.0);
     mats.glassRose.setFloat('uClipY', 1.0);
     mats.obsClockRose.setFloat('uClipY', 1.0);
+    mats.ghGlass.setFloat('uClipY', 1.0);
     mats.consGlass.setFloat('uClipY', 1.0);
     silMat.setFloat('uClipY', 1.0);
   });
@@ -481,6 +500,7 @@ export function createMaterialLibrary(scene) {
     mats.glass.setFloat('uClipY', 0.0);
     mats.glassRose.setFloat('uClipY', 0.0);
     mats.obsClockRose.setFloat('uClipY', 0.0);
+    mats.ghGlass.setFloat('uClipY', 0.0);
     mats.consGlass.setFloat('uClipY', 0.0);
     silMat.setFloat('uClipY', 0.0);
   });
@@ -493,6 +513,7 @@ export function createMaterialLibrary(scene) {
     tex.consMarble, tex.consTerracotta, tex.consSoil,
     tex.corrStone, tex.corrFloor, tex.corrRug,
     tex.viaductCobble, tex.obsStone, tex.obsFloor, tex.obsDome, tex.obsCopper, tex.obsBanner,
+    tex.ghStone, tex.ghFloor, tex.ghTimber, tex.ghCarpet, tex.ghCryptStone, tex.ghRoofSlate,
   ];
   // Procedural DynamicTextures without mipmaps (BILINEAR in HD, NEAREST in PSX — WebGL1 mipmap-safe!)
   const flatTextures = [tex.brass, tex.iron, tex.velvet, tex.leather, tex.pages, tex.wax, tex.consLilyPad];
@@ -506,6 +527,11 @@ export function createMaterialLibrary(scene) {
     [mats.viaductCobble, 0.58],
     [mats.obsStone, 0.54],
     [mats.obsCopper, 0.42],
+    [mats.ghStone, 0.56],
+    [mats.ghFloor, 0.44],
+    [mats.ghTimber, 0.48],
+    [mats.ghCryptStone, 0.62],
+    [mats.ghRoofSlate, 0.52],
   ]);
 
   function applyRetroParams(snapW, snapH, snapStrength, affine, mirrorNearest = false, smoothHD = false) {
@@ -573,6 +599,8 @@ export function createMaterialLibrary(scene) {
     mats.glassRose.setFloat('uTime', time);
     mats.obsClockRose.setVector3('uCameraPos', cameraPos);
     mats.obsClockRose.setFloat('uTime', time);
+    mats.ghGlass.setVector3('uCameraPos', cameraPos);
+    mats.ghGlass.setFloat('uTime', time);
     mats.consGlass.setVector3('uCameraPos', cameraPos);
     mats.consGlass.setFloat('uTime', time);
     mats.clearGlass.setVector3('uCameraPos', cameraPos);

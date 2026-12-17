@@ -1,46 +1,57 @@
 /**
- * Generative Dual-Wing Web Audio Dungeon Synth & Castle Ambience Engine.
- * Zero external audio files — synthesizes two seamlessly crossfading movements
- * anchored around a shared D tonal center so crossing the South portal mid-chord
- * feels like a natural, nostalgic 1990s cassette modulation:
+ * Generative Multi-Wing Web Audio Dungeon Synth & Spatial Ambience Engine.
+ * Zero external audio files — synthesizes six seamlessly crossfading zones
+ * anchored around a shared D tonal center with two strictly independent buses:
  *
- * 1. Ночной придел (Hall 1 — Dark Castle Dungeon Synth, D minor / Dorian):
- *    - Detuned dark pipe-organ / choir pad cycling alternating A/B 4-bar progressions
- *    - Deep soft cello octave pedal, tape flutter & algorithmic cathedral reverb
- *    - Slow medieval harp arpeggios, haunting distant flute & deep baroque tower bell
- *    - Spatialized crackling hearth fire & muffled nocturnal wind outside the stone tower
- *
- * 2. Оранжерея Лунной Росы (Hall 2 — Ethereal Forest/Moonlit Synth, D Dorian / F Lydian):
- *    - Dreamy translucent glasshouse pad chords (A/B sections) & slightly brighter tape filter
- *    - Shimmering crystalline music-box / celesta motifs & rolled medieval lute chords
- *    - Higher airy sylvan recorder counter-melody
- *    - Trickling fountain water ambience & delicate crystalline droplets scaled by distance
+ *  - Music bus (`musicBus`): cassette-filtered (tapeLP) organ/choir pads, harp,
+ *    lute, celesta, flute, cathedral bells & Great Hall solemn brass/organ drone.
+ *  - Ambient/SFX bus (`sfxBus`): crisp full-bandwidth spatial environment (NO
+ *    heavy tape low-pass!) — Moondew Fountain water stream & sparkling droplets,
+ *    roaring hearth fire bed & crackles (Hall 1 + twin Great Hall fireplaces),
+ *    nocturnal tower wind, howling East Viaduct chasm gale, Observatory antique
+ *    clockwork tick-tock, echoing subterranean Crypt drips, 5-surface footsteps,
+ *    and lore discovery chimes.
  */
 export class DungeonSynthAudio {
   constructor() {
     this.ctx = null;
     this.master = null;
+    this.musicBus = null;
+    this.sfxBus = null;
     this.tapeLP = null;
-    this.reverb = null;
-    this.dry = null;
+    this.musicRev = null;
+    this.musicDry = null;
+    this.sfxRev = null;
+    this.sfxDry = null;
     this.windGain = null;
+    this.galeGain = null;
     this.waterGain = null;
+    this.hearthBedGain = null;
+    this.cryptWindGain = null;
     this.padBus = null;
     this.padFilter = null;
+
     this.enabled = false;
+    this.musicVol = 0.60;
+    this.sfxVol = 0.90;
     this.timer = null;
     this.step = 0;
     this.padOscs = [];
     this.padGains = [];
-    this.consMix = 0.0;      // 0..1 Hall 2 (Conservatory)
-    this.viaMix = 0.0;       // 0..1 Open-air Gothic Viaduct (howling chasm wind + Phrygian choir/horn)
-    this.obsMix = 0.0;       // 0..1 Eclipse Observatory (cosmic Lydian shimmer + clockwork escapement)
-    this.hearthProx = 0.55;  // 0..1 proximity to Hall 1 fireplace (-4.5, 0)
-    this.fountainProx = 0.0; // 0..1 proximity to Conservatory fountain (0, -22.2)
-    this.galeGain = null;
+
+    // Continuous 0..1 zone & emitter weights
+    this.consMix = 0.0;      // Conservatory (South)
+    this.viaMix = 0.0;       // Open-air East Viaduct
+    this.obsMix = 0.0;       // Eclipse Observatory (far East)
+    this.greatMix = 0.0;     // Great Hall of Ash & Oaths (West)
+    this.cryptMix = 0.0;     // Sunken Crypt stairwell (NW of Great Hall)
+    this.hearthProx = 0.55;  // Nearest hearth proximity (Hall 1 or twin Great Hall hearths)
+    this.fountainProx = 0.0; // Conservatory fountain proximity (0, -22.2)
+    this._lastX = 0;
+    this._lastZ = 0;
   }
 
-  _buildImpulse(ctx, seconds = 4.2, decay = 2.3) {
+  _buildImpulse(ctx, seconds = 4.2, decay = 2.3, damp = 0.72) {
     const rate = ctx.sampleRate;
     const len = Math.floor(rate * seconds);
     const buf = ctx.createBuffer(2, len, rate);
@@ -49,7 +60,7 @@ export class DungeonSynthAudio {
       let lp = 0;
       for (let i = 0; i < len; i++) {
         const white = Math.random() * 2 - 1;
-        lp = lp * 0.72 + white * 0.28; // warm dark stone & glass reflections
+        lp = lp * damp + white * (1 - damp);
         data[i] = lp * Math.pow(1 - i / len, decay);
       }
     }
@@ -64,30 +75,50 @@ export class DungeonSynthAudio {
 
     const master = ctx.createGain();
     master.gain.value = 0.0001;
+    master.connect(ctx.destination);
     this.master = master;
 
-    // Gentle warm low-pass for authentic 1990s cassette Dungeon Synth lo-fi character
-    // Opens subtly from 2250 Hz (stone chancel) to 3150 Hz (airy glass conservatory)
+    // --- Independent Bus 1: Music (warm 1990s cassette Dungeon Synth LP + deep reverb) ---
+    const musicBus = ctx.createGain();
+    musicBus.gain.value = this.musicVol;
+    musicBus.connect(master);
+    this.musicBus = musicBus;
+
     const tapeLP = ctx.createBiquadFilter();
     tapeLP.type = 'lowpass';
     tapeLP.frequency.value = 2250;
+    tapeLP.connect(musicBus);
     this.tapeLP = tapeLP;
 
-    // Cathedral convolution reverb
-    const reverb = ctx.createConvolver();
-    reverb.buffer = this._buildImpulse(ctx, 4.4, 2.25);
-    const revGain = ctx.createGain();
-    revGain.gain.value = 0.58;
-    const dryGain = ctx.createGain();
-    dryGain.gain.value = 0.56;
-    this.reverb = reverb;
-    this.dry = dryGain;
+    const musicRev = ctx.createConvolver();
+    musicRev.buffer = this._buildImpulse(ctx, 4.6, 2.2, 0.74);
+    const mRevG = ctx.createGain();
+    mRevG.gain.value = 0.56;
+    const musicDry = ctx.createGain();
+    musicDry.gain.value = 0.52;
+    musicRev.connect(mRevG).connect(tapeLP);
+    musicDry.connect(tapeLP);
+    this.musicRev = musicRev;
+    this.musicDry = musicDry;
 
-    dryGain.connect(tapeLP);
-    reverb.connect(revGain).connect(tapeLP);
-    tapeLP.connect(master).connect(ctx.destination);
+    // --- Independent Bus 2: Ambient & SFX (full crisp bandwidth, NO tapeLP muddying water/fire!) ---
+    const sfxBus = ctx.createGain();
+    sfxBus.gain.value = this.sfxVol;
+    sfxBus.connect(master);
+    this.sfxBus = sfxBus;
 
-    // 1. Slow dark pipe-organ / choir pad (4 voices, detuned pairs, shared tape flutter LFO)
+    const sfxRev = ctx.createConvolver();
+    sfxRev.buffer = this._buildImpulse(ctx, 3.1, 2.45, 0.50);
+    const sRevG = ctx.createGain();
+    sRevG.gain.value = 0.42;
+    const sfxDry = ctx.createGain();
+    sfxDry.gain.value = 0.88;
+    sfxRev.connect(sRevG).connect(sfxBus);
+    sfxDry.connect(sfxBus);
+    this.sfxRev = sfxRev;
+    this.sfxDry = sfxDry;
+
+    // 1. Slow dark pipe-organ / choir pad (routed strictly to musicBus)
     const flutter = ctx.createOscillator();
     const flutterGain = ctx.createGain();
     flutter.frequency.value = 0.42;
@@ -97,23 +128,23 @@ export class DungeonSynthAudio {
 
     const padFilter = ctx.createBiquadFilter();
     padFilter.type = 'lowpass';
-    padFilter.frequency.value = 620;
+    padFilter.frequency.value = 590;
     this.padFilter = padFilter;
     const padLfo = ctx.createOscillator();
     const padLfoG = ctx.createGain();
     padLfo.frequency.value = 0.055;
-    padLfoG.gain.value = 210;
+    padLfoG.gain.value = 195;
     padLfo.connect(padLfoG).connect(padFilter.frequency);
     padLfo.start();
 
     const padBus = ctx.createGain();
-    padBus.gain.value = 0.14;
+    padBus.gain.value = 0.125;
     this.padBus = padBus;
     padFilter.connect(padBus);
-    padBus.connect(dryGain);
-    padBus.connect(reverb);
+    padBus.connect(musicDry);
+    padBus.connect(musicRev);
 
-    const initChord = [73.42, 110.0, 174.61, 220.0]; // Dm (D2, A2, F3, A3)
+    const initChord = [73.42, 110.0, 174.61, 220.0]; // Dm
     for (let i = 0; i < 4; i++) {
       const o1 = ctx.createOscillator();
       const o2 = ctx.createOscillator();
@@ -134,20 +165,20 @@ export class DungeonSynthAudio {
       this.padGains.push(g);
     }
 
-    // Shared looping white/soft noise buffer for wind & trickling fountain ambience
+    // Shared looping noise buffer for all spatial ambient beds
     const noiseLen = ctx.sampleRate * 3;
     const noiseBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
     const nd = noiseBuf.getChannelData(0);
     for (let i = 0; i < noiseLen; i++) nd[i] = Math.random() * 2 - 1;
 
-    // 2. Muffled nocturnal wind howling softly outside the stone tower
+    // 2. Nocturnal wind outside the stone tower (sfxBus)
     const windSrc = ctx.createBufferSource();
     windSrc.buffer = noiseBuf;
     windSrc.loop = true;
     const windBP = ctx.createBiquadFilter();
     windBP.type = 'bandpass';
     windBP.frequency.value = 280;
-    windBP.Q.value = 2.8;
+    windBP.Q.value = 2.6;
     const windLfo = ctx.createOscillator();
     const windLfoG = ctx.createGain();
     windLfo.frequency.value = 0.09;
@@ -155,16 +186,18 @@ export class DungeonSynthAudio {
     windLfo.connect(windLfoG).connect(windBP.frequency);
     windLfo.start();
     const windGain = ctx.createGain();
-    windGain.gain.value = 0.062;
+    windGain.gain.value = 0.085;
     this.windGain = windGain;
-    windSrc.connect(windBP).connect(windGain).connect(reverb);
+    windSrc.connect(windBP).connect(windGain);
+    windGain.connect(sfxRev);
+    windGain.connect(sfxDry);
     windSrc.start();
 
-    // 2b. High-altitude whistling chasm gale (swells dramatically when crossing the open-air East Viaduct!)
+    // 2b. High-altitude whistling chasm gale on open-air East Viaduct (sfxBus)
     const galeGain = ctx.createGain();
     galeGain.gain.value = 0.0001;
     this.galeGain = galeGain;
-    for (const [freq, q, lfoHz, lfoAmt, lvl] of [[420, 4.2, 0.13, 190, 0.58], [690, 5.5, 0.07, 240, 0.36]]) {
+    for (const [freq, q, lfoHz, lfoAmt, lvl] of [[420, 3.8, 0.13, 190, 0.58], [740, 5.2, 0.07, 250, 0.38]]) {
       const gs = ctx.createBufferSource();
       gs.buffer = noiseBuf;
       gs.loop = true;
@@ -183,14 +216,18 @@ export class DungeonSynthAudio {
       gs.connect(gbp).connect(gg).connect(galeGain);
       gs.start();
     }
-    galeGain.connect(reverb);
-    galeGain.connect(dryGain);
+    galeGain.connect(sfxRev);
+    galeGain.connect(sfxDry);
 
-    // 3. Soft trickling Moondew Fountain water stream (dual gentle bandpass layers, faded in inside Conservatory)
+    // 3. Rich, crisp Moondew Fountain water stream (3 layered bandpass streams -> sfxBus!)
     const waterGain = ctx.createGain();
     waterGain.gain.value = 0.0001;
     this.waterGain = waterGain;
-    for (const [freq, q, lfoHz, lfoAmt, lvl] of [[780, 1.4, 0.31, 180, 0.55], [1620, 2.2, 0.53, 320, 0.40]]) {
+    for (const [freq, q, lfoHz, lfoAmt, lvl] of [
+      [520, 1.1, 0.24, 140, 0.48],   // warm basin splash body
+      [1380, 1.6, 0.41, 290, 0.46],  // rushing stream
+      [2950, 2.0, 0.67, 460, 0.30],  // crisp sparkling spray shimmer
+    ]) {
       const ws = ctx.createBufferSource();
       ws.buffer = noiseBuf;
       ws.loop = true;
@@ -209,27 +246,74 @@ export class DungeonSynthAudio {
       ws.connect(bp).connect(g).connect(waterGain);
       ws.start();
     }
-    waterGain.connect(reverb);
-    waterGain.connect(dryGain);
+    waterGain.connect(sfxDry);
+    waterGain.connect(sfxRev);
 
-    // 4. Dual-wing harmonic tables (both rotating A/B 4-bar sections around D!)
-    // Hall 1 (Chancel): brooding dark-fantasy D minor
+    // 4. Warm roaring fireplace hearth bed (Hall 1 + twin Great Hall roaring hearths -> sfxBus!)
+    const hearthBedGain = ctx.createGain();
+    hearthBedGain.gain.value = 0.0001;
+    this.hearthBedGain = hearthBedGain;
+    for (const [type, freq, q, lfoHz, lfoAmt, lvl] of [
+      ['lowpass', 175, 1.2, 2.8, 58, 0.72],  // deep warm chimney flame roar
+      ['bandpass', 580, 1.4, 4.1, 180, 0.24], // lapping flame hiss
+    ]) {
+      const hs = ctx.createBufferSource();
+      hs.buffer = noiseBuf;
+      hs.loop = true;
+      const hf = ctx.createBiquadFilter();
+      hf.type = type;
+      hf.frequency.value = freq;
+      hf.Q.value = q;
+      const hlfo = ctx.createOscillator();
+      const hlg = ctx.createGain();
+      hlfo.frequency.value = lfoHz;
+      hlg.gain.value = lfoAmt;
+      hlfo.connect(hlg).connect(hf.frequency);
+      hlfo.start();
+      const hg = ctx.createGain();
+      hg.gain.value = lvl;
+      hs.connect(hf).connect(hg).connect(hearthBedGain);
+      hs.start();
+    }
+    hearthBedGain.connect(sfxDry);
+    hearthBedGain.connect(sfxRev);
+
+    // 5. Hollow subterranean draft in the Sunken Crypt stairwell (sfxBus)
+    const cryptWindGain = ctx.createGain();
+    cryptWindGain.gain.value = 0.0001;
+    this.cryptWindGain = cryptWindGain;
+    const cs = ctx.createBufferSource();
+    cs.buffer = noiseBuf;
+    cs.loop = true;
+    const cbp = ctx.createBiquadFilter();
+    cbp.type = 'bandpass';
+    cbp.frequency.value = 148;
+    cbp.Q.value = 5.0;
+    const clfo = ctx.createOscillator();
+    const clg = ctx.createGain();
+    clfo.frequency.value = 0.06;
+    clg.gain.value = 42;
+    clfo.connect(clg).connect(cbp.frequency);
+    clfo.start();
+    cs.connect(cbp).connect(cryptWindGain).connect(sfxRev);
+    cs.start();
+
+    // --- Harmonic tables across all 6 zones (shared D tonal center) ---
     const hallA = [
       [73.42, 110.0, 174.61, 220.0],   // Dm
       [58.27, 116.54, 174.61, 233.08], // Bb
       [98.0, 116.54, 196.0, 293.66],   // Gm
-      [82.41, 110.0, 164.81, 207.65],  // A5/E (ancient medieval cadence)
+      [82.41, 110.0, 164.81, 207.65],  // A/E
     ];
     const hallB = [
       [87.31, 130.81, 174.61, 261.63], // F
       [65.41, 130.81, 164.81, 261.63], // C
-      [73.42, 110.0, 174.61, 293.66],  // Dm (open)
+      [73.42, 110.0, 174.61, 293.66],  // Dm
       [55.0, 110.0, 164.81, 220.0],    // Am
     ];
-    // Hall 2 (Conservatory): misty nocturnal D Dorian / F Lydian
     const consA = [
       [73.42, 130.81, 174.61, 261.63], // Dm7
-      [98.0, 123.47, 164.81, 246.94],  // G6 (Dorian lift!)
+      [98.0, 123.47, 164.81, 246.94],  // G6
       [58.27, 146.83, 174.61, 220.0],  // Bbmaj7
       [65.41, 130.81, 164.81, 220.0],  // C6
     ];
@@ -239,31 +323,49 @@ export class DungeonSynthAudio {
       [73.42, 130.81, 164.81, 261.63], // Dm9
       [55.0, 110.0, 146.83, 220.0],    // Asus4
     ];
-
-    // Hall 3 / East Wing — Viaduct (cold open-air D Phrygian) & Observatory (cosmic D Lydian/Dorian)
     const viaA = [
-      [73.42, 110.0, 146.83, 220.0],   // D5 (hollow open wind fifth)
-      [77.78, 116.54, 155.56, 233.08], // Eb5 (haunting Phrygian bII!)
+      [73.42, 110.0, 146.83, 220.0],   // D5
+      [77.78, 116.54, 155.56, 233.08], // Eb5
       [65.41, 130.81, 196.0, 261.63],  // C5
       [73.42, 110.0, 164.81, 220.0],   // Dsus2
     ];
     const obsA = [
-      [73.42, 110.0, 185.0, 277.18],   // Dmaj7 (radiant nocturnal starlight!)
-      [82.41, 123.47, 185.0, 246.94],  // E/D -> Eadd9 (Lydian #4 wonder!)
+      [73.42, 110.0, 185.0, 277.18],   // Dmaj7
+      [82.41, 123.47, 185.0, 246.94],  // Eadd9
       [98.0, 146.83, 185.0, 293.66],   // Gmaj7
       [61.74, 110.0, 185.0, 246.94],   // Bm7
     ];
     const obsB = [
-      [92.50, 138.59, 185.0, 277.18],  // F#m7 (cosmic drift)
+      [92.50, 138.59, 185.0, 277.18],  // F#m7
       [73.42, 110.0, 164.81, 293.66],  // Dadd9
-      [58.27, 130.81, 174.61, 261.63], // Bbmaj9 (eclipse mystery)
+      [58.27, 130.81, 174.61, 261.63], // Bbmaj9
       [55.0, 110.0, 164.81, 277.18],   // Aadd9
+    ];
+    // Great Hall of Ash & Oaths: solemn feudal royal pipe-organ fifths & minor cathedral cadence
+    const greatA = [
+      [73.42, 110.0, 146.83, 220.0],   // D5 solemn throne chord
+      [65.41, 98.0, 130.81, 196.0],    // C5 medieval modal drop
+      [58.27, 87.31, 116.54, 174.61],  // Bb5 heavy processional
+      [55.0, 82.41, 110.0, 164.81],    // A5 ancient oath cadence
+    ];
+    const greatB = [
+      [73.42, 110.0, 174.61, 220.0],   // Dm
+      [87.31, 130.81, 174.61, 261.63], // F
+      [65.41, 98.0, 164.81, 196.0],    // C
+      [73.42, 110.0, 146.83, 220.0],   // D5
+    ];
+    const cryptA = [
+      [36.71, 73.42, 110.0, 146.83],   // Deep sub-octave hollow D drone
+      [36.71, 77.78, 110.0, 146.83],   // Eerie minor-second crypt suspension
+      [36.71, 73.42, 110.0, 146.83],
+      [36.71, 69.30, 110.0, 146.83],
     ];
 
     const hallScale = [293.66, 329.63, 349.23, 440.0, 466.16, 523.25, 587.33, 659.25];
     const consScale = [293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25, 587.33, 659.25, 783.99];
-    const viaScale = [293.66, 311.13, 349.23, 440.0, 466.16, 587.33, 622.25, 659.25]; // D Phrygian
-    const obsScale = [293.66, 329.63, 369.99, 415.30, 440.0, 493.88, 554.37, 587.33, 739.99, 880.0]; // D Lydian
+    const viaScale = [293.66, 311.13, 349.23, 440.0, 466.16, 587.33, 622.25, 659.25];
+    const obsScale = [293.66, 329.63, 369.99, 415.30, 440.0, 493.88, 554.37, 587.33, 739.99, 880.0];
+    const greatScale = [146.83, 174.61, 220.0, 261.63, 293.66, 329.63, 349.23, 440.0]; // solemn baritone D minor
     const hallArp = [0, 3, 2, 5, 3, 1, 6, 4, 0, 2, 3, 7, 5, 3, 2, 1];
     const consArp = [0, 2, 4, 6, 7, 4, 5, 2, 0, 3, 5, 8, 7, 6, 4, 1];
     const obsArp = [0, 2, 4, 6, 8, 6, 4, 3, 0, 4, 7, 9, 7, 5, 4, 2];
@@ -274,95 +376,127 @@ export class DungeonSynthAudio {
       const cm = this.consMix;
       const vm = this.viaMix;
       const om = this.obsMix;
-      const hm = Math.max(0, 1.0 - cm - vm - om);
+      const gm = this.greatMix;
+      const crm = this.cryptMix;
+      const hm = Math.max(0, 1.0 - cm - vm - om - gm - crm);
       const bar = Math.floor(this.step / 8) % 4;
       const useB = Math.floor(this.step / 32) % 2 === 1;
 
       if (this.step % 8 === 0) {
-        const hallCh = (useB ? hallB : hallA)[bar];
-        const consCh = (useB ? consB : consA)[bar];
-        const obsCh = (useB ? obsB : obsA)[bar];
-        const ch = om > 0.45 ? obsCh : (vm > 0.45 ? viaA[bar] : (cm > 0.5 ? consCh : hallCh));
+        let ch = (useB ? hallB : hallA)[bar];
+        let detune = 1.0045;
+        let glide = 1.55;
+        if (crm > 0.45) { ch = cryptA[bar]; detune = 1.006; glide = 2.4; }
+        else if (gm > 0.45) { ch = (useB ? greatB : greatA)[bar]; detune = 1.0038; glide = 1.95; }
+        else if (om > 0.45) { ch = (useB ? obsB : obsA)[bar]; detune = 1.0026; glide = 1.9; }
+        else if (vm > 0.45) { ch = viaA[bar]; detune = 1.004; }
+        else if (cm > 0.5) { ch = (useB ? consB : consA)[bar]; detune = 1.0032; }
+
         for (let i = 0; i < 4; i++) {
-          this.padOscs[i][0].frequency.setTargetAtTime(ch[i], now, om > 0.45 ? 1.9 : 1.55);
-          this.padOscs[i][1].frequency.setTargetAtTime(ch[i] * (om > 0.45 ? 1.0026 : (cm > 0.5 ? 1.0032 : 1.0045)), now, 1.65);
+          this.padOscs[i][0].frequency.setTargetAtTime(ch[i], now, glide);
+          this.padOscs[i][1].frequency.setTargetAtTime(ch[i] * detune, now, glide + 0.1);
         }
-        // Deep distant baroque tower bell on every 2nd chord in Hall 1
+        // Hall 1 tower bell
         if (hm > 0.25 && this.step % 16 === 0) {
-          this._bell(hallCh[0] * 2, now, 0.036 * hm, 5.4);
+          this._bell(ch[0] * 2, now, 0.036 * hm, 5.4);
         }
-        // Soft rolled medieval lute chord on alternate bars in the Conservatory
+        // Conservatory rolled lute chord
         if (cm > 0.25 && (bar === 0 || bar === 2)) {
-          this._luteChord(consCh.map((f) => f * 2), now, 0.026 * cm);
+          this._luteChord(ch.map((f) => f * 2), now, 0.025 * cm);
         }
-        // Haunting lone abyss horn / distant bronze watch-bell echoing across the open Viaduct!
+        // Viaduct lone bronze watch-bell
         if (vm > 0.25 && this.step % 16 === 0) {
-          this._bell(viaA[bar][0] * 2, now, 0.044 * vm, 6.2);
+          this._bell(viaA[bar][0] * 2, now, 0.042 * vm, 6.2);
         }
-        // Luminous suspended harmonic fifth bell chord inside the Eclipse Observatory dome!
+        // Observatory fifth bell chord
         if (om > 0.25 && (bar === 0 || bar === 2)) {
-          this._bell(obsCh[0] * 4, now, 0.028 * om, 5.8);
-          this._bell(obsCh[1] * 4, now + 0.22, 0.020 * om, 5.2);
+          this._bell(ch[0] * 4, now, 0.026 * om, 5.8);
+          this._bell(ch[1] * 4, now + 0.22, 0.019 * om, 5.2);
+        }
+        // Great Hall deep ceremonial double-bell & rolled solemn lute fifth
+        if (gm > 0.25 && this.step % 16 === 0) {
+          this._bell(ch[0] * 2, now, 0.046 * gm, 6.4);
+          this._bell(ch[1] * 2, now + 0.45, 0.024 * gm, 5.2);
+        }
+        if (gm > 0.25 && (bar === 0 || bar === 2)) {
+          this._luteChord([ch[0] * 2, ch[1] * 2, ch[2] * 2], now + 0.12, 0.028 * gm);
         }
       }
 
-      // Hall 1 voices: sparse medieval harp/celesta pluck & haunting distant flute
+      // Hall 1 voices
       if (hm > 0.15) {
-        if (this.step % 2 === 0 && Math.random() < 0.74) {
-          const freq = hallScale[hallArp[this.step % hallArp.length]];
-          this._pluck(freq, now, 0.055 * hm, 2.8);
+        if (this.step % 2 === 0 && Math.random() < 0.72) {
+          this._pluck(hallScale[hallArp[this.step % hallArp.length]], now, 0.048 * hm, 2.8);
         }
-        if (this.step % 16 === 4 && Math.random() < 0.68) {
-          const f = hallScale[(useB ? [3, 5, 2, 0] : [2, 3, 5, 6])[bar]];
-          this._flute(f, now, 0.032 * hm, 3.6);
+        if (this.step % 16 === 4 && Math.random() < 0.66) {
+          this._flute(hallScale[(useB ? [3, 5, 2, 0] : [2, 3, 5, 6])[bar]], now, 0.028 * hm, 3.6);
         }
       }
 
-      // Hall 2 voices: shimmering crystalline celesta music-box & airy sylvan recorder
+      // Conservatory voices
       if (cm > 0.15) {
-        if (Math.random() < (this.step % 2 === 0 ? 0.78 : 0.34)) {
+        if (Math.random() < (this.step % 2 === 0 ? 0.72 : 0.30)) {
           const idx = consArp[this.step % consArp.length];
-          const oct = Math.random() < 0.35 ? 2 : 1;
-          this._celesta(consScale[idx] * oct, now, 0.036 * cm, 3.4);
+          this._celesta(consScale[idx] * (Math.random() < 0.32 ? 2 : 1), now, 0.030 * cm, 3.4);
         }
-        if ((this.step % 16 === 6 || this.step % 16 === 12) && Math.random() < 0.62) {
+        if ((this.step % 16 === 6 || this.step % 16 === 12) && Math.random() < 0.58) {
           const f = consScale[(useB ? [4, 7, 5, 2] : [2, 5, 7, 8])[bar]];
-          this._flute(f * (this.step % 16 === 12 ? 1.5 : 1.0), now, 0.024 * cm, 4.0);
+          this._flute(f * (this.step % 16 === 12 ? 1.5 : 1.0), now, 0.021 * cm, 4.0);
         }
       }
 
-      // Viaduct voices: sparse windswept lone flute notes floating above the gale
-      if (vm > 0.15 && (this.step % 8 === 3 || this.step % 16 === 11) && Math.random() < 0.72) {
+      // Viaduct lone flute
+      if (vm > 0.15 && (this.step % 8 === 3 || this.step % 16 === 11) && Math.random() < 0.70) {
         const f = viaScale[[0, 1, 3, 5][bar]];
-        this._flute(f * (this.step % 16 === 11 ? 1.0 : 0.5), now, 0.030 * vm, 4.4);
+        this._flute(f * (this.step % 16 === 11 ? 1.0 : 0.5), now, 0.028 * vm, 4.4);
       }
 
-      // Observatory voices: shimmering crystalline Lydian glass-harp arpeggios + antique clockwork tick-tock!
+      // Observatory celesta + antique clockwork escapement tick (tick -> sfxBus!)
       if (om > 0.15) {
-        if (Math.random() < 0.80) {
+        if (Math.random() < 0.76) {
           const idx = obsArp[this.step % obsArp.length];
-          const oct = (this.step % 3 === 0) ? 2 : 1;
-          this._celesta(obsScale[idx] * oct, now, 0.034 * om, 3.8);
+          this._celesta(obsScale[idx] * (this.step % 3 === 0 ? 2 : 1), now, 0.030 * om, 3.8);
         }
-        if (this.step % 16 === 8 && Math.random() < 0.70) {
+        if (this.step % 16 === 8 && Math.random() < 0.68) {
           const f = obsScale[(useB ? [2, 4, 6, 7] : [0, 3, 4, 7])[bar]];
-          this._flute(f * 1.5, now, 0.024 * om, 4.6);
+          this._flute(f * 1.5, now, 0.022 * om, 4.6);
         }
-        // Subtle hypnotic brass escapement tick-tock from the Astral Clocktower Rose!
         this._clockTick(now, om, this.step % 2 === 0);
       }
 
-      // Spatialized ambient micro-SFX: fireplace crackle vs. crystalline fountain droplets
-      if (this.hearthProx > 0.05 && Math.random() < 0.48 * this.hearthProx) {
-        this._crackle(now + Math.random() * 0.6, this.hearthProx);
+      // Great Hall: sparse stately baritone harp/lute & distant solemn horn-like low flute
+      if (gm > 0.15) {
+        if (this.step % 4 === 0 && Math.random() < 0.78) {
+          const f = greatScale[[0, 2, 4, 2, 1, 4, 6, 4][Math.floor(this.step / 4) % 8]];
+          this._pluck(f * 2, now, 0.044 * gm, 3.4);
+        }
+        if (this.step % 16 === 8 && Math.random() < 0.74) {
+          const f = greatScale[(useB ? [4, 2, 3, 0] : [4, 3, 1, 2])[bar]];
+          this._flute(f * 1.0, now, 0.032 * gm, 4.6);
+        }
       }
-      if (this.fountainProx > 0.05 && Math.random() < 0.72) {
-        this._droplet(now + Math.random() * 0.65, this.fountainProx);
+
+      // --- Spatialized ambient micro-SFX (strictly on sfxBus!) ---
+      if (this.hearthProx > 0.04 && Math.random() < 0.65 * this.hearthProx + 0.12) {
+        this._crackle(now + Math.random() * 0.55, this.hearthProx);
+        if (this.hearthProx > 0.55 && Math.random() < 0.45) {
+          this._crackle(now + 0.25 + Math.random() * 0.55, this.hearthProx * 0.8);
+        }
+      }
+      if (this.fountainProx > 0.04) {
+        if (Math.random() < 0.86) this._droplet(now + Math.random() * 0.6, this.fountainProx);
+        if (this.fountainProx > 0.45 && Math.random() < 0.58) {
+          this._droplet(now + 0.22 + Math.random() * 0.55, this.fountainProx * 0.78);
+        }
+      }
+      if (crm > 0.15 && Math.random() < 0.52 * crm) {
+        this._cryptDrip(now + Math.random() * 0.7, crm);
       }
 
       this.step++;
     };
     this.timer = setInterval(tick, 900);
+    this.setEnvironment(this._lastX, this._lastZ);
     tick();
   }
 
@@ -370,28 +504,52 @@ export class DungeonSynthAudio {
    * Smoothly crossfade music movement & spatial ambience based on player world (x, z).
    */
   setEnvironment(x, z) {
-    // 4-zone smooth blend: Hall 1 / Corridor, Conservatory (South), Viaduct (East bridge), Observatory (far East)
+    this._lastX = x;
+    this._lastZ = z;
     const sm = (a, b, v) => { const u = Math.min(1, Math.max(0, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
     const eastGate = sm(13.8, 17.6, x);
+    const westGate = 1.0 - sm(-24.5, -15.6, x);
     this.obsMix = sm(31.2, 35.2, x);
     this.viaMix = eastGate * (1.0 - this.obsMix);
-    this.consMix = sm(-12.0, -15.8, z) * (1.0 - eastGate);
-    const corrCenter = Math.max(0, 1 - Math.abs(z + 12.2) / 3.0) * Math.min(1, Math.abs(x) / 8.0) * (1.0 - eastGate);
-    const dHearth = Math.hypot(x + 4.5, z);
-    this.hearthProx = Math.max(0, 1 - dHearth / 10.5) * Math.max(0, 1 - this.consMix * 0.85 - eastGate);
+    const inCrypt = westGate * sm(-4.5, -0.5, z) * sm(-51.5, -48.5, x) * (1.0 - sm(-43.8, -41.0, x));
+    this.cryptMix = inCrypt;
+    this.greatMix = westGate * (1.0 - inCrypt);
+    this.consMix = sm(-11.8, -15.6, z) * (1.0 - eastGate) * (1.0 - westGate);
+
+    const corrCenter = Math.max(0, 1 - Math.abs(z + 12.2) / 3.0) * Math.min(1, Math.abs(x) / 8.0) * (1.0 - eastGate) * (1.0 - westGate);
+
+    // Hearth emitters: Hall 1 (-4.5, 0) + Great Hall North (-39.92, -3.6) & South (-39.92, -20.8)
+    const pHallH = Math.max(0, 1 - Math.hypot(x + 4.5, z) / 11.5) * Math.max(0, 1 - this.consMix * 0.85 - eastGate - westGate);
+    const pGhN = Math.max(0, 1 - Math.hypot(x + 39.92, z + 3.6) / 14.5) * this.greatMix;
+    const pGhS = Math.max(0, 1 - Math.hypot(x + 39.92, z + 20.8) / 14.5) * this.greatMix;
+    this.hearthProx = Math.min(1, Math.max(pHallH, pGhN, pGhS));
+
+    // Conservatory fountain (0, -22.2) — generous 13.5 m audible radius!
     const dFountain = Math.hypot(x, z + 22.2);
-    this.fountainProx = Math.max(0, 1 - dFountain / 11.5) * this.consMix;
+    this.fountainProx = Math.max(0, 1 - dFountain / 13.5) * Math.max(this.consMix, sm(-14.2, -16.2, z) * (1 - westGate) * (1 - eastGate));
 
     if (!this.ctx || !this.enabled) return;
     const now = this.ctx.currentTime;
-    this.tapeLP.frequency.setTargetAtTime(2250 + this.consMix * 920 + corrCenter * 220 + this.viaMix * 1150 + this.obsMix * 1250, now, 0.9);
-    this.padFilter.frequency.setTargetAtTime(620 + this.consMix * 240 - corrCenter * 80 - this.viaMix * 60 + this.obsMix * 340, now, 1.1);
-    this.windGain.gain.setTargetAtTime(0.062 - this.consMix * 0.022 + corrCenter * 0.014 + this.viaMix * 0.075 - this.obsMix * 0.020, now, 0.8);
-    if (this.galeGain) this.galeGain.gain.setTargetAtTime(0.0001 + this.viaMix * 0.052 + this.obsMix * 0.008, now, 0.7);
-    this.waterGain.gain.setTargetAtTime(0.0001 + this.fountainProx * 0.048, now, 0.7);
+    this.tapeLP.frequency.setTargetAtTime(
+      2200 + this.consMix * 900 + corrCenter * 200 + this.viaMix * 1050 + this.obsMix * 1200 - this.greatMix * 180 - this.cryptMix * 950,
+      now, 0.9,
+    );
+    this.padFilter.frequency.setTargetAtTime(
+      590 + this.consMix * 220 - corrCenter * 70 - this.viaMix * 55 + this.obsMix * 310 + this.greatMix * 95 - this.cryptMix * 280,
+      now, 1.1,
+    );
+    this.padBus.gain.setTargetAtTime(0.125 + this.greatMix * 0.025 - this.cryptMix * 0.03, now, 1.0);
+    this.windGain.gain.setTargetAtTime(
+      0.082 - this.consMix * 0.028 + corrCenter * 0.018 + this.viaMix * 0.095 - this.obsMix * 0.025 - this.greatMix * 0.018 - this.cryptMix * 0.055,
+      now, 0.75,
+    );
+    this.galeGain.gain.setTargetAtTime(0.0001 + this.viaMix * 0.095 + this.obsMix * 0.012, now, 0.65);
+    this.waterGain.gain.setTargetAtTime(0.0001 + this.fountainProx * 0.175, now, 0.55);
+    this.hearthBedGain.gain.setTargetAtTime(0.0001 + this.hearthProx * 0.125, now, 0.55);
+    this.cryptWindGain.gain.setTargetAtTime(0.0001 + this.cryptMix * 0.11, now, 0.75);
   }
 
-  _pluck(freq, t, vol, dur) {
+  _pluck(freq, t, vol, dur, toSfx = false) {
     if (vol <= 0.0005) return;
     const ctx = this.ctx;
     const o = ctx.createOscillator();
@@ -408,15 +566,15 @@ export class DungeonSynthAudio {
     g2.gain.value = 0.25;
     o.connect(g);
     o2.connect(g2).connect(g);
-    g.connect(this.reverb);
-    g.connect(this.dry);
+    g.connect(toSfx ? this.sfxRev : this.musicRev);
+    g.connect(toSfx ? this.sfxDry : this.musicDry);
     o.start(t);
     o2.start(t);
     o.stop(t + dur + 0.05);
     o2.stop(t + dur + 0.05);
   }
 
-  _celesta(freq, t, vol, dur) {
+  _celesta(freq, t, vol, dur, toSfx = false) {
     if (vol <= 0.0005) return;
     const ctx = this.ctx;
     const o1 = ctx.createOscillator();
@@ -433,9 +591,9 @@ export class DungeonSynthAudio {
     g2.gain.setValueAtTime(0.0001, t);
     g2.gain.exponentialRampToValueAtTime(vol * 0.22, t + 0.008);
     g2.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.35);
-    o1.connect(g1).connect(this.reverb);
-    o2.connect(g2).connect(this.reverb);
-    g1.connect(this.dry);
+    o1.connect(g1).connect(toSfx ? this.sfxRev : this.musicRev);
+    o2.connect(g2).connect(toSfx ? this.sfxRev : this.musicRev);
+    g1.connect(toSfx ? this.sfxDry : this.musicDry);
     o1.start(t);
     o2.start(t);
     o1.stop(t + dur + 0.05);
@@ -444,7 +602,7 @@ export class DungeonSynthAudio {
 
   _luteChord(freqs, t, vol) {
     freqs.forEach((f, idx) => {
-      this._pluck(f, t + idx * 0.085, vol * (1 - idx * 0.12), 2.9);
+      this._pluck(f, t + idx * 0.085, vol * (1 - idx * 0.12), 2.9, false);
     });
   }
 
@@ -459,7 +617,7 @@ export class DungeonSynthAudio {
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(vol * amp, t + 0.04);
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur * dec);
-      o.connect(g).connect(this.reverb);
+      o.connect(g).connect(this.musicRev);
       o.start(t);
       o.stop(t + dur * dec + 0.06);
     }
@@ -481,7 +639,7 @@ export class DungeonSynthAudio {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(vol, t + 0.72);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(this.reverb);
+    o.connect(g).connect(this.musicRev);
     o.start(t);
     vib.start(t);
     o.stop(t + dur + 0.05);
@@ -492,47 +650,50 @@ export class DungeonSynthAudio {
     const ctx = this.ctx;
     const o = ctx.createOscillator();
     o.type = 'square';
-    o.frequency.setValueAtTime(900 + Math.random() * 1400, t);
+    o.frequency.setValueAtTime(950 + Math.random() * 1900, t);
     const g = ctx.createGain();
-    g.gain.setValueAtTime((0.009 + Math.random() * 0.008) * prox, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.018);
+    g.gain.setValueAtTime((0.022 + Math.random() * 0.020) * prox, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.020);
     const hp = ctx.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.value = 1100;
-    o.connect(hp).connect(g).connect(this.dry);
+    hp.frequency.value = 1200;
+    o.connect(hp).connect(g).connect(this.sfxDry);
     o.start(t);
-    o.stop(t + 0.025);
+    o.stop(t + 0.028);
   }
 
   _droplet(t, prox = 1.0) {
     const ctx = this.ctx;
     const o = ctx.createOscillator();
     o.type = 'sine';
-    const base = 980 + Math.random() * 920;
+    const base = 1050 + Math.random() * 1150;
     o.frequency.setValueAtTime(base, t);
-    o.frequency.exponentialRampToValueAtTime(base * 1.48, t + 0.055);
+    o.frequency.exponentialRampToValueAtTime(base * 1.56, t + 0.052);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime((0.010 + Math.random() * 0.008) * prox, t + 0.006);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
-    o.connect(g).connect(this.reverb);
+    g.gain.exponentialRampToValueAtTime((0.024 + Math.random() * 0.018) * prox, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    o.connect(g);
+    g.connect(this.sfxDry);
+    g.connect(this.sfxRev);
     o.start(t);
-    o.stop(t + 0.10);
+    o.stop(t + 0.11);
   }
 
-  async toggle() {
-    this._init();
-    this.enabled = !this.enabled;
-    const now = this.ctx.currentTime;
-    if (this.enabled) {
-      await this.ctx.resume();
-      this.master.gain.cancelScheduledValues(now);
-      this.master.gain.setTargetAtTime(0.42, now, 0.55);
-    } else {
-      this.master.gain.cancelScheduledValues(now);
-      this.master.gain.setTargetAtTime(0.0001, now, 0.25);
-    }
-    return this.enabled;
+  _cryptDrip(t, prox = 1.0) {
+    const ctx = this.ctx;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    const base = 540 + Math.random() * 380;
+    o.frequency.setValueAtTime(base, t);
+    o.frequency.exponentialRampToValueAtTime(base * 1.92, t + 0.075);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.036 * prox, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    o.connect(g).connect(this.sfxRev);
+    o.start(t);
+    o.stop(t + 0.16);
   }
 
   _clockTick(t, level, isTick) {
@@ -544,16 +705,71 @@ export class DungeonSynthAudio {
     o.frequency.exponentialRampToValueAtTime(isTick ? 420 : 340, t + 0.028);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.014 * level, t + 0.003);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.042);
-    o.connect(g).connect(this.reverb);
-    g.connect(this.dry);
+    g.gain.exponentialRampToValueAtTime(0.026 * level, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.044);
+    o.connect(g);
+    g.connect(this.sfxRev);
+    g.connect(this.sfxDry);
     o.start(t);
-    o.stop(t + 0.05);
+    o.stop(t + 0.055);
+  }
+
+  _applyBusGains(tc = 0.08) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.musicBus.gain.setTargetAtTime(Math.max(0.0, this.musicVol), now, tc);
+    this.sfxBus.gain.setTargetAtTime(Math.max(0.0, this.sfxVol), now, tc);
+  }
+
+  setMusicVolume(vol, autoEnable = false) {
+    this.musicVol = Math.min(1, Math.max(0, Number(vol) || 0));
+    if (autoEnable && !this.enabled && this.musicVol > 0) {
+      this._init();
+      this.enabled = true;
+      this.ctx.resume?.().catch(() => {});
+      this.master.gain.setTargetAtTime(0.46, this.ctx.currentTime, 0.25);
+    }
+    this._applyBusGains(0.06);
+  }
+
+  setSfxVolume(vol, autoEnable = false) {
+    this.sfxVol = Math.min(1, Math.max(0, Number(vol) || 0));
+    if (autoEnable && !this.enabled && this.sfxVol > 0) {
+      this._init();
+      this.enabled = true;
+      this.ctx.resume?.().catch(() => {});
+      this.master.gain.setTargetAtTime(0.46, this.ctx.currentTime, 0.25);
+    }
+    this._applyBusGains(0.06);
+  }
+
+  getState() {
+    return { enabled: this.enabled, musicVol: this.musicVol, sfxVol: this.sfxVol };
+  }
+
+  async toggle() {
+    this._init();
+    this.enabled = !this.enabled;
+    const now = this.ctx.currentTime;
+    if (this.enabled) {
+      if (this.musicVol === 0 && this.sfxVol === 0) {
+        this.musicVol = 0.60;
+        this.sfxVol = 0.90;
+      }
+      this._applyBusGains(0.05);
+      await this.ctx.resume();
+      this.master.gain.cancelScheduledValues(now);
+      this.master.gain.setTargetAtTime(0.46, now, 0.45);
+      this.setEnvironment(this._lastX, this._lastZ);
+    } else {
+      this.master.gain.cancelScheduledValues(now);
+      this.master.gain.setTargetAtTime(0.0001, now, 0.22);
+    }
+    return this.enabled;
   }
 
   playFootstep(fast = false, surface = 'stone') {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.enabled || !this.ctx || this.sfxVol <= 0.001) return;
     const ctx = this.ctx;
     const t = ctx.currentTime;
     const o = ctx.createOscillator();
@@ -561,34 +777,41 @@ export class DungeonSynthAudio {
     const isDamp = surface === true || surface === 'damp';
     const isBridge = surface === 'bridge';
     const isMarble = surface === 'marble';
-    const f0 = isMarble ? 172 : (isDamp ? 148 : (isBridge ? 128 : 115));
-    const f1 = isMarble ? 66 : (isDamp ? 58 : (isBridge ? 46 : 42));
-    o.frequency.setValueAtTime(f0 + Math.random() * 28, t);
-    o.frequency.exponentialRampToValueAtTime(f1, t + (isMarble ? 0.058 : 0.068));
+    const isFlag = surface === 'flagstone';
+    const isCrypt = surface === 'crypt';
+    const f0 = isMarble ? 174 : (isCrypt ? 96 : (isFlag ? 108 : (isDamp ? 150 : (isBridge ? 128 : 115))));
+    const f1 = isMarble ? 66 : (isCrypt ? 34 : (isFlag ? 38 : (isDamp ? 58 : (isBridge ? 46 : 42))));
+    o.frequency.setValueAtTime(f0 + Math.random() * 26, t);
+    o.frequency.exponentialRampToValueAtTime(f1, t + (isMarble ? 0.058 : 0.072));
     const g = ctx.createGain();
-    g.gain.setValueAtTime((fast ? 0.052 : 0.034) * (isMarble ? 1.08 : 1.0), t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
-    o.connect(g).connect(this.reverb);
-    g.connect(this.dry);
+    g.gain.setValueAtTime((fast ? 0.078 : 0.052) * (isMarble ? 1.08 : (isCrypt ? 1.15 : 1.0)), t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + (isCrypt ? 0.11 : 0.088));
+    o.connect(g);
+    g.connect(this.sfxRev);
+    g.connect(this.sfxDry);
     o.start(t);
-    o.stop(t + 0.10);
+    o.stop(t + 0.13);
   }
 
   playChime() {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.enabled || !this.ctx || this.sfxVol <= 0.001) return;
     const t = this.ctx.currentTime;
     if (this.obsMix > 0.45) {
-      this._celesta(587.33, t, 0.072, 3.8);
-      this._celesta(880.0, t + 0.10, 0.062, 4.0);
-      this._celesta(1108.73, t + 0.21, 0.055, 4.4); // C#6 (Lydian starlight!)
+      this._celesta(587.33, t, 0.068, 3.6, true);
+      this._celesta(880.0, t + 0.10, 0.058, 3.8, true);
+      this._celesta(1108.73, t + 0.21, 0.050, 4.2, true);
     } else if (this.consMix > 0.5) {
-      this._celesta(587.33, t, 0.075, 3.4);
-      this._celesta(783.99, t + 0.10, 0.06, 3.8);
-      this._celesta(1174.66, t + 0.22, 0.05, 4.2);
+      this._celesta(587.33, t, 0.070, 3.4, true);
+      this._celesta(783.99, t + 0.10, 0.056, 3.8, true);
+      this._celesta(1174.66, t + 0.22, 0.046, 4.2, true);
+    } else if (this.greatMix > 0.45 || this.cryptMix > 0.45) {
+      this._pluck(293.66, t, 0.075, 3.4, true);
+      this._pluck(440.0, t + 0.12, 0.064, 3.8, true);
+      this._pluck(587.33, t + 0.25, 0.054, 4.2, true);
     } else {
-      this._pluck(587.33, t, 0.08, 3.2);
-      this._pluck(880.0, t + 0.11, 0.06, 3.6);
-      this._pluck(1174.66, t + 0.24, 0.04, 4.0);
+      this._pluck(587.33, t, 0.076, 3.2, true);
+      this._pluck(880.0, t + 0.11, 0.058, 3.6, true);
+      this._pluck(1174.66, t + 0.24, 0.042, 4.0, true);
     }
   }
 }
