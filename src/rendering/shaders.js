@@ -129,7 +129,7 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask) {
   // Viaduct (crisp open-sky silver), Observatory (midnight-violet), Great Hall (warm smoky amber-umber),
   // and Sunken Crypt stairwell (cold damp slate-olive)!
   float westT = 1.0 - smoothstep(-24.2, -15.6, wp.x);
-  float cryptT = westT * smoothstep(-3.8, -0.2, wp.z) * smoothstep(-50.5, -48.0, wp.x) * (1.0 - smoothstep(-44.3, -42.0, wp.x));
+  float cryptT = westT * smoothstep(-3.8, 0.4, wp.z) * smoothstep(-57.0, -53.2, wp.x) * (1.0 - smoothstep(-39.0, -36.0, wp.x));
   float greatT = westT * (1.0 - cryptT);
   float consT = smoothstep(-13.8, -15.8, wp.z) * (1.0 - smoothstep(8.0, 12.0, wp.x)) * (1.0 - westT);
   float viaT = smoothstep(14.8, 17.5, wp.x) * (1.0 - smoothstep(32.0, 34.5, wp.x));
@@ -211,13 +211,14 @@ vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
   // Low-lying creeping nocturnal floor mist (lifts gently near the warm fireplace at (-4.8, 0.8, 0))
   float hearthDist = length(wp - vec3(-4.5, 0.8, 0.0));
   float hearthClear = smoothstep(1.2, 4.8, hearthDist);
-  float mistH = exp(-max(wp.y - 0.15, 0.0) * 0.72);
+  float mistBaseY = mix(0.15, -7.05, smoothstep(-3.8, 0.4, wp.z) * (1.0 - smoothstep(-24.2, -15.6, wp.x)) * smoothstep(-57.0, -53.2, wp.x) * (1.0 - smoothstep(-39.0, -36.0, wp.x)) * smoothstep(14.0, 20.0, wp.z));
+  float mistH = exp(-max(wp.y - mistBaseY, 0.0) * 0.72);
   float mistDist = smoothstep(2.2, 16.0, dist);
   float mistF = clamp(mistH * mistDist * 0.34 * hearthClear, 0.0, 0.36);
 
   // Wing-specific volumetric haze & floor mist
   float westT = 1.0 - smoothstep(-24.2, -15.6, wp.x);
-  float cryptT = westT * smoothstep(-3.8, -0.2, wp.z) * smoothstep(-50.5, -48.0, wp.x) * (1.0 - smoothstep(-44.3, -42.0, wp.x));
+  float cryptT = westT * smoothstep(-3.8, 0.4, wp.z) * smoothstep(-57.0, -53.2, wp.x) * (1.0 - smoothstep(-39.0, -36.0, wp.x));
   float greatT = westT * (1.0 - cryptT);
   float consT = smoothstep(-13.8, -15.8, wp.z) * (1.0 - smoothstep(8.0, 12.0, wp.x)) * (1.0 - westT);
   float viaT = smoothstep(14.8, 17.5, wp.x) * (1.0 - smoothstep(32.0, 34.5, wp.x));
@@ -239,8 +240,8 @@ vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
   mistTint = mix(mistTint, vec3(0.14, 0.10, 0.26), obsT * 0.72);
   mistTint = mix(mistTint, vec3(0.18, 0.12, 0.085), greatT * 0.74);
   mistTint = mix(mistTint, vec3(0.07, 0.11, 0.09), cryptT * 0.86);
-  // Deepen nocturnal abyssal chasm fog below exterior foundation skirts (masked away from y=-1.80 Crypt!)
-  float abyssF = smoothstep(-3.2, -26.0, wp.y) * 0.82 * (1.0 - cryptT * 0.85);
+  // Deepen nocturnal abyssal chasm fog below exterior foundation skirts (fully masked out inside y=-7.20 Crypt!)
+  float abyssF = smoothstep(-3.2, -26.0, wp.y) * 0.82 * (1.0 - cryptT);
   mistTint = mix(mistTint, vec3(0.06, 0.085, 0.17), abyssF);
   mistF = clamp(mistF + abyssF, 0.0, 0.88);
 

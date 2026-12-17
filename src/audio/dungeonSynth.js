@@ -511,7 +511,7 @@ export class DungeonSynthAudio {
     const westGate = 1.0 - sm(-24.5, -15.6, x);
     this.obsMix = sm(31.2, 35.2, x);
     this.viaMix = eastGate * (1.0 - this.obsMix);
-    const inCrypt = westGate * sm(-4.5, -0.5, z) * sm(-51.5, -48.5, x) * (1.0 - sm(-43.8, -41.0, x));
+    const inCrypt = westGate * sm(-3.8, 0.8, z) * sm(-56.5, -53.2, x) * (1.0 - sm(-39.0, -36.2, x));
     this.cryptMix = inCrypt;
     this.greatMix = westGate * (1.0 - inCrypt);
     this.consMix = sm(-11.8, -15.6, z) * (1.0 - eastGate) * (1.0 - westGate);

@@ -365,9 +365,13 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
     if (isEmber) addMote(x, y, z, rng.range(0.015, 0.032), rng.range(0.24, 0.56), 1, 1.0, 0.56, 0.18, rng());
     else addMote(x, y, z, rng.range(0.018, 0.042), rng.range(0.16, 0.40), 0, 1.0, 0.80, 0.46, rng());
   }
-  // 24 damp pale-sage subterranean spores drifting in the Crypt stairwell & sarcophagus vista
-  for (let i = 0; i < 24; i++) {
-    addMote(rng.range(-48.4, -43.9), rng.range(-1.4, 2.8), rng.range(-2.2, 8.8), rng.range(0.016, 0.034), rng.range(0.14, 0.34), 0, 0.58, 0.78, 0.64, rng());
+  // 52 damp pale-sage subterranean dust motes drifting through the deep Crypt stairwell & lower chamber (y=-7.20)
+  for (let i = 0; i < 52; i++) {
+    const inHall = i >= 18;
+    const x = inHall ? rng.range(-52.2, -40.1) : rng.range(-48.2, -44.1);
+    const z = inHall ? rng.range(20.6, 33.4) : rng.range(-2.0, 19.6);
+    const y = inHall ? rng.range(-6.8, -1.8) : rng.range(-6.5, 2.2);
+    addMote(x, y, z, rng.range(0.016, 0.036), rng.range(0.12, 0.30), 0, 0.62, 0.80, 0.66, rng());
   }
   const dustMesh = dustGb.toMesh(scene, mats.dust);
   if (dustMesh) dustMesh.alphaIndex = 8;
@@ -471,8 +475,16 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
     { x: -51.40, y: 3.65, z: -12.20, range: 18.0, r: 1.0, g: 0.66, b: 0.30, base: 5.8, fl: 0.13, sp: 7.5 },
     // 42: High Throne upper stained-glass lancet warm amber wash
     { x: -53.20, y: 10.60, z: -12.20, range: 18.0, r: 0.98, g: 0.68, b: 0.36, base: 4.8, fl: 0.06, sp: 2.2 },
-    // 43: Sunken Crypt landing & recessed sarcophagus vault torchlight
-    { x: -46.16, y: 0.65, z: 3.85, range: 14.5, r: 0.96, g: 0.62, b: 0.30, base: 4.2, fl: 0.15, sp: 8.4 },
+    // 43: Deep Crypt Flight 1 upper lantern & entrance descent
+    { x: -46.16, y: 0.95, z: 0.60, range: 14.0, r: 0.96, g: 0.64, b: 0.30, base: 4.0, fl: 0.14, sp: 8.4 },
+    // 44: Deep Crypt Mid-Landing brazier & arched reliquary niche (y = -3.24)
+    { x: -46.16, y: -0.65, z: 5.80, range: 14.5, r: 1.0, g: 0.60, b: 0.26, base: 4.4, fl: 0.15, sp: 7.9 },
+    // 45: Deep Crypt Flight 2 & Lower Vestibule entrance (y = -7.20)
+    { x: -46.16, y: -4.25, z: 14.80, range: 15.5, r: 0.98, g: 0.62, b: 0.28, base: 4.6, fl: 0.14, sp: 8.1 },
+    // 46: Lower Crypt Chamber central Tomb of the First Castellan (4 flanking braziers!)
+    { x: -46.16, y: -3.65, z: 27.00, range: 20.0, r: 1.0, g: 0.64, b: 0.28, base: 6.2, fl: 0.13, sp: 7.2 },
+    // 47: Lower Crypt Chamber North sealed catacomb gate & alcove torchlight
+    { x: -46.16, y: -4.65, z: 33.40, range: 14.5, r: 0.88, g: 0.68, b: 0.42, base: 4.0, fl: 0.12, sp: 6.6 },
   ].map((l, i) => ({ ...l, intensity: l.base, phase: i * 1.93 }));
 
   return {

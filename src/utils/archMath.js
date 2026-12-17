@@ -133,7 +133,7 @@ export function roomVertexAO(x, y, z, nx = 0, ny = 0, nz = 0) {
   // crisp silver-indigo on Viaduct, regal midnight-violet in Observatory, warm ember-umber in Great Hall,
   // and damp slate-olive in the Sunken Crypt stairwell!
   const westT = 1.0 - smoothstep(-24.2, -15.6, x);
-  const cryptT = westT * smoothstep(-3.8, -0.2, z) * smoothstep(-50.5, -48.0, x) * (1.0 - smoothstep(-44.3, -42.0, x));
+  const cryptT = westT * smoothstep(-3.8, 0.4, z) * smoothstep(-57.0, -53.2, x) * (1.0 - smoothstep(-39.0, -36.0, x));
   const greatT = westT * (1.0 - cryptT);
   const consT = smoothstep(-13.8, -15.8, z) * (1.0 - westT);
   const viaT = smoothstep(14.8, 17.5, x) * (1.0 - smoothstep(32.0, 34.5, x));
@@ -192,9 +192,16 @@ export function isPointInPolygon(x, z, poly) {
 export function getFloorHeight(x, z) {
   // West Wing: Ascending Stairs, Upper Landing, Overlook Terrace, Descending Staircase, Throne Dais & Crypt Stairwell
   if (x < -15.42) {
-    if (z > -3.20 && x < -42.5 && x > -49.8) {
-      if (z >= 0.80) return -1.80;
-      return -1.80 * ((z + 3.20) / 4.00);
+    if (z > -3.20 && x < -37.0 && x > -56.0) {
+      if (z < 4.00) return -3.24 * ((z + 3.20) / 7.20);
+      if (z < 7.60) return -3.24;
+      if (z < 16.40) return -3.24 - 3.96 * ((z - 7.60) / 8.80);
+      if (z >= 20.00 && z <= 34.00) {
+        const dx = Math.abs(x + 46.16), dz = Math.abs(z - 27.00);
+        if (dx <= 1.75 && dz <= 2.35) return -6.84;
+        if (dx <= 2.15 && dz <= 2.75) return -7.02;
+      }
+      return -7.20;
     }
     if (x >= -20.22) {
       return 2.16 * ((-15.42 - x) / 4.80);
@@ -262,10 +269,27 @@ export function getRoomPolygon() {
     [-23.42, -10.30],
     [-24.32, -10.30],
     [-24.32, -3.20],
-    [-44.36, -3.20],
-    [-44.36, 3.60],
-    [-47.96, 3.60],
-    [-47.96, -3.20],
+    // Deep Crypt descent (Flight 1 -> Mid-Landing -> Flight 2 -> Vestibule -> Lower Crypt Chamber at y = -7.20)
+    [-44.31, -3.20],
+    [-44.31, 4.00],
+    [-43.56, 4.00],
+    [-43.56, 7.60],
+    [-44.31, 7.60],
+    [-44.31, 16.40],
+    [-43.76, 16.40],
+    [-43.76, 20.00],
+    [-39.36, 20.00],
+    [-39.36, 34.00],
+    [-52.96, 34.00],
+    [-52.96, 20.00],
+    [-48.56, 20.00],
+    [-48.56, 16.40],
+    [-48.01, 16.40],
+    [-48.01, 7.60],
+    [-48.76, 7.60],
+    [-48.76, 4.00],
+    [-48.01, 4.00],
+    [-48.01, -3.20],
     [-55.52, -3.20],
     [-55.52, -21.20],
     [-24.32, -21.20],

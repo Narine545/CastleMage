@@ -359,7 +359,10 @@ function buildSealedWingGate(b, xEnd, side, lanternAnchors) {
       [xEnd, ya, za], [xEnd, yb, zb], [xEnd, corrVaultY(zb), zb], [xEnd, corrVaultY(za), za],
       [inX, 0, 0], [[za / uvS, ya / uvS], [zb / uvS, yb / uvS], [zb / uvS, corrVaultY(zb) / uvS], [za / uvS, corrVaultY(za) / uvS]]
     );
-    b.dressed.addQuad([xEnd, ya, za], [xBack, ya, za], [xBack, yb, zb], [xEnd, yb, zb], [0, -1, 0]);
+    const um = (ua + ub) * 0.5;
+    const ny = -(1.0 - Math.min(0.88, Math.abs(um) / hw));
+    const nz = -Math.sign(um) * Math.min(0.95, Math.abs(um) / hw + 0.12);
+    b.dressed.addQuad([xEnd, ya, za], [xBack, ya, za], [xBack, yb, zb], [xEnd, yb, zb], [0, ny, nz]);
   }
   // Aligned double-order molded gate archivolts resting squarely on the ±(hw+0.10) column capitals!
   b.dressed.addSweptTube(

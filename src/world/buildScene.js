@@ -152,8 +152,9 @@ export function buildCastleScene(scene) {
     great_stairs: { x: -27.20, y: 3.25, z: -8.20, radius: 2.85 },
     banquet_hall: { x: -40.20, y: 1.15, z: -10.55, radius: 2.85 },
     great_hearths: { x: -39.92, y: 1.65, z: -4.95, radius: 3.20 },
-    ash_throne: { x: -52.10, y: 2.35, z: -12.20, radius: 3.35 },
-    crypt_gate: { x: -46.16, y: -0.35, z: 3.30, radius: 2.65 },
+    ash_throne: { x: -51.60, y: 2.35, z: -12.20, radius: 3.45 },
+    crypt_gate: { x: -46.16, y: -5.60, z: 33.45, radius: 2.85 },
+    first_castellan: { x: -46.16, y: -5.55, z: 27.00, radius: 3.55 },
   };
   const interactables = LORE_ENTRIES.map((entry) => ({
     ...entry,
@@ -262,7 +263,12 @@ export function buildCastleScene(scene) {
  */
 export function getZoneName(x, z) {
   if (x < -15.4) {
-    if (z > -3.2 && x < -42.5 && x > -49.8) return 'СПУСК В КРИПТУ';
+    if (z > -3.2 && x < -37.0 && x > -56.0) {
+      if (z >= 20.0) return 'НИЖНЯЯ УСЫПАЛЬНИЦА КАСТЕЛЯНОВ';
+      if (z >= 16.4) return 'ПРЕДДВЕРИЕ УСЫПАЛЬНИЦЫ';
+      if (z >= 4.0 && z <= 7.6) return 'СПУСК · ПОВОРОТНАЯ ПЛОЩАДКА';
+      return 'СПУСК В УСЫПАЛЬНИЦУ';
+    }
     if (x >= -20.22) return 'ЗАПАДНЫЙ ПОДЪЁМ';
     if (x >= -24.32) return 'ВЕРХНИЕ СЕНИ · ПОРТАЛ';
     if (x >= -27.52) return 'ГАЛЕРЕЯ ГЕРОЛЬДОВ · ТЕРРАСА';

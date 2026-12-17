@@ -40,7 +40,7 @@ function boot() {
   const controller = new WalkController(camera, canvas, world.colliders, (fast) => {
     const px = controller.posX, pz = controller.posZ;
     let surf = 'stone';
-    if (px < -42.0 && pz > -3.2) surf = 'crypt';
+    if (px < -37.0 && px > -56.0 && pz > -3.2) surf = 'crypt';
     else if (px < -24.0) surf = 'flagstone';
     else if (px > 33.4) surf = 'marble';
     else if (px > 15.2) surf = 'bridge';
