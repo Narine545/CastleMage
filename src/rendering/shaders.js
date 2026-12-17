@@ -484,12 +484,14 @@ export function registerShaders() {
       vec3 d = normalize(vDir);
       float h = clamp(d.y, 0.0, 1.0);
 
-      // Deep velvet midnight zenith -> slate-indigo lunar horizon
+      // Deep velvet midnight zenith -> slate-indigo lunar horizon -> bottomless abyssal chasm nadir
       vec3 zenith = vec3(0.02, 0.035, 0.095);
       vec3 mid = vec3(0.065, 0.115, 0.24);
-      vec3 horizon = vec3(0.14, 0.21, 0.36);
+      vec3 horizon = vec3(0.13, 0.195, 0.33);
+      vec3 nadir = vec3(0.022, 0.036, 0.082);
       vec3 col = mix(horizon, mid, smoothstep(0.0, 0.28, h));
       col = mix(col, zenith, smoothstep(0.22, 0.78, h));
+      col = mix(col, nadir, smoothstep(0.02, -0.22, d.y));
 
       // Spherical sky coordinates (avoid pole pinch near viewing elevations)
       float az = atan(d.x, d.z);

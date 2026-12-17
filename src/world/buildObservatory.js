@@ -137,47 +137,28 @@ function addAstralLantern(b, x, topY, z, chainLen, lanternAnchors, scale = 1.0) 
 }
 
 /**
- * Helper: true 3D sculpted stone dado coffer (no flat picture stickers!).
- */
-function addStoneDadoCoffer(b, cx, cy, cz, ox, oz, w, h, ribs = 2) {
-  const tx = -oz, tz = ox;
-  const yaw = Math.atan2(ox, oz);
-  const hw = w * 0.5, hh = h * 0.5;
-  const rw = 0.068, dep = 0.052;
-  const bx = cx + ox * (dep * 0.45), bz = cz + oz * (dep * 0.45);
-  b.dressed.addBox(bx, cy - hh + rw * 0.5, bz, w, rw, dep, yaw, 1.4, 0.014);
-  b.dressed.addBox(bx, cy + hh - rw * 0.5, bz, w, rw, dep, yaw, 1.4, 0.014);
-  b.dressed.addBox(bx - tx * (hw - rw * 0.5), cy, bz - tz * (hw - rw * 0.5), rw, h - rw * 1.6, dep, yaw, 1.4, 0.014);
-  b.dressed.addBox(bx + tx * (hw - rw * 0.5), cy, bz + tz * (hw - rw * 0.5), rw, h - rw * 1.6, dep, yaw, 1.4, 0.014);
-  for (let i = 1; i <= ribs; i++) {
-    const u = -hw + (i / (ribs + 1)) * w;
-    const rx = cx + ox * (dep * 0.36) + tx * u;
-    const rz = cz + oz * (dep * 0.36) + tz * u;
-    b.dressed.addBox(rx, cy, rz, 0.052, h - rw * 1.6, dep * 0.80, yaw, 1.2, 0.012);
-    b.brass.addBox(rx + ox * 0.022, cy, rz + oz * 0.022, 0.032, 0.032, 0.018, yaw, 1.0, 0.006);
-  }
-}
-
-/**
  * Helper: build an E-W vaulted pointed-arch stone gatehouse tunnel spanning [x0, x1] at Z = OBS.Z_MID,
- * complete with exterior stone side walls, pitched roof & twin crenellated octagonal gatehouse turrets!
+ * complete with exterior stone side walls, crenellated gatehouse deck & twin octagonal turrets.
+ * `floorX1` lets the cobble floor run through an adjacent thick portal wall without duplicating jambs/vaults!
  */
-function buildGatehouseThroat(b, x0, x1, hw, turretSide, lanternAnchors) {
+function buildGatehouseThroat(b, x0, x1, hw, turretSide, lanternAnchors, { floorX0 = x0, floorX1 = x1, thresholdX0 = true, thresholdX1 = true } = {}) {
   const zc = OBS.Z_MID;
   const sp = OBS.GATE_SPRING, rise = OBS.GATE_RISE;
   const len = x1 - x0, xm = (x0 + x1) * 0.5;
-  const uvS = 2.6;
+  const uvS = 2.6, floorUv = 2.4;
   const wallT = 0.62;
   const archPts = samplePointedArch(hw, sp, rise, 14, 0.86);
 
-  // Floor & interior side walls
+  // Continuous world-space UV wet cobblestone floor (never overlaps adjacent floor slabs!)
   b.viaductCobble.addQuad(
-    [x0, 0, zc - hw], [x1, 0, zc - hw], [x1, 0, zc + hw], [x0, 0, zc + hw],
-    [0, 1, 0], [[0, 0], [len / 2.2, 0], [len / 2.2, (hw * 2) / 2.2], [0, (hw * 2) / 2.2]]
+    [floorX0, 0, zc - hw], [floorX1, 0, zc - hw], [floorX1, 0, zc + hw], [floorX0, 0, zc + hw],
+    [0, 1, 0], [[floorX0 / floorUv, 0], [floorX1 / floorUv, 0], [floorX1 / floorUv, (hw * 2) / floorUv], [floorX0 / floorUv, (hw * 2) / floorUv]]
   );
+  // Solid underside sub-deck slab strictly BELOW y = 0 (-0.10 .. -1.75) so zero z-fighting with cobble!
+  b.obsStone.addBox((floorX0 + floorX1) * 0.5, -0.92, zc, (floorX1 - floorX0) + 0.04, 1.64, (hw + wallT) * 2, 0, 2.6, 0.02);
   for (const zs of [-1, 1]) {
     const wz = zc + zs * hw;
-    b.obsStone.addQuad([x0, 0, wz], [x1, 0, wz], [x1, sp, wz], [x0, sp, wz], [0, 0, -zs], [[0, 0], [len / uvS, 0], [len / uvS, sp / uvS], [0, sp / uvS]]);
+    b.obsStone.addQuad([x0, 0, wz], [x1, 0, wz], [x1, sp, wz], [x0, sp, wz], [0, 0, -zs], [[x0 / uvS, 0], [x1 / uvS, 0], [x1 / uvS, sp / uvS], [x0 / uvS, sp / uvS]]);
     b.dressed.addBox(xm, 0.10, wz - zs * 0.05, len, 0.20, 0.14, 0, 1.6, 0.015);
     b.dressed.addBox(xm, sp - 0.04, wz - zs * 0.05, len, 0.12, 0.14, 0, 1.6, 0.015);
     // Outward-facing solid exterior side wall down into the chasm!
@@ -192,9 +173,11 @@ function buildGatehouseThroat(b, x0, x1, hw, turretSide, lanternAnchors) {
       [0, -1, -(ua + ub) * 0.22], [[0, i * 0.25], [len / 2.2, i * 0.25], [len / 2.2, (i + 1) * 0.25], [0, (i + 1) * 0.25]]
     );
   }
-  b.dressed.addSweptTube(archPts.map(([u, y]) => [xm, y - 0.02, zc + u]), 0.09, { sides: 8, smooth: true });
-  b.obsStone.addBox(xm, sp + rise + 0.34, zc, len + 0.18, 0.62, (hw + wallT) * 2 + 0.18, 0, 2.2, 0.02);
-  addAstralLantern(b, xm, sp + rise - 0.04, zc, 0.85, lanternAnchors, 0.92);
+  if (len >= 0.90) {
+    b.dressed.addSweptTube(archPts.map(([u, y]) => [xm, y - 0.02, zc + u]), 0.085, { sides: 8, smooth: true });
+  }
+  b.obsStone.addBox(xm, sp + rise + 0.34, zc, len + 0.04, 0.62, (hw + wallT) * 2 + 0.18, 0, 2.2, 0.02);
+  addAstralLantern(b, (floorX0 + floorX1) * 0.5, sp + rise - 0.04, zc, 0.85, lanternAnchors, 0.92);
 
   // Exterior arched portal facade on the bridge-facing side (`turretSide` = +1 at x1, -1 at x0)
   const fx = turretSide > 0 ? x1 : x0;
@@ -231,39 +214,38 @@ function buildGatehouseThroat(b, x0, x1, hw, turretSide, lanternAnchors) {
   for (let m = -2; m <= 2; m++) {
     b.obsStone.addBox(fx + outX * 0.04, topH + 0.42, zc + m * 0.72, 0.28, 0.44, 0.42, 0, 1.4, 0.015);
   }
-  // Raised beveled stone threshold strip
-  b.dressed.addBox(x0, 0.014, zc, 0.28, 0.028, hw * 2 + 0.16, 0, 1.6, 0.008);
-  b.dressed.addBox(x1, 0.014, zc, 0.28, 0.028, hw * 2 + 0.16, 0, 1.6, 0.008);
+  // Raised beveled stone threshold strip (only on boundaries without an adjacent existing threshold!)
+  if (thresholdX0) b.dressed.addBox(floorX0, 0.014, zc, 0.28, 0.028, hw * 2 + 0.16, 0, 1.6, 0.008);
+  if (thresholdX1) b.dressed.addBox(floorX1, 0.014, zc, 0.28, 0.028, hw * 2 + 0.16, 0, 1.6, 0.008);
 }
 
 /**
  * Helper: build the «Виадук Шепчущих Ветров» open-air moonlit Gothic stone bridge (x in [16.40, 32.40]).
  */
 function buildViaductBridge(b, lanternAnchors, brazierSpots) {
-  const { VIA_X0: x0, VIA_X1: x1, VIA_HW: hw, VIA_BAYS: bays, Z_MID: zc, ABYSS_Y } = OBS;
+  const { VIA_X0: x0, VIA_X1: x1, VIA_HW: hw, VIA_BAYS: bays, Z_MID: zc } = OBS;
   const len = x1 - x0;
   const uvS = 2.4;
 
-  // 1. Wet moonlit dark basalt cobblestone bridge deck (y = 0) + flanking raised stone curbs
+  // 1. Continuous seamless wet moonlit basalt cobblestone bridge deck (y = 0) with world-space UVs
   b.viaductCobble.addQuad(
     [x0, 0, zc - hw], [x1, 0, zc - hw], [x1, 0, zc + hw], [x0, 0, zc + hw],
-    [0, 1, 0], [[0, 0], [len / uvS, 0], [len / uvS, (hw * 2) / uvS], [0, (hw * 2) / uvS]]
+    [0, 1, 0], [[x0 / uvS, 0], [x1 / uvS, 0], [x1 / uvS, (hw * 2) / uvS], [x0 / uvS, (hw * 2) / uvS]]
   );
-  // Subtle recessed central dressed-stone runner band & edge drainage curbs (no rug outdoors!)
+  // Subtle raised edge curbs + outer cornice girder beams strictly BELOW y = -0.10 (zero z-fighting with cobble deck!)
   for (const zs of [-1, 1]) {
     b.dressed.addBox((x0 + x1) * 0.5, 0.02, zc + zs * (hw - 0.08), len, 0.04, 0.16, 0, 1.8, 0.008);
-    // Solid continuous outer cornice girder beam beneath bridge deck (y = -1.75 .. 0.0)
-    b.obsStone.addBox((x0 + x1) * 0.5, -0.88, zc + zs * (hw + 0.18), len + 0.4, 1.76, 0.48, 0, 2.6, 0.02);
-    b.dressed.addBox((x0 + x1) * 0.5, -0.06, zc + zs * (hw + 0.44), len + 0.4, 0.18, 0.16, 0, 2.0, 0.02);
+    b.obsStone.addBox((x0 + x1) * 0.5, -0.92, zc + zs * (hw + 0.18), len + 0.4, 1.64, 0.48, 0, 2.6, 0.02); // top = -0.10
+    b.dressed.addBox((x0 + x1) * 0.5, -0.14, zc + zs * (hw + 0.44), len + 0.4, 0.18, 0.16, 0, 2.0, 0.02);
     b.dressed.addBox((x0 + x1) * 0.5, -1.72, zc + zs * (hw + 0.42), len + 0.4, 0.14, 0.14, 0, 2.0, 0.02);
   }
-  // Solid underside bridge deck slab so nothing peeks upward through cracks
-  b.obsStone.addQuad([x0, -1.75, zc - hw], [x0, -1.75, zc + hw], [x1, -1.75, zc + hw], [x1, -1.75, zc - hw], [0, -1, 0]);
+  // Solid structural sub-deck slab strictly beneath the cobblestone surface (y = -0.10 .. -1.75)
+  b.obsStone.addBox((x0 + x1) * 0.5, -0.925, zc, len + 0.04, 1.65, hw * 2 + 0.04, 0, 2.8, 0.02);
 
-  // 2. Monumental stepped Gothic stone bridge piers plunging down into the abyssal mist (y = -32 .. 0)
+  // 2. Monumental stepped Gothic stone bridge piers plunging down into the abyssal mist (y = -32 .. -0.10 — never touches y = 0!)
   for (let i = 0; i < bays.length; i++) {
     const bx = bays[i];
-    b.obsStone.addBox(bx, -3.5, zc, 1.12, 7.0, (hw + 0.36) * 2, 0, 3.0, 0.03);
+    b.obsStone.addBox(bx, -3.55, zc, 1.12, 6.90, (hw + 0.36) * 2, 0, 3.0, 0.03); // top = -0.10, bottom = -7.00
     b.obsStone.addBox(bx, -19.5, zc, 1.56, 25.0, (hw + 0.62) * 2, 0, 3.6, 0.04);
     b.dressed.addBox(bx, -7.0, zc, 1.66, 0.24, (hw + 0.72) * 2, 0, 2.2, 0.03);
 
@@ -488,29 +470,24 @@ function buildObservatoryRotunda(scene, b, mats, colliders, candleSpots, lantern
     return [cx + Math.cos(a) * RextV, cz + Math.sin(a) * RextV];
   };
 
-  // 1. Grand inlaid dark lapis-lazuli & antique-gold astrolabe floor medallion (24-sided continuous disc at y = 0)
-  const fSegs = 24, fR = RV + 0.06;
-  for (let i = 0; i < fSegs; i++) {
-    const a0 = (i / fSegs) * Math.PI * 2, a1 = ((i + 1) / fSegs) * Math.PI * 2;
+  // 1. Grand inlaid dark lapis-lazuli & antique-gold astrolabe floor medallion matching the EXACT 12-gon interior walls!
+  // (Prevents any edge triangle from poking out into E_THROAT at x = 33.7919 and causing coplanar floor z-fighting!)
+  const uvScaleR = 0.455 / RV;
+  for (let k = 0; k < N; k++) {
+    const [ax, az] = cornerIn(k);
+    const [bx, bz] = cornerIn(k + 1);
     b.obsFloor.addTri(
-      [cx, 0, cz],
-      [cx + Math.cos(a1) * fR, 0, cz + Math.sin(a1) * fR],
-      [cx + Math.cos(a0) * fR, 0, cz + Math.sin(a0) * fR],
-      [0, 1, 0],
-      [
-        [0.5, 0.5],
-        [0.5 + 0.455 * Math.cos(a1), 0.5 + 0.455 * Math.sin(a1)],
-        [0.5 + 0.455 * Math.cos(a0), 0.5 + 0.455 * Math.sin(a0)],
-      ]
+      [cx, 0, cz], [bx, 0, bz], [ax, 0, az], [0, 1, 0],
+      [[0.5, 0.5], [0.5 + (bx - cx) * uvScaleR, 0.5 + (bz - cz) * uvScaleR], [0.5 + (ax - cx) * uvScaleR, 0.5 + (az - cz) * uvScaleR]]
     );
   }
   // 2-stepped central circular obsidian & brass zodiac dais (matches getFloorHeight: r=2.45 -> 0.14, r=1.85 -> 0.28!)
   b.obsStone.addLathe(cx, 0, cz, [
     [2.45, 0], [2.45, 0.14], [1.85, 0.14], [1.85, 0.28], [1.45, 0.28],
   ], 32, { smooth: true, capTop: true, uvScaleU: 6.0, uvScaleV: 1.0 });
-  for (const [nr, ny] of [[2.46, 0.135], [1.86, 0.275]]) {
+  for (const [nr, ny] of [[2.45, 0.132], [1.85, 0.272]]) {
     b.brass.addLathe(cx, ny, cz, [
-      [nr - 0.02, -0.014], [nr + 0.025, 0], [nr - 0.02, 0.014],
+      [nr - 0.08, -0.016], [nr + 0.022, -0.008], [nr + 0.022, 0.008], [nr - 0.08, 0.016],
     ], 32, { smooth: true, capTop: false, capBottom: false });
   }
   // Inset glowing astrolabe brass compass disc atop upper dais (y = 0.284)
@@ -544,6 +521,8 @@ function buildObservatoryRotunda(scene, b, mats, colliders, candleSpots, lantern
     const yawIn = Math.atan2(inX, inZ);
     if (k !== 6) {
       b.dressed.addBox(mx + inX * 0.05, 0.10, mz + inZ * 0.05, FACET_HW * 2, 0.20, 0.16, yawIn, 1.8, 0.015);
+      // Clean continuous projecting stone chair-rail molding at dado height (y = 1.02) on solid & windowed walls
+      b.dressed.addBox(mx + inX * 0.04, 1.02, mz + inZ * 0.04, FACET_HW * 2, 0.09, 0.11, yawIn, 1.8, 0.014);
     }
     b.dressed.addBox(mx + inX * 0.06, WALL_H - 0.12, mz + inZ * 0.06, FACET_HW * 2, 0.26, 0.22, yawIn, 2.0, 0.02);
     b.brass.addBox(mx + inX * 0.14, WALL_H - 0.26, mz + inZ * 0.14, FACET_HW * 2 - 0.08, 0.045, 0.04, yawIn, 1.8, 0.006);
@@ -552,8 +531,15 @@ function buildObservatoryRotunda(scene, b, mats, colliders, candleSpots, lantern
     const extW = Math.hypot(ebx - eax, ebz - eaz);
     b.dressed.addBox(emx + outX * 0.06, WALL_H + 0.18, emz + outZ * 0.06, extW, 0.26, 0.26, Math.atan2(outX, outZ), 2.0, 0.02);
     b.obsStone.addQuad([eax, ABYSS_Y, eaz], [ebx, ABYSS_Y, ebz], [ebx, 0.0, ebz], [eax, 0.0, eaz], [outX, 0, outZ], [[0, 0], [extW / uvS, 0], [extW / uvS, 12], [0, 12]]);
-    // Exterior parapet wall above dome cornice (y = 9.0 .. 9.65)
-    b.obsStone.addQuad([eax, WALL_H, eaz], [ebx, WALL_H, ebz], [ebx, WALL_H + 0.65, ebz], [eax, WALL_H + 0.65, eaz], [outX, 0, outZ]);
+    // Exterior parapet wall above dome cornice (y = 9.0 .. 9.65) + solid wall-top coping & ring cap closing dome seat!
+    b.obsStone.addQuad([eax, WALL_H, eaz], [ebx, WALL_H, ebz], [ebx, WALL_H + 0.65, ebz], [eax, WALL_H + 0.65, eaz], [outX, 0, outZ], [[0, 0], [extW / uvS, 0], [extW / uvS, 0.4], [0, 0.4]]);
+    b.dressed.addBox(emx, WALL_H + 0.72, emz, extW + 0.08, 0.16, 0.42, Math.atan2(outX, outZ), 2.0, 0.02);
+    // Solid annular stone ring closing the gap between inner drum (RV, y = WALL_H) and outer parapet (RextV, y = WALL_H + 0.65)
+    b.obsStone.addQuad([ax, WALL_H, az], [eax, WALL_H + 0.65, eaz], [ebx, WALL_H + 0.65, ebz], [bx, WALL_H, bz], [0, 1, 0]);
+    for (let mi = -1; mi <= 1; mi++) {
+      const mp = [emx + tx * mi * 0.92, WALL_H + 1.04, emz + tz * mi * 0.92];
+      b.obsStone.addBox(mp[0], mp[1], mp[2], 0.56, 0.48, 0.34, Math.atan2(outX, outZ), 1.4, 0.015);
+    }
 
     // Engaged smooth interior corner pier shaft (y = 0 .. WALL_H) + stepped exterior buttress + pinnacle!
     b.obsStone.addLathe(ax + inX * 0.04, 0, az + inZ * 0.04, [
@@ -582,7 +568,10 @@ function buildObservatoryRotunda(scene, b, mats, colliders, candleSpots, lantern
     const addOutStrip = (u0, u1, y0, y1) => {
       if (u1 - u0 < 1e-3 || y1 - y0 < 1e-3) return;
       const ehw = extW * 0.5;
-      const s0 = (u0 / FACET_HW) * ehw, s1 = (u1 / FACET_HW) * ehw;
+      // Map ONLY the outer facet corner edges (±FACET_HW -> ±ehw); keep window/portal cutouts at exact unscaled u
+      // so the exterior wall hugs the dressed-stone jambs with ZERO vertical daylight slits!
+      const mapU = (u) => (Math.abs(u + FACET_HW) < 1e-4 ? -ehw : (Math.abs(u - FACET_HW) < 1e-4 ? ehw : u));
+      const s0 = mapU(u0), s1 = mapU(u1);
       const eat = (u, y) => [emx + tx * u, y, emz + tz * u];
       b.obsStone.addQuad(eat(s1, y0), eat(s0, y0), eat(s0, y1), eat(s1, y1), [outX, 0, outZ],
         [[(s1 + ehw) / uvS, y0 / uvS], [(s0 + ehw) / uvS, y0 / uvS], [(s0 + ehw) / uvS, y1 / uvS], [(s1 + ehw) / uvS, y1 / uvS]]);
@@ -657,8 +646,8 @@ function buildObservatoryRotunda(scene, b, mats, colliders, candleSpots, lantern
       clockHandHour = makeHand('obsClockHandHour', 0.88, 0.065, 0.03);
       clockHandMin = makeHand('obsClockHandMin', 1.24, 0.046, 0.07);
 
-      // True 3D sculpted stone dado paneling below the rose window + Master Astrolabe Chart Desk!
-      addStoneDadoCoffer(b, mx, 1.85, mz, inX, inZ, 2.55, 2.40, 2);
+      // Clean solid dark-oak wainscot ledge below the rose window + Master Astrolabe Chart Desk!
+      b.obsDarkWood.addBox(mx + inX * 0.03, 0.58, mz + inZ * 0.03, FACET_HW * 1.92, 0.80, 0.06, yawIn, 1.8, 0.01);
       buildAstronomerTable(b, mx + inX * 0.92, mz + inZ * 0.92, inX, inZ, candleSpots, colliders, { hasGlobe: false, width: 2.10 });
     } else if (k === 6) {
       // --- WEST BAY (k = 6): GRAND ENTRY PORTAL ARCHWAY FROM VIADUCT ---
@@ -721,16 +710,13 @@ function buildObservatoryRotunda(scene, b, mats, colliders, candleSpots, lantern
       b.dressed.addBox(sill[0], sill[1], sill[2], whw * 2 + 0.24, 0.14, WALL_T + 0.24, yawIn, 1.6, 0.016);
       // Aligned triple-lancet starry stained-glass tracery (zero floating cusps!)
       addAlignedLancetTracery(b, at, whw, yBot, wsp, wrise, WALL_T * 0.58, false);
-      // Interior & exterior pointed hood-mould archivolts
+      // Interior & exterior pointed hood-mould archivolts (clean masonry dado below sill!)
       b.dressed.addSweptTube(wArch.map(([u, y]) => at(u, y + 0.02, -0.04)), 0.075, { sides: 8, smooth: true });
       b.dressed.addSweptTube(wArch.map(([u, y]) => at(u, y + 0.02, WALL_T + 0.04)), 0.085, { sides: 8, smooth: true });
-      // Sculpted 3D stone dado coffer beneath the window
-      addStoneDadoCoffer(b, mx, 0.88, mz, inX, inZ, 2.28, 1.05, 2);
     } else {
       // --- 4 SOLID ALCOVE BAYS (k = 2, 10: Banners + Chart Tables; k = 4, 8: Tall Bookcases + Ladders) ---
       addInStrip(-FACET_HW, FACET_HW, 0, WALL_H);
       addOutStrip(-FACET_HW, FACET_HW, 0, WALL_H);
-      addStoneDadoCoffer(b, mx, 0.88, mz, inX, inZ, 2.38, 1.05, 2);
       if (k === 2 || k === 10) {
         // Embroidered plum-violet eclipse velvet banner (1.24 x 1.66 m -> exact 3:4 circular sun aspect!)
         const bw = 1.24, bh = 1.66, bTop = 3.88, bD = -0.14;
@@ -750,8 +736,6 @@ function buildObservatoryRotunda(scene, b, mats, colliders, candleSpots, lantern
         // Tall recessed obsidian-mahogany observatory bookcase + rolling brass library ladder (k = 4, 8)
         buildObservatoryBookcase(b, mx, mz, inX, inZ, colliders);
       }
-      // Subtle sculpted 3D stone upper blind-panel frame on the gallery level (y = 5.4 .. 8.1)
-      addStoneDadoCoffer(b, mx, 6.85, mz, inX, inZ, 2.15, 2.20, 1);
     }
 
     // 3. Upper Cantilevered Astronomer's Gallery Catwalk Ring (y = 4.88 m, leaving k = 0 & k = 6 open!)
@@ -765,26 +749,44 @@ function buildObservatoryRotunda(scene, b, mats, colliders, candleSpots, lantern
       b.obsDarkWood.addQuad([g0[0], galY, g0[1]], [ax, galY, az], [bx, galY, bz], [g1[0], galY, g1[1]], [0, 1, 0]);
       b.obsDarkWood.addQuad([ax, galY - 0.14, az], [g0[0], galY - 0.14, g0[1]], [g1[0], galY - 0.14, g1[1]], [bx, galY - 0.14, bz], [0, -1, 0]);
       b.obsCopper.addQuad([g0[0], galY - 0.14, g0[1]], [g1[0], galY - 0.14, g1[1]], [g1[0], galY, g1[1]], [g0[0], galY, g0[1]], [inX, 0, inZ]);
-      // Curved wrought-iron console bracket supporting gallery from corner pier
-      const brPts = quadBez3(
-        [ax + inX * 0.12, galY - 0.96, az + inZ * 0.12],
-        [(ax + g0[0]) * 0.5, galY - 0.28, (az + g0[1]) * 0.5],
-        [g0[0], galY - 0.10, g0[1]],
-        8
-      );
-      b.iron.addSweptTube(brPts, 0.036, { sides: 6, radiusEnd: 0.024, smooth: true });
-      // Brass-capped slender iron gallery balustrade railing
-      const railH = 0.96;
-      b.brass.addStrut([g0[0], galY + railH, g0[1]], [g1[0], galY + railH, g1[1]], 0.028, 0.028, 8);
-      b.iron.addStrut([g0[0], galY + 0.12, g0[1]], [g1[0], galY + 0.12, g1[1]], 0.018, 0.018, 6);
-      for (let bi = 0; bi <= 5; bi++) {
-        const t = bi / 5;
-        const ux = g0[0] + (g1[0] - g0[0]) * t, uz = g0[1] + (g1[1] - g0[1]) * t;
-        b.iron.addStrut([ux, galY, uz], [ux, galY + railH, uz], bi === 0 || bi === 5 ? 0.026 : 0.013, 0.013, 6);
+      // Sculpted stone & oxidized-bronze console bracket corbel supporting the cantilevered gallery deck
+      const addCorbel = (wx, wz, gx, gz) => {
+        const brPts = quadBez3(
+          [wx + (gx - wx) * 0.08, galY - 1.02, wz + (gz - wz) * 0.08],
+          [(wx + gx) * 0.5, galY - 0.34, (wz + gz) * 0.5],
+          [gx, galY - 0.09, gz],
+          8
+        );
+        b.dressed.addSweptTube(brPts, 0.068, { sides: 8, radiusEnd: 0.046, smooth: true });
+      };
+      addCorbel(ax, az, g0[0], g0[1]);
+      if (k === 5 || k === 11) addCorbel(bx, bz, g1[0], g1[1]);
+      // Sturdy, clearly readable brass-and-stone Gothic gallery balustrade railing (never a thin invisible wire!)
+      const railH = 0.98;
+      const addRailSpan = (p0, p1, count, isEnd = false) => {
+        b.brass.addStrut([p0[0], galY + railH, p0[1]], [p1[0], galY + railH, p1[1]], 0.036, 0.036, 8);
+        b.dressed.addStrut([p0[0], galY + 0.09, p0[1]], [p1[0], galY + 0.09, p1[1]], 0.032, 0.032, 6);
+        b.brass.addStrut([p0[0], galY + 0.52, p0[1]], [p1[0], galY + 0.52, p1[1]], 0.018, 0.018, 6);
+        for (let bi = 0; bi <= count; bi++) {
+          const t = bi / count;
+          const ux = p0[0] + (p1[0] - p0[0]) * t, uz = p0[1] + (p1[1] - p0[1]) * t;
+          const isPost = bi === 0 || bi === count;
+          b.dressed.addStrut([ux, galY, uz], [ux, galY + railH + (isPost && !isEnd ? 0.08 : 0), uz], isPost ? 0.044 : 0.024, isPost ? 0.038 : 0.022, 8);
+          if (isPost && !isEnd) {
+            b.brass.addLathe(ux, galY + railH + 0.06, uz, [[0.025, 0], [0.056, 0.04], [0.02, 0.09]], 10, { smooth: true });
+          }
+        }
+      };
+      addRailSpan(g0, g1, 5, false);
+      // Close open gallery deck thickness & return railings with full balusters adjacent to k = 0 (rose) and k = 6 (portal)
+      if (k === 1 || k === 7) {
+        addRailSpan(g0, [ax, az], 3, true);
+        b.obsCopper.addQuad([ax, galY - 0.14, az], [g0[0], galY - 0.14, g0[1]], [g0[0], galY, g0[1]], [ax, galY, az], [-tx, 0, -tz]);
       }
-      // Close open gallery railing ends adjacent to k = 0 (rose window) and k = 6 (portal)
-      if (k === 1 || k === 7) b.brass.addStrut([g0[0], galY + railH, g0[1]], [ax, galY + railH, az], 0.026, 0.026, 8);
-      if (k === 11 || k === 5) b.brass.addStrut([g1[0], galY + railH, g1[1]], [bx, galY + railH, bz], 0.026, 0.026, 8);
+      if (k === 11 || k === 5) {
+        addRailSpan(g1, [bx, bz], 3, true);
+        b.obsCopper.addQuad([g1[0], galY - 0.14, g1[1]], [bx, galY - 0.14, bz], [bx, galY, bz], [g1[0], galY, g1[1]], [tx, 0, tz]);
+      }
       // Hang warm astral lantern beneath gallery soffit on every odd windowed bay!
       if (k % 2 === 1) {
         addAstralLantern(b, (g0[0] + g1[0]) * 0.5, galY - 0.14, (g0[1] + g1[1]) * 0.5, 0.58, lanternAnchors, 0.88);
@@ -792,15 +794,19 @@ function buildObservatoryRotunda(scene, b, mats, colliders, candleSpots, lantern
     }
   }
 
-  // 4. SOARING HEMISPHERICAL RIBBED CELESTIAL DOME (y = 9.0 .. 15.0 m) WITH OPEN NORTH VIEWING SLIT!
+  // 4. SOARING WATERTIGHT DOUBLE-SHELL RIBBED CELESTIAL DOME (y = 9.0 .. 15.0 m) WITH OPEN NORTH VIEWING SLIT!
+  // Inner fresco dome starts at RV + 0.04 (y = WALL_H - 0.08); outer copper shell starts at RextV + 0.02 (y = WALL_H + 0.12)
+  // seated squarely inside the 12-sided stone parapet rim, with solid cheek walls & oculus sleeve so zero gaps exist!
   const latBands = 7;
   const oculusR = 1.05;
   const domePt = (a, t, rBase, yBase, hBase) => {
-    const phi = t * (Math.PI * 0.43); // stops cleanly at zenith oculus ring (cos(0.43*pi)*6.05 ≈ 1.32)
-    const r = Math.max(oculusR * (rBase / DOME_R), Math.cos(phi) * rBase);
+    const phi = t * (Math.PI * 0.43); // stops cleanly at zenith oculus ring
+    const r = Math.max(oculusR * (rBase / RV), Math.cos(phi) * rBase);
     const y = yBase + Math.sin(phi) * hBase;
     return [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   };
+  const inPt = (a, t) => domePt(a, t, RV + 0.04, WALL_H - 0.08, DOME_H + 0.08);
+  const outPt = (a, t) => domePt(a, t, RextV + 0.02, WALL_H + 0.12, DOME_H + 0.56);
   for (let k = 0; k < N; k++) {
     const a0 = ((k % N) - 0.5) * (Math.PI * 2 / N);
     const a1 = (((k + 1) % N) - 0.5) * (Math.PI * 2 / N);
@@ -808,39 +814,51 @@ function buildObservatoryRotunda(scene, b, mats, colliders, candleSpots, lantern
     const isSlit = k === 3; // North wedge (+Z) faces the luminous FULL MOON -> open observatory viewing slit!
 
     for (let j = 0; j < latBands; j++) {
-      if (isSlit && j >= 1) continue; // wide open starry slit from y ≈ 10.1 straight over the zenith!
       const t0 = j / latBands, t1 = (j + 1) / latBands;
-      const p00 = domePt(a0, t0, DOME_R, WALL_H, DOME_H);
-      const p10 = domePt(a1, t0, DOME_R, WALL_H, DOME_H);
-      const p11 = domePt(a1, t1, DOME_R, WALL_H, DOME_H);
-      const p01 = domePt(a0, t1, DOME_R, WALL_H, DOME_H);
+      const p00 = inPt(a0, t0), p10 = inPt(a1, t0), p11 = inPt(a1, t1), p01 = inPt(a0, t1);
+      const e00 = outPt(a0, t0), e10 = outPt(a1, t0), e11 = outPt(a1, t1), e01 = outPt(a0, t1);
+      if (isSlit && j >= 1) {
+        // Stitch watertight solid copper side-cheek walls along BOTH edges of the open North dome slit!
+        b.obsCopper.addQuad(p00, e00, e01, p01, [-Math.sin(a0), 0.1, Math.cos(a0)], [[0, t0], [0.5, t0], [0.5, t1], [0, t1]]);
+        b.obsCopper.addQuad(e10, p10, p11, e11, [Math.sin(a1), 0.1, -Math.cos(a1)], [[0, t0], [0.5, t0], [0.5, t1], [0, t1]]);
+        if (j === 1) {
+          // Solid copper lower sill cap closing the bottom thickness of the North slit opening
+          b.obsCopper.addQuad(p00, p10, e10, e00, [0, 1, 0]);
+        }
+        continue;
+      }
       const inN = [-Math.cos(am) * 0.7, -0.7, -Math.sin(am) * 0.7];
       // Inner gilded midnight-indigo celestial constellation fresco (`obsDome`)
       b.obsDome.addQuad(p00, p01, p11, p10, inN, [[k * 0.5, t0 * 1.6], [k * 0.5, t1 * 1.6], [(k + 1) * 0.5, t1 * 1.6], [(k + 1) * 0.5, t0 * 1.6]]);
       // Outer patinated riveted standing-seam copper dome shell (`obsCopper`)
-      const e00 = domePt(a0, t0, DOME_R + 0.62, WALL_H + 0.35, DOME_H + 0.45);
-      const e10 = domePt(a1, t0, DOME_R + 0.62, WALL_H + 0.35, DOME_H + 0.45);
-      const e11 = domePt(a1, t1, DOME_R + 0.62, WALL_H + 0.35, DOME_H + 0.45);
-      const e01 = domePt(a0, t1, DOME_R + 0.62, WALL_H + 0.35, DOME_H + 0.45);
       const outN = [Math.cos(am) * 0.7, 0.7, Math.sin(am) * 0.7];
       b.obsCopper.addQuad(e00, e10, e11, e01, outN, [[k * 0.75, t0 * 2.0], [(k + 1) * 0.75, t0 * 2.0], [(k + 1) * 0.75, t1 * 2.0], [k * 0.75, t1 * 2.0]]);
+      // Close top thickness of the zenith oculus opening on every non-slit wedge (no hollow cavity peeking out!)
+      if (j === latBands - 1) {
+        b.obsCopper.addQuad(p01, e01, e11, p11, [-Math.cos(am) * 0.6, 0.8, -Math.sin(am) * 0.6]);
+      }
     }
-    // Bold curved interior meridian dome rib (copper + brass underside fillet)
-    const ribPts = Array.from({ length: latBands + 1 }, (_, j) => domePt(a0, j / latBands, DOME_R - 0.08, WALL_H, DOME_H));
+    // Bold curved interior meridian dome rib (copper + brass underside fillet) & exterior standing-seam rib!
+    const ribPts = Array.from({ length: latBands + 1 }, (_, j) => domePt(a0, j / latBands, RV - 0.04, WALL_H - 0.04, DOME_H));
     b.obsCopper.addSweptTube(ribPts, 0.11, { sides: 8, radiusEnd: 0.075, smooth: true });
     b.brass.addSweptTube(
-      Array.from({ length: latBands + 1 }, (_, j) => domePt(a0, j / latBands, DOME_R - 0.18, WALL_H, DOME_H)),
+      Array.from({ length: latBands + 1 }, (_, j) => domePt(a0, j / latBands, RV - 0.14, WALL_H - 0.04, DOME_H)),
       0.032, { sides: 6, smooth: true }
     );
+    const extRibPts = Array.from({ length: latBands + 1 }, (_, j) => domePt(a0, j / latBands, RextV + 0.08, WALL_H + 0.14, DOME_H + 0.58));
+    b.obsCopper.addSweptTube(extRibPts, 0.12, { sides: 8, radiusEnd: 0.08, smooth: true });
   }
   // Thick curved open sliding dome shutter cheek ribs flanking the open North slit (k = 3 edges a = 75° & 105°)
   for (const sa of [2.5 * Math.PI * 2 / N, 3.5 * Math.PI * 2 / N]) {
-    const shPts = Array.from({ length: 10 }, (_, j) => domePt(sa, 0.14 + (j / 9) * 0.86, DOME_R + 0.32, WALL_H + 0.18, DOME_H + 0.25));
-    b.obsCopper.addSweptTube(shPts, 0.24, { sides: 8, radiusEnd: 0.18, smooth: true });
-    b.brass.addSweptTube(shPts.map(([x, y, z]) => [x, y - 0.18, z]), 0.05, { sides: 6, smooth: true });
+    const shPts = Array.from({ length: 10 }, (_, j) => domePt(sa, 0.14 + (j / 9) * 0.86, RextV + 0.08, WALL_H + 0.14, DOME_H + 0.58));
+    b.obsCopper.addSweptTube(shPts, 0.22, { sides: 8, radiusEnd: 0.16, smooth: true });
+    b.brass.addSweptTube(
+      Array.from({ length: 10 }, (_, j) => domePt(sa, 0.14 + (j / 9) * 0.86, RV - 0.06, WALL_H - 0.04, DOME_H)),
+      0.055, { sides: 6, smooth: true }
+    );
   }
   // Ornate brass circular compression oculus ring crowning the dome zenith (open to the live stars!)
-  const ocTop = domePt(0, 1, DOME_R - 0.04, WALL_H, DOME_H);
+  const ocTop = inPt(0, 1);
   const ocY = ocTop[1], ocRad = Math.hypot(ocTop[0] - cx, ocTop[2] - cz);
   b.brass.addSweptTube(
     Array.from({ length: 32 }, (_, i) => {
@@ -901,16 +919,17 @@ function buildObservatoryRotunda(scene, b, mats, colliders, candleSpots, lantern
 
   // 5. HERO CENTERPIECE 1: THE GRAND ROTATING 5-RING CELESTIAL ARMILLARY SPHERE!
   const armY = 3.55;
+  // Smooth 32-segment turned stone pedestal with flat stepped collar ledges; brass trim rings plunge 10 cm INTO solid stone!
   b.obsStone.addLathe(cx, 0.28, cz, [
-    [1.18, 0], [1.14, 0.16], [0.88, 0.32], [0.64, 0.52], [0.46, 1.18],
-    [0.68, 1.48], [0.76, 1.62], [0.58, 1.72],
-  ], 24, { smooth: true });
+    [1.18, 0], [1.14, 0.16], [0.92, 0.30], [0.90, 0.38], [0.64, 0.56], [0.46, 1.18],
+    [0.68, 1.48], [0.76, 1.58], [0.76, 1.65], [0.58, 1.72],
+  ], 32, { smooth: true });
   b.brass.addLathe(cx, 0.28, cz, [
-    [0.90, 0.30], [0.96, 0.34], [0.90, 0.38],
-  ], 24, { smooth: true, capTop: false, capBottom: false });
+    [0.78, 0.30], [0.95, 0.315], [0.95, 0.365], [0.78, 0.38],
+  ], 32, { smooth: true, capTop: false, capBottom: false });
   b.brass.addLathe(cx, 0.28, cz, [
-    [0.74, 1.56], [0.82, 1.62], [0.74, 1.68],
-  ], 24, { smooth: true, capTop: false, capBottom: false });
+    [0.62, 1.57], [0.80, 1.59], [0.80, 1.645], [0.54, 1.665],
+  ], 32, { smooth: true, capTop: false, capBottom: false });
   // 4 sculpted sweeping bronze meridian cradle arms holding the outer fixed horizontal zodiac horizon ring (r = 1.48)
   const horR = 1.48;
   for (let i = 0; i < 4; i++) {
@@ -971,37 +990,57 @@ function buildObservatoryRotunda(scene, b, mats, colliders, candleSpots, lantern
   if (starCore) starCore.position.set(cx, armY, cz);
   colliders.push({ type: 'circle', x: cx, z: cz, r: 1.48 });
 
-  // 6. HERO CENTERPIECE 2: MONUMENTAL 5.2 m EQUATORIAL REFRACTING OBSERVATORY TELESCOPE!
-  // Positioned cleanly in the South bay of the rotunda floor (39.80, -15.95) and aimed North-and-UP (pitch 52°)
+  // 6. HERO CENTERPIECE 2: MONUMENTAL 5.0 m EQUATORIAL REFRACTING OBSERVATORY TELESCOPE!
+  // Positioned cleanly in the South bay of the rotunda floor (39.80, -15.95) and aimed North-and-UP (pitch 50.4°)
   // straight through the open North dome slit toward the full moon!
   const tx0 = cx, tz0 = cz - 3.75;
   const pivotY = 2.35;
   b.iron.addLathe(tx0, 0, tz0, [
-    [0.52, 0], [0.48, 0.14], [0.32, 0.34], [0.24, 1.55], [0.34, 1.82], [0.30, 1.98],
-  ], 16, { smooth: true });
-  b.brass.addLathe(tx0, 0.34, tz0, [[0.30, 0], [0.36, 0.025], [0.30, 0.05]], 16, { smooth: true, capTop: false, capBottom: false });
+    [0.52, 0], [0.48, 0.14], [0.34, 0.32], [0.32, 0.40], [0.24, 1.55], [0.34, 1.82], [0.32, 1.98],
+  ], 24, { smooth: true });
+  // Lower & upper azimuth/RA brass bearing collars seated strictly INSIDE the iron pier column (zero floating rings!)
+  b.brass.addLathe(tx0, 0.32, tz0, [[0.24, 0], [0.37, 0.015], [0.37, 0.055], [0.24, 0.07]], 24, { smooth: true, capTop: false, capBottom: false });
+  b.brass.addLathe(tx0, 1.86, tz0, [[0.22, 0], [0.36, 0.015], [0.36, 0.055], [0.22, 0.07]], 24, { smooth: true, capTop: false, capBottom: false });
   // Equatorial geared fork yoke supporting the huge refractor tube
   for (const sx of [-1, 1]) {
-    b.iron.addSweptTube(quadBez3([tx0 + sx * 0.18, 1.94, tz0], [tx0 + sx * 0.36, 2.08, tz0], [tx0 + sx * 0.30, pivotY, tz0], 6), 0.052, { sides: 8, smooth: true });
+    b.iron.addSweptTube(quadBez3([tx0 + sx * 0.18, 1.94, tz0], [tx0 + sx * 0.36, 2.08, tz0], [tx0 + sx * 0.30, pivotY, tz0], 8), 0.054, { sides: 10, smooth: true });
   }
-  b.brass.addLathe(tx0, pivotY - 0.12, tz0, [[0.24, 0], [0.28, 0.03], [0.24, 0.06]], 18, { smooth: true, capTop: false, capBottom: false });
-  // Build the tilted optical tube via a TransformNode pitched toward +Z (North) and +Y (Up)
+  // Solid horizontal brass declination trunnion axle joining both fork tips directly into the central cradle band!
+  b.brass.addStrut([tx0 - 0.37, pivotY, tz0], [tx0 + 0.37, pivotY, tz0], 0.048, 0.048, 12);
+  // Build the tilted optical tube pitched toward +Z (North) and +Y (Up)
   const pitch = 0.88; // ~50.4 deg elevation right into the open North slit!
   const dy = Math.sin(pitch), dz = Math.cos(pitch);
   const tPt = (s, ox = 0, oy = 0) => [tx0 + ox, pivotY + s * dy + oy * dz, tz0 + s * dz - oy * dy];
-  // Main gleaming tapered mahogany optical tube (s = -1.35 eyepiece .. +3.65 objective dew shield = 5.0 m!)
-  b.obsDarkWood.addSweptTube([tPt(-1.25), tPt(0.0), tPt(1.8), tPt(3.15)], 0.145, { sides: 18, radiusEnd: 0.245, smooth: true });
-  // Stepped brass mounting cradle bands & oversized objective dew shield
-  b.brass.addSweptTube([tPt(-0.18), tPt(0.18)], 0.205, { sides: 18, smooth: true });
-  b.brass.addSweptTube([tPt(1.25), tPt(1.42)], 0.228, { sides: 18, smooth: true });
-  b.brass.addSweptTube([tPt(3.05), tPt(3.72)], 0.268, { sides: 18, radiusEnd: 0.282, smooth: true });
-  // Flared brass eyepiece & brass focus drawtube at rear end (s = -1.25 .. -1.68)
-  b.brass.addSweptTube([tPt(-1.68), tPt(-1.22)], 0.055, { sides: 14, radiusEnd: 0.135, smooth: true });
+  // Main gleaming tapered mahogany optical tube (s = -1.25 .. +3.15)
+  b.obsDarkWood.addSweptTube([tPt(-1.25), tPt(0.0), tPt(1.8), tPt(3.15)], 0.145, { sides: 20, radiusEnd: 0.245, smooth: true });
+  // Helper: closed stepped brass collar hugging the tapered optical tube with beveled shoulders (never open-ended!)
+  const tubeR = (s) => 0.145 + ((s + 1.25) / 4.40) * 0.10;
+  const addTubeCollar = (s0, s1, extra = 0.026) => {
+    const rm = (tubeR(s0) + tubeR(s1)) * 0.5;
+    const ro = rm + extra, ri = Math.max(0.05, rm - 0.025);
+    b.brass.addSweptTube([tPt(s0 - 0.015), tPt(s0)], ri, { sides: 20, radiusEnd: ro, smooth: true });
+    b.brass.addSweptTube([tPt(s0), tPt(s1)], ro, { sides: 20, smooth: true });
+    b.brass.addSweptTube([tPt(s1), tPt(s1 + 0.015)], ro, { sides: 20, radiusEnd: ri, smooth: true });
+  };
+  addTubeCollar(-0.20, 0.20, 0.036); // central cradle band
+  addTubeCollar(-0.50, -0.40, 0.022); // rear finder-scope bracket ring
+  addTubeCollar(0.50, 0.60, 0.022);   // front finder-scope bracket ring
+  addTubeCollar(1.28, 1.42, 0.024);   // mid decorative reinforcement band
+  // Oversized flared brass objective dew shield with closed rear shoulder
+  b.brass.addSweptTube([tPt(3.00), tPt(3.06)], 0.22, { sides: 20, radiusEnd: 0.268, smooth: true });
+  b.brass.addSweptTube([tPt(3.06), tPt(3.72)], 0.268, { sides: 20, radiusEnd: 0.282, smooth: true });
+  // Flared brass eyepiece & brass focus drawtube at rear end (s = -1.68 .. -1.22)
+  b.brass.addSweptTube([tPt(-1.68), tPt(-1.22)], 0.055, { sides: 14, radiusEnd: 0.148, smooth: true });
   b.brass.addStrut(tPt(-1.42, -0.14, 0), tPt(-1.42, 0.14, 0), 0.022, 0.022, 8);
-  // Parallel slender brass finder scope mounted atop the main tube
-  b.brass.addSweptTube([tPt(-0.85, 0.18, 0.28), tPt(0.95, 0.18, 0.30)], 0.042, { sides: 10, radiusEnd: 0.058, smooth: true });
-  b.brass.addStrut(tPt(-0.45, 0.12, 0.16), tPt(-0.45, 0.18, 0.28), 0.014, 0.014, 6);
-  b.brass.addStrut(tPt(0.55, 0.14, 0.19), tPt(0.55, 0.18, 0.30), 0.014, 0.014, 6);
+  // Parallel slender brass finder scope mounted strictly via struts anchored INTO the main tube & bracket collars!
+  const fx = 0.16, fy = 0.26;
+  b.brass.addSweptTube([tPt(-0.85, fx, fy), tPt(0.95, fx, fy)], 0.042, { sides: 12, radiusEnd: 0.056, smooth: true });
+  for (const fs of [-0.45, 0.55]) {
+    // Bracket pillar runs directly from main-tube centerline (0, 0) into finder-scope centerline (fx, fy) -> 0 mm gap!
+    b.brass.addStrut(tPt(fs, 0, 0), tPt(fs, fx, fy), 0.022, 0.018, 8);
+    // Clamping collar ring around the finder scope itself
+    b.brass.addSweptTube([tPt(fs - 0.03, fx, fy), tPt(fs + 0.03, fx, fy)], 0.062, { sides: 12, smooth: true });
+  }
   // Glowing glass objective lens disc nestled inside the front dew shield
   const lRing = Array.from({ length: 16 }, (_, i) => {
     const a = (i / 16) * Math.PI * 2;
@@ -1035,16 +1074,18 @@ function buildObservatoryRotunda(scene, b, mats, colliders, candleSpots, lantern
  */
 export function buildObservatory(scene, b, mats, colliders, candleSpots, lanternAnchors) {
   const brazierSpots = [];
-  const obsWestX = +(OBS.CX - OBS.APOTHEM).toFixed(4); // 33.7919
+  const obsWestX = +(OBS.CX - OBS.APOTHEM).toFixed(4); // 33.7919 (inner face of rotunda k = 6 portal)
+  const obsExtWestX = +(OBS.CX - OBS.APOTHEM - OBS.WALL_T).toFixed(4); // 33.0719 (outer face of rotunda k = 6 wall!)
 
-  // 1. East Corridor Gatehouse Throat (x = 15.42 .. 16.40)
-  buildGatehouseThroat(b, OBS.W_THROAT_X0, OBS.W_THROAT_X1, OBS.W_GATE_HW, 1, lanternAnchors);
+  // 1. East Corridor Gatehouse Throat (x = 15.42 .. 16.40; buildCorridor.js already places the threshold at x = 15.42)
+  buildGatehouseThroat(b, OBS.W_THROAT_X0, OBS.W_THROAT_X1, OBS.W_GATE_HW, 1, lanternAnchors, { thresholdX0: false, thresholdX1: true });
 
   // 2. Open-Air Moonlit Gothic Viaduct Bridge (x = 16.40 .. 32.40)
   buildViaductBridge(b, lanternAnchors, brazierSpots);
 
-  // 3. Observatory Entry Gatehouse Throat (x = 32.40 .. 33.792)
-  buildGatehouseThroat(b, OBS.E_THROAT_X0, obsWestX, OBS.E_GATE_HW, -1, lanternAnchors);
+  // 3. Observatory Entry Gatehouse Throat: walls/vault butt strictly against outer rotunda face (32.40 .. 33.0719)
+  // so there is ZERO coplanar overlap with k = 6's dressed jamb reveal (33.0719 .. 33.7919); floor runs cleanly to 33.7919!
+  buildGatehouseThroat(b, OBS.E_THROAT_X0, obsExtWestX, OBS.E_GATE_HW, -1, lanternAnchors, { floorX0: OBS.E_THROAT_X0, floorX1: obsWestX, thresholdX0: true, thresholdX1: true });
 
   // 4. Grand 12-Sided Nocturnal Observatory Rotunda & Open-Slit Celestial Dome
   const animated = buildObservatoryRotunda(scene, b, mats, colliders, candleSpots, lanternAnchors, brazierSpots);

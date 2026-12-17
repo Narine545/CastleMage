@@ -71,32 +71,8 @@ function addIvyCurtain(builder, cx, topY, cz, width, height, rotY, tiltOut = 0.0
 }
 
 /**
- * Helper: true 3D sculpted Gothic dado stone coffer (replaces shrunk-architecture image stickers!).
- * Exposes the real mossy ashlar stone behind projecting beveled dressed-stone rails & chamfered vertical stiles.
+ * Helper: clean continuous recessed wall plinth & coping trim (no hollow rectangular wireframe boxes on brick!).
  */
-function addSculptedDadoBay(b, cx, cy, cz, nx, nz, w, h, ribs = 2) {
-  const nl = Math.hypot(nx, nz) || 1;
-  const ox = nx / nl, oz = nz / nl;
-  const tx = -oz, tz = ox;
-  const yaw = Math.atan2(ox, oz);
-  const hw = w * 0.5, hh = h * 0.5;
-  const railW = 0.068, depth = 0.052;
-  const bx = cx + ox * (depth * 0.45), bz = cz + oz * (depth * 0.45);
-  // Horizontal top & bottom molded chamfered stone rails + outer left/right border stiles
-  b.dressed.addBox(bx, cy - hh + railW * 0.5, bz, w, railW, depth, yaw, 1.4, 0.014);
-  b.dressed.addBox(bx, cy + hh - railW * 0.5, bz, w, railW, depth, yaw, 1.4, 0.014);
-  b.dressed.addBox(bx - tx * (hw - railW * 0.5), cy, bz - tz * (hw - railW * 0.5), railW, h - railW * 1.6, depth, yaw, 1.4, 0.014);
-  b.dressed.addBox(bx + tx * (hw - railW * 0.5), cy, bz + tz * (hw - railW * 0.5), railW, h - railW * 1.6, depth, yaw, 1.4, 0.014);
-  // Subtle recessed inner vertical stone ribs dividing the coffer into balanced architectural stone bays
-  for (let i = 1; i <= ribs; i++) {
-    const u = -hw + (i / (ribs + 1)) * w;
-    const rx = cx + ox * (depth * 0.36) + tx * u;
-    const rz = cz + oz * (depth * 0.36) + tz * u;
-    b.dressed.addBox(rx, cy, rz, 0.052, h - railW * 1.6, depth * 0.80, yaw, 1.2, 0.012);
-    // Small tarnished brass collar stud at center of each stile rib
-    b.brass.addBox(rx + ox * 0.022, cy, rz + oz * 0.022, 0.032, 0.032, 0.018, yaw, 1.0, 0.006);
-  }
-}
 
 /**
  * Helper: sculpted 3D antique-brass & verdigris fountain waterspout nozzle (rosette escutcheon +
@@ -469,11 +445,10 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
       0.032, { sides: 8, smooth: true }
     );
 
-    // Lower stone plinth, coping & true 3D sculpted dressed-stone dado coffer under each viewing window!
+    // Lower stone plinth & beveled coping sill under each viewing window (clean mossy ashlar masonry!)
     const xm = (outerX + innerX) * 0.5, lw = innerX - outerX;
     b.dressed.addBox(xm, 0.10, NORTH_Z - 0.05, lw, 0.20, 0.14, 0, 2.0, 0.02);
     b.dressed.addBox(xm, DWARF_H + 0.06, NORTH_Z - 0.06, lw, 0.14, 0.18, 0, 2.0, 0.02);
-    addSculptedDadoBay(b, wxc, 0.76, NORTH_Z, 0, -1, 2.18, 0.86, 2);
   }
   // Spandrel directly above the Conservatory North portal archway (x in [-pHW, +pHW])
   const vSteps = 16;
@@ -586,8 +561,6 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
       if (s < 0) buildGlassBay(b, wx, zA, wx, zB, DWARF_H + 0.14, EAVE_Y - 0.08);
       else buildGlassBay(b, wx, zB, wx, zA, DWARF_H + 0.14, EAVE_Y - 0.08);
       const zm = (zA + zB) * 0.5;
-      // True 3D sculpted dressed-stone dado coffer on the mossy ashlar dwarf wall
-      addSculptedDadoBay(b, wx, 0.74, zm, -s, 0, 2.60, 0.84, 3);
       if (i !== 1) {
         // Pinned flush directly beneath the real verdigris eave beam (EAVE_Y = 5.80)
         addIvyCurtain(b.consIvy, wx - s * 0.07, EAVE_Y - 0.02, zm, 3.0, 1.55, s < 0 ? Math.PI / 2 : -Math.PI / 2, 0.08);
@@ -610,8 +583,6 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
   for (let i = 0; i < 3; i++) {
     const xA = xStations[i], xB = xStations[i + 1];
     buildGlassBay(b, xA, SOUTH_Z, xB, SOUTH_Z, DWARF_H + 0.14, EAVE_Y - 0.08);
-    const xm = (xA + xB) * 0.5;
-    addSculptedDadoBay(b, xm, 0.74, SOUTH_Z, 0, 1, 2.70, 0.84, 3);
   }
   // Curved South glass gable above EAVE_Y with radiating sunburst mullions
   const rSegs = 20;
