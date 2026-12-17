@@ -372,30 +372,56 @@ function buildSealedWingGate(b, xEnd, side, lanternAnchors) {
   );
   b.dressed.addBox(xEnd + outX * (depth * 0.5), 0.015, zc, depth + 0.24, 0.03, hw * 2 + 0.24, 0, 1.8, 0.008);
 
-  // Heavy forged wrought-iron portcullis grille (9 vertical bars + 4 riveted crossbars + brass plaque!)
+  // Heavy forged wrought-iron portcullis grille: lowered & sealed on West (side < 0),
+  // DRAMATICALLY RAISED OVERHEAD on East (side > 0) opening the passage to the Viaduct & Observatory!
   const xg = xEnd + outX * 0.18;
   const archYAt = (u) => springY + rise * pointedArchY(Math.min(1, Math.abs(u) / hw), 0.86);
+  const isOpen = side > 0;
+  const liftY = isOpen ? 3.26 : 0.0;
   for (let i = -4; i <= 4; i++) {
     const u = (i / 4.5) * hw;
     const yt = archYAt(u) - 0.02;
-    b.iron.addStrut([xg, 0.04, zc + u], [xg, yt, zc + u], 0.028, 0.028, 8);
-    // Forged spear-finial spike at bottom
-    b.iron.addLathe(xg, 0.01, zc + u, [[0.006, 0], [0.034, 0.12], [0.024, 0.16]], 6, { smooth: false });
+    const yb = liftY + 0.04;
+    if (yt > yb + 0.12) {
+      b.iron.addStrut([xg, yb, zc + u], [xg, yt, zc + u], 0.028, 0.028, 8);
+      // Forged spear-finial spike at bottom (looms menacingly at y ≈ 3.12..3.26 on raised East gate!)
+      b.iron.addLathe(xg, liftY + 0.01, zc + u, [[0.006, 0], [0.034, 0.12], [0.024, 0.16]], 6, { smooth: false });
+    }
   }
-  for (const hy of [0.52, 1.38, 2.24, 3.12, 3.78]) {
+  const crossYs = isOpen ? [3.42, 3.96] : [0.52, 1.38, 2.24, 3.12, 3.78];
+  for (const hy of crossYs) {
     let uMax = hw - 0.02;
     if (hy > springY) {
-      // Narrow bar cleanly inside pointed arch profile
       while (uMax > 0.1 && archYAt(uMax) < hy + 0.04) uMax -= 0.04;
     }
-    b.iron.addBox(xg, hy, zc, 0.048, 0.065, uMax * 2, 0, 1.2, 0.006);
+    if (uMax > 0.18) b.iron.addBox(xg, hy, zc, 0.048, 0.065, uMax * 2, 0, 1.2, 0.006);
   }
-  // Tarnished brass heraldic name-plate mounted centrally on the iron portcullis at eye level
-  b.brass.addBox(xg + inX * 0.035, 1.48, zc, 0.024, 0.22, 0.56, 0, 1.0, 0.006);
-  b.brass.addBox(xg + inX * 0.042, 1.48, zc - 0.24, 0.028, 0.028, 0.028, 0, 1.0, 0.004);
-  b.brass.addBox(xg + inX * 0.042, 1.48, zc + 0.24, 0.028, 0.028, 0.028, 0, 1.0, 0.004);
-  // Draped heavy iron padlock & chain hint
-  b.iron.addBox(xg + inX * 0.04, 1.18, zc, 0.065, 0.14, 0.10, 0, 1.0, 0.012);
+  if (!isOpen) {
+    // Tarnished brass heraldic name-plate & padlock mounted centrally on the sealed West portcullis
+    b.brass.addBox(xg + inX * 0.035, 1.48, zc, 0.024, 0.22, 0.56, 0, 1.0, 0.006);
+    b.brass.addBox(xg + inX * 0.042, 1.48, zc - 0.24, 0.028, 0.028, 0.028, 0, 1.0, 0.004);
+    b.brass.addBox(xg + inX * 0.042, 1.48, zc + 0.24, 0.028, 0.028, 0.028, 0, 1.0, 0.004);
+    b.iron.addBox(xg + inX * 0.04, 1.18, zc, 0.065, 0.14, 0.10, 0, 1.0, 0.012);
+  } else {
+    // Raised portcullis winch chains descending along the North & South jambs + side brass plaque on pier
+    for (const zs of [-1, 1]) {
+      b.iron.addStrut([xg + inX * 0.06, 0.85, zc + zs * (hw - 0.09)], [xg + inX * 0.06, springY + 0.15, zc + zs * (hw - 0.09)], 0.018, 0.018, 6);
+      b.iron.addLathe(xg + inX * 0.06, 0.72, zc + zs * (hw - 0.09), [[0.045, 0], [0.055, 0.10], [0.032, 0.16]], 8, { smooth: true });
+    }
+    // Framed iron-and-brass plaque mounted on the South pier beside the raised East portcullis (never a bare sticker!)
+    b.iron.addBox(xEnd + inX * 0.024, 1.56, zc - hw - 0.30, 0.026, 0.28, 0.42, 0, 1.0, 0.008);
+    b.brass.addBox(xEnd + inX * 0.036, 1.56, zc - hw - 0.30, 0.020, 0.20, 0.34, 0, 1.0, 0.006);
+    // Solid exterior East end-wall cheeks & upper spandrel (Viaduct connects directly at x = xBack = 15.42!)
+    const xEndFace = xEnd + outX * 0.56;
+    const zMainS = CORR.Z_S - 0.56, zMainN = CORR.Z_N + 0.56;
+    b.corrStone.addQuad([xEndFace, -32.0, zMainS], [xEndFace, -32.0, zc - hw], [xEndFace, CORR.SPRING_Y + 0.08, zc - hw], [xEndFace, CORR.SPRING_Y + 0.08, zMainS], [outX, 0, 0]);
+    b.corrStone.addQuad([xEndFace, -32.0, zc + hw], [xEndFace, -32.0, zMainN], [xEndFace, CORR.SPRING_Y + 0.08, zMainN], [xEndFace, CORR.SPRING_Y + 0.08, zc + hw], [outX, 0, 0]);
+    for (let i = 0; i < archPts.length - 1; i++) {
+      const [ua, ya] = archPts[i], [ub, yb] = archPts[i + 1];
+      b.corrStone.addQuad([xEndFace, ya, zc + ua], [xEndFace, yb, zc + ub], [xEndFace, CORR.SPRING_Y + 0.08, zc + ub], [xEndFace, CORR.SPRING_Y + 0.08, zc + ua], [outX, 0, 0]);
+    }
+    return;
+  }
 
   // Deep 4.8 m recessed vaulted stone vista extension beyond the portcullis (gives real castle depth!)
   const extLen = 4.8;
@@ -772,6 +798,13 @@ export function buildCorridor(b, colliders, candleSpots, lanternAnchors) {
     ], 12, { smooth: true, capTop: true });
     // Connect Hall 1 South keep outer walls seamlessly to corridor North exterior wall (z = -9.64)
     b.corrStone.addQuad([s * keepX, -18.0, Z_N + 0.56], [s * keepX, -18.0, keepZ], [s * keepX, SPRING_Y + 0.08, keepZ], [s * keepX, SPRING_Y + 0.08, Z_N + 0.56], [s, 0, 0]);
+  }
+  // Stepped exterior Gothic stone buttresses along Hall 1's East facade (x = +6.08, clearly visible from the Viaduct!)
+  for (const bz of [-7.8, -2.7, 2.7, 7.8]) {
+    b.corrStone.addBox(keepX + 0.36, 1.8, bz, 0.72, 4.2, 0.68, 0, 2.4, 0.02);
+    b.corrStone.addBox(keepX + 0.24, 5.8, bz, 0.52, 4.4, 0.54, 0, 2.4, 0.02);
+    b.dressed.addBox(keepX + 0.44, 3.95, bz, 0.48, 0.16, 0.74, 0, 1.6, 0.02);
+    b.dressed.addBox(keepX + 0.26, 8.05, bz, 0.58, 0.18, 0.62, 0, 1.6, 0.02);
   }
 
   // 7. West & East Monumental Sealed Wrought-Iron Portcullis Wing Gates + 4.8 m vista extensions!

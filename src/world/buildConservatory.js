@@ -572,6 +572,12 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
       [wx, 0, NORTH_Z], [wx, 0, SOUTH_Z], [wx, DWARF_H, SOUTH_Z], [wx, DWARF_H, NORTH_Z],
       [-s, 0, 0], [[0, 0], [4.5, 0], [4.5, 0.9], [0, 0.9]]
     );
+    // Outward-facing solid exterior dwarf wall & deep foundation skirt (visible when looking back from the East Viaduct!)
+    const ewx = wx + s * 0.28;
+    b.consStone.addQuad(
+      [ewx, -32.0, SOUTH_Z - 0.28], [ewx, -32.0, NORTH_Z + 0.28], [ewx, DWARF_H, NORTH_Z + 0.28], [ewx, DWARF_H, SOUTH_Z - 0.28],
+      [s, 0, 0], [[0, 0], [4.6, 0], [4.6, 11.0], [0, 11.0]]
+    );
     b.dressed.addBox(wx - s * 0.06, DWARF_H + 0.07, CENTER_Z, 0.28, 0.14, NORTH_Z - SOUTH_Z, 0, 2.0, 0.02);
     b.dressed.addBox(wx - s * 0.04, 0.09, CENTER_Z, 0.16, 0.18, NORTH_Z - SOUTH_Z, 0, 2.0, 0.015);
     b.consVerdigris.addBox(wx - s * 0.04, EAVE_Y + 0.02, CENTER_Z, 0.24, 0.22, NORTH_Z - SOUTH_Z, 0, 1.8, 0.02);
@@ -591,6 +597,12 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
   b.consStone.addQuad(
     [-HALF_W, 0, SOUTH_Z], [HALF_W, 0, SOUTH_Z], [HALF_W, DWARF_H, SOUTH_Z], [-HALF_W, DWARF_H, SOUTH_Z],
     [0, 0, 1], [[0, 0], [4.9, 0], [4.9, 0.9], [0, 0.9]]
+  );
+  // Outward-facing solid exterior South dwarf wall & foundation skirt (visible obliquely from East Viaduct!)
+  b.consStone.addQuad(
+    [HALF_W + 0.28, -32.0, SOUTH_Z - 0.28], [-HALF_W - 0.28, -32.0, SOUTH_Z - 0.28],
+    [-HALF_W - 0.28, DWARF_H, SOUTH_Z - 0.28], [HALF_W + 0.28, DWARF_H, SOUTH_Z - 0.28],
+    [0, 0, -1], [[0, 0], [5.0, 0], [5.0, 11.0], [0, 11.0]]
   );
   b.dressed.addBox(0, DWARF_H + 0.07, SOUTH_Z + 0.06, HALF_W * 2, 0.14, 0.28, 0, 2.0, 0.02);
   b.dressed.addBox(0, 0.09, SOUTH_Z + 0.04, HALF_W * 2, 0.18, 0.16, 0, 2.0, 0.015);

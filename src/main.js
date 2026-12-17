@@ -38,7 +38,8 @@ function boot() {
   // Audio & smooth walking controller
   const audio = new DungeonSynthAudio();
   const controller = new WalkController(camera, canvas, world.colliders, (fast) => {
-    audio.playFootstep(fast, controller.posZ < -15.0);
+    const surf = controller.posX > 33.4 ? 'marble' : (controller.posX > 15.2 ? 'bridge' : (controller.posZ < -15.0 ? 'damp' : 'stone'));
+    audio.playFootstep(fast, surf);
   });
 
   // UI elements

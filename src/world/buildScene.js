@@ -8,6 +8,7 @@ import { buildExterior } from './buildExterior.js';
 import { buildFurniture } from './buildFurniture.js';
 import { buildHall } from './buildHall.js';
 import { buildLightingProps } from './buildLightingProps.js';
+import { buildObservatory } from './buildObservatory.js';
 
 /**
  * Assemble the entire Nocturnal Chancel (Ночной придел) scene into batched draw calls,
@@ -31,6 +32,9 @@ export function buildCastleScene(scene) {
     'consLilyPad', 'consLotus', 'consFern', 'consNightrose', 'consIvy', 'consGlass',
     // Grand East-West Connecting Corridor (Галерея Сводов)
     'corrStone', 'corrFloor', 'corrRug', 'corrPainting1', 'corrPainting2',
+    // East Wing: Gothic Viaduct & Eclipse Observatory Tower (Башня Затмений)
+    'viaductCobble', 'obsStone', 'obsFloor', 'obsDome', 'obsCopper',
+    'obsDarkWood', 'obsBanner', 'obsStarchart', 'obsClockRose',
     // Shared specialty transparent static buckets
     'clearGlass', 'clocheGlass', 'waterJet',
   ];
@@ -39,6 +43,8 @@ export function buildCastleScene(scene) {
   // Banners, glass, foliage cutouts, and embers don't need corner-floor AO clamping
   builders.glass.defaultAoFn = null;
   builders.glassRose.defaultAoFn = null;
+  builders.obsClockRose.defaultAoFn = null;
+  builders.obsBanner.defaultAoFn = null;
   builders.consGlass.defaultAoFn = null;
   builders.clearGlass.defaultAoFn = null;
   builders.clocheGlass.defaultAoFn = null;
@@ -63,11 +69,14 @@ export function buildCastleScene(scene) {
   // 2b. Build Hall 2: Moondew Conservatory & Cloister connected South of the corridor at z = -15.40!
   const conservatory = buildConservatory(scene, builders, mats, colliders, candleSpots, lanternAnchors, rng);
 
+  // 2c. Build East Wing: Open-Air Gothic Viaduct & «Башня Затмений» Observatory Rotunda (x = 15.42 .. 46.0)!
+  const observatory = buildObservatory(scene, builders, mats, colliders, candleSpots, lanternAnchors);
+
   // 3. Build exterior starry sky dome, distant silhouetted castle spires, mountains & ravens
   const exterior = buildExterior(scene, mats);
 
-  // 4. Build chandeliers, floating candles, flames, halos, god rays, dust motes & 12-light rig
-  const lighting = buildLightingProps(scene, builders, mats, windows, candleSpots, lanternAnchors, rng);
+  // 4. Build chandeliers, floating candles, braziers, flames, halos, god rays, dust motes & flickering light rig
+  const lighting = buildLightingProps(scene, builders, mats, windows, candleSpots, lanternAnchors, rng, observatory.brazierSpots);
 
   // 5. Compile batched meshes and populate the planar floor MirrorTexture renderList!
   const meshes = {};
@@ -86,6 +95,7 @@ export function buildCastleScene(scene) {
     // runeRing=4, godRays=5, candle/hearth flames=6, halos=7, dust=8 (prevents flames vanishing over water!)
     if (k === 'glass') m.alphaIndex = 2;
     if (k === 'glassRose') m.alphaIndex = 2;
+    if (k === 'obsClockRose') m.alphaIndex = 2;
     if (k === 'consGlass') m.alphaIndex = 2;
     if (k === 'clearGlass') m.alphaIndex = 3;
     if (k === 'clocheGlass') m.alphaIndex = 3;
@@ -125,7 +135,10 @@ export function buildCastleScene(scene) {
     moontree: { x: 0.0, y: 1.65, z: -27.15, radius: 2.75 },
     herbarium: { x: 6.25, y: 1.10, z: -22.20, radius: 2.55 },
     gate_west: { x: -13.90, y: 1.55, z: -12.20, radius: 2.65 },
-    gate_east: { x: 13.90, y: 1.55, z: -12.20, radius: 2.65 },
+    gate_east: { x: 14.10, y: 1.55, z: -12.85, radius: 2.55 },
+    viaduct: { x: 24.40, y: 1.35, z: -12.20, radius: 2.85 },
+    armillary: { x: 39.80, y: 2.10, z: -12.20, radius: 3.35 },
+    astrolabe_clock: { x: 44.30, y: 1.35, z: -12.20, radius: 2.55 },
   };
   const interactables = LORE_ENTRIES.map((entry) => ({
     ...entry,
@@ -159,6 +172,20 @@ export function buildCastleScene(scene) {
       md.node.position.y = md.baseY + Math.sin(time * 1.45) * 0.09;
       md.node.rotation.y += 0.42 * dt * speedMul;
     }
+
+    // Grand 5-ring Celestial Armillary Sphere & Astral Clocktower Rose hands inside «Башня Затмений»
+    for (const r of observatory.animated.armillaryRings) {
+      r.mesh.rotation.x += r.speed[0] * dt * speedMul;
+      r.mesh.rotation.y += r.speed[1] * dt * speedMul;
+      r.mesh.rotation.z += r.speed[2] * dt * speedMul;
+    }
+    if (observatory.animated.starCore) {
+      const sc = 1.0 + 0.09 * Math.sin(time * 2.3) + pulseBoost * 0.35;
+      observatory.animated.starCore.scaling.set(sc, sc, sc);
+      observatory.animated.starCore.rotation.y += 0.55 * dt * speedMul;
+    }
+    if (observatory.animated.clockHandMin) observatory.animated.clockHandMin.rotation.x = 0.032 * time + 0.35;
+    if (observatory.animated.clockHandHour) observatory.animated.clockHandHour.rotation.x = 0.0028 * time - 0.85;
 
     // Imperceptibly slow atmospheric pendulum sway on hanging chandeliers
     for (const ch of lighting.chandeliers) {
@@ -195,6 +222,7 @@ export function buildCastleScene(scene) {
     lighting.lightDefs[5].intensity *= (1.0 + pulseBoost * 0.75);
     lighting.lightDefs[11].intensity *= (1.0 + pulseBoost * 0.55);
     if (lighting.lightDefs[17]) lighting.lightDefs[17].intensity *= (1.0 + pulseBoost * 0.65);
+    if (lighting.lightDefs[25]) lighting.lightDefs[25].intensity *= (1.0 + pulseBoost * 0.72);
 
     matLib.updateFrame(time, cameraPos, lighting.lightDefs, pulseBoost);
   }
@@ -218,6 +246,14 @@ export function buildCastleScene(scene) {
  * Determine evocative Russian room-zone label for HUD based on player position.
  */
 export function getZoneName(x, z) {
+  if (x > 33.4) {
+    if (Math.hypot(x - 39.8, z + 12.2) < 3.1) return 'БАШНЯ ЗАТМЕНИЙ · АРМИЛЛА';
+    if (x > 42.6 && Math.abs(z + 12.2) < 2.6) return 'АСТРАЛЬНЫЕ КУРАНТЫ';
+    if (z < -14.8 && Math.abs(x - 39.8) < 2.2) return 'ЭКВАТОРИАЛЬНЫЙ РЕФРАКТОР';
+    if (x < 35.8 && Math.abs(z + 12.2) < 2.2) return 'ПОРТАЛ БАШНИ ЗАТМЕНИЙ';
+    return 'БАШНЯ ЗАТМЕНИЙ · ОБСЕРВАТОРИЯ';
+  }
+  if (x > 15.2) return 'ВИАДУК ШЕПЧУЩИХ ВЕТРОВ';
   if (z < -15.35) {
     if (Math.hypot(x, z + 22.2) < 3.4) return 'ФОНТАН ЛУННОЙ РОСЫ';
     if (z < -24.8 && Math.abs(x) < 2.8) return 'АЛТАРЬ СЕРЕБРЯНОЙ ИВЫ';
@@ -228,7 +264,7 @@ export function getZoneName(x, z) {
   if (z < -14.15) return 'ЮЖНЫЙ ПОРТАЛ · ОРАНЖЕРЕЯ';
   if (z < -10.15) {
     if (x < -10.2) return 'ЗАПАДНАЯ РЕШЁТКА · БАШНЯ ЧАСОВ';
-    if (x > 10.2) return 'ВОСТОЧНАЯ РЕШЁТКА · СТАРЫЙ ВИАДУК';
+    if (x > 10.2) return 'ВОСТОЧНЫЕ ВРАТА · ВИАДУК';
     if (Math.abs(x) < 2.4) return 'ПЕРЕКРЁСТОК ГАЛЕРЕИ';
     return 'ГАЛЕРЕЯ СВОДОВ';
   }

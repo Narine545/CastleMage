@@ -60,7 +60,8 @@ export function roomVertexAO(x, y, z, nx = 0, ny = 0, nz = 0) {
   let ao = 1.0;
 
   // Floor contact darkening (walls, piers, furniture feet)
-  const floorBase = z > ARCH.DAIS_Z2 ? ARCH.DAIS_Y : 0.0;
+  const obsD = Math.hypot(x - 39.80, z + 12.20);
+  const floorBase = z > ARCH.DAIS_Z2 ? ARCH.DAIS_Y : (x > 33.5 ? (obsD < 1.85 ? 0.28 : (obsD < 2.45 ? 0.14 : 0.0)) : 0.0);
   const h = Math.max(0, y - floorBase);
   if (ny < 0.85) {
     ao *= 0.56 + 0.44 * smoothstep(0.0, 0.85, h);
@@ -95,10 +96,15 @@ export function roomVertexAO(x, y, z, nx = 0, ny = 0, nz = 0) {
       ao *= 1.0 - 0.34 * topProx;
     }
   }
-  // Subtle vault crown AO in the East-West Grand Corridor (z in [-14.2, -10.2])
-  if (z <= -10.1 && z >= -14.3 && y > 4.2) {
+  // Subtle vault crown AO in the East-West Grand Corridor (z in [-14.2, -10.2], x in [-15.2, 15.2])
+  if (z <= -10.1 && z >= -14.3 && Math.abs(x) <= 15.2 && y > 4.2) {
     const distApex = Math.max(0, y - 5.1) / 1.4;
     ao *= 0.84 + 0.16 * (1.0 - Math.min(1, distApex));
+  }
+  // Subtle dome crown darkening inside the Observatory rotunda (x > 33.0, y > 8.6)
+  if (x > 33.0 && y > 8.6) {
+    const distApex = Math.max(0, y - 9.2) / 5.2;
+    ao *= 0.86 + 0.14 * (1.0 - Math.min(1, distApex));
   }
 
   // Near major Hall 1 piers
@@ -119,12 +125,15 @@ export function roomVertexAO(x, y, z, nx = 0, ny = 0, nz = 0) {
   }
 
   ao = Math.min(1.0, Math.max(0.32, ao));
-  // Subtle cool indigo shift in Hall 1, smoky warm bronze in Corridor, mossy emerald-teal in Conservatory!
+  // Subtle cool indigo shift in Hall 1, smoky warm bronze in Corridor, mossy emerald-teal in Conservatory,
+  // crisp silver-indigo on the open-air Viaduct, and regal midnight-violet in the Observatory!
   const consT = smoothstep(-13.8, -15.8, z);
-  const corrT = (1.0 - consT) * smoothstep(-8.8, -10.6, z);
-  const r = ao * (0.90 + 0.10 * ao + 0.03 * corrT - 0.04 * consT);
-  const g = ao * (0.93 + 0.07 * ao + 0.01 * corrT + 0.06 * consT);
-  const b = ao * (1.03 - 0.03 * ao - 0.05 * corrT - 0.02 * consT);
+  const viaT = smoothstep(14.8, 17.5, x) * (1.0 - smoothstep(32.0, 34.5, x));
+  const obsT = smoothstep(32.0, 34.8, x);
+  const corrT = (1.0 - consT) * (1.0 - viaT) * (1.0 - obsT) * smoothstep(-8.8, -10.6, z);
+  const r = ao * (0.90 + 0.10 * ao + 0.03 * corrT - 0.04 * consT - 0.03 * viaT + 0.02 * obsT);
+  const g = ao * (0.93 + 0.07 * ao + 0.01 * corrT + 0.06 * consT + 0.01 * viaT - 0.04 * obsT);
+  const b = ao * (1.03 - 0.03 * ao - 0.05 * corrT - 0.02 * consT + 0.07 * viaT + 0.09 * obsT);
   return [r, g, b];
 }
 
@@ -173,7 +182,14 @@ export function isPointInPolygon(x, z, poly) {
  * Floor elevation at (x, z) including the 3 chamfered northern dais steps and flat conservatory wing.
  */
 export function getFloorHeight(x, z) {
-  if (z < -8.0) return 0.0;
+  if (z < -8.0) {
+    if (x > 33.5) {
+      const d = Math.hypot(x - 39.80, z + 12.20);
+      if (d < 1.85) return 0.28;
+      if (d < 2.45) return 0.14;
+    }
+    return 0.0;
+  }
   const ax = Math.abs(x);
   // Chamfered corner: step front stays at zStep for ax <= 3.0, angles back to (5.0, zStep + 1.15)
   const stepFront = (zStep) => {
@@ -187,15 +203,25 @@ export function getFloorHeight(x, z) {
 }
 
 /**
- * Continuous CCW 22-vertex polygonal interior perimeter covering:
+ * Continuous CCW polygonal interior perimeter covering:
  * - Hall 1 (Nocturnal Chancel, z in [-8.1, 11.7], x in [-5.0, 5.0])
  * - North Portal Vestibule (z in [-10.2, -8.1], x in [-1.22, 1.22])
  * - Grand East-West Cross-Corridor / Gallery of Vaults (x in [-14.8, 14.8], z in [-14.2, -10.2])
- * - South Portal Throat (z in [-15.4, -14.2], x in [-1.22, 1.22])
- * - Hall 2 (Moondew Conservatory, z in [-29.0, -15.4], x in [-7.4, 7.4])
+ * - South Portal Throat & Hall 2 (Moondew Conservatory, z in [-29.0, -15.4], x in [-7.4, 7.4])
+ * - East Gatehouse, Open-Air Gothic Viaduct (x in [14.8, 33.8]), and 12-sided Observatory Rotunda (center 39.8, -12.2)
  * Concave at the portal jamb corners — inward normal for CCW edge A->B is (-ez, +ex).
  */
 export function getRoomPolygon() {
+  const ocx = 39.80, ocz = -12.20, oRv = 6.22;
+  // Walk CCW around the 12-sided rotunda from West-South corner (k=7, 195 deg) -> East (0 deg) -> West-North corner (k=6, 165 deg)
+  const obsVerts = [];
+  for (let step = 0; step < 12; step++) {
+    const k = (7 + step) % 12;
+    const a = (k - 0.5) * (Math.PI * 2 / 12);
+    obsVerts.push([+(ocx + Math.cos(a) * oRv).toFixed(4), +(ocz + Math.sin(a) * oRv).toFixed(4)]);
+  }
+  // West flat wall (between k=6 & k=7) sits at x = ocx - 6.22*cos(15 deg) = 33.7919
+  const obsWestX = +(ocx - oRv * Math.cos(Math.PI / 12)).toFixed(4);
   return [
     [-5.0, -8.1],
     [-1.22, -8.1],
@@ -211,6 +237,20 @@ export function getRoomPolygon() {
     [1.22, -15.4],
     [1.22, -14.2],
     [14.8, -14.2],
+    // East Gatehouse -> Open-Air Viaduct -> Observatory Throat -> 12-sided Rotunda -> back North edge
+    [14.8, -13.56],
+    [16.4, -13.56],
+    [16.4, -13.92],
+    [32.4, -13.92],
+    [32.4, -13.54],
+    [obsWestX, -13.54],
+    ...obsVerts,
+    [obsWestX, -10.86],
+    [32.4, -10.86],
+    [32.4, -10.48],
+    [16.4, -10.48],
+    [16.4, -10.84],
+    [14.8, -10.84],
     [14.8, -10.2],
     [1.22, -10.2],
     [1.22, -8.1],

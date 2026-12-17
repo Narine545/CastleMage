@@ -32,9 +32,12 @@ export class DungeonSynthAudio {
     this.step = 0;
     this.padOscs = [];
     this.padGains = [];
-    this.consMix = 0.0;      // 0 = Hall 1 (Chancel), 1 = Hall 2 (Conservatory)
+    this.consMix = 0.0;      // 0..1 Hall 2 (Conservatory)
+    this.viaMix = 0.0;       // 0..1 Open-air Gothic Viaduct (howling chasm wind + Phrygian choir/horn)
+    this.obsMix = 0.0;       // 0..1 Eclipse Observatory (cosmic Lydian shimmer + clockwork escapement)
     this.hearthProx = 0.55;  // 0..1 proximity to Hall 1 fireplace (-4.5, 0)
-    this.fountainProx = 0.0; // 0..1 proximity to Conservatory fountain (0, -18.2)
+    this.fountainProx = 0.0; // 0..1 proximity to Conservatory fountain (0, -22.2)
+    this.galeGain = null;
   }
 
   _buildImpulse(ctx, seconds = 4.2, decay = 2.3) {
@@ -157,6 +160,32 @@ export class DungeonSynthAudio {
     windSrc.connect(windBP).connect(windGain).connect(reverb);
     windSrc.start();
 
+    // 2b. High-altitude whistling chasm gale (swells dramatically when crossing the open-air East Viaduct!)
+    const galeGain = ctx.createGain();
+    galeGain.gain.value = 0.0001;
+    this.galeGain = galeGain;
+    for (const [freq, q, lfoHz, lfoAmt, lvl] of [[420, 4.2, 0.13, 190, 0.58], [690, 5.5, 0.07, 240, 0.36]]) {
+      const gs = ctx.createBufferSource();
+      gs.buffer = noiseBuf;
+      gs.loop = true;
+      const gbp = ctx.createBiquadFilter();
+      gbp.type = 'bandpass';
+      gbp.frequency.value = freq;
+      gbp.Q.value = q;
+      const glfo = ctx.createOscillator();
+      const glg = ctx.createGain();
+      glfo.frequency.value = lfoHz;
+      glg.gain.value = lfoAmt;
+      glfo.connect(glg).connect(gbp.frequency);
+      glfo.start();
+      const gg = ctx.createGain();
+      gg.gain.value = lvl;
+      gs.connect(gbp).connect(gg).connect(galeGain);
+      gs.start();
+    }
+    galeGain.connect(reverb);
+    galeGain.connect(dryGain);
+
     // 3. Soft trickling Moondew Fountain water stream (dual gentle bandpass layers, faded in inside Conservatory)
     const waterGain = ctx.createGain();
     waterGain.gain.value = 0.0001;
@@ -211,26 +240,52 @@ export class DungeonSynthAudio {
       [55.0, 110.0, 146.83, 220.0],    // Asus4
     ];
 
+    // Hall 3 / East Wing — Viaduct (cold open-air D Phrygian) & Observatory (cosmic D Lydian/Dorian)
+    const viaA = [
+      [73.42, 110.0, 146.83, 220.0],   // D5 (hollow open wind fifth)
+      [77.78, 116.54, 155.56, 233.08], // Eb5 (haunting Phrygian bII!)
+      [65.41, 130.81, 196.0, 261.63],  // C5
+      [73.42, 110.0, 164.81, 220.0],   // Dsus2
+    ];
+    const obsA = [
+      [73.42, 110.0, 185.0, 277.18],   // Dmaj7 (radiant nocturnal starlight!)
+      [82.41, 123.47, 185.0, 246.94],  // E/D -> Eadd9 (Lydian #4 wonder!)
+      [98.0, 146.83, 185.0, 293.66],   // Gmaj7
+      [61.74, 110.0, 185.0, 246.94],   // Bm7
+    ];
+    const obsB = [
+      [92.50, 138.59, 185.0, 277.18],  // F#m7 (cosmic drift)
+      [73.42, 110.0, 164.81, 293.66],  // Dadd9
+      [58.27, 130.81, 174.61, 261.63], // Bbmaj9 (eclipse mystery)
+      [55.0, 110.0, 164.81, 277.18],   // Aadd9
+    ];
+
     const hallScale = [293.66, 329.63, 349.23, 440.0, 466.16, 523.25, 587.33, 659.25];
     const consScale = [293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25, 587.33, 659.25, 783.99];
+    const viaScale = [293.66, 311.13, 349.23, 440.0, 466.16, 587.33, 622.25, 659.25]; // D Phrygian
+    const obsScale = [293.66, 329.63, 369.99, 415.30, 440.0, 493.88, 554.37, 587.33, 739.99, 880.0]; // D Lydian
     const hallArp = [0, 3, 2, 5, 3, 1, 6, 4, 0, 2, 3, 7, 5, 3, 2, 1];
     const consArp = [0, 2, 4, 6, 7, 4, 5, 2, 0, 3, 5, 8, 7, 6, 4, 1];
+    const obsArp = [0, 2, 4, 6, 8, 6, 4, 3, 0, 4, 7, 9, 7, 5, 4, 2];
 
     const tick = () => {
       if (!this.enabled || !this.ctx) return;
       const now = ctx.currentTime;
       const cm = this.consMix;
-      const hm = 1.0 - cm;
+      const vm = this.viaMix;
+      const om = this.obsMix;
+      const hm = Math.max(0, 1.0 - cm - vm - om);
       const bar = Math.floor(this.step / 8) % 4;
       const useB = Math.floor(this.step / 32) % 2 === 1;
 
       if (this.step % 8 === 0) {
         const hallCh = (useB ? hallB : hallA)[bar];
         const consCh = (useB ? consB : consA)[bar];
-        const ch = cm > 0.5 ? consCh : hallCh;
+        const obsCh = (useB ? obsB : obsA)[bar];
+        const ch = om > 0.45 ? obsCh : (vm > 0.45 ? viaA[bar] : (cm > 0.5 ? consCh : hallCh));
         for (let i = 0; i < 4; i++) {
-          this.padOscs[i][0].frequency.setTargetAtTime(ch[i], now, 1.55);
-          this.padOscs[i][1].frequency.setTargetAtTime(ch[i] * (cm > 0.5 ? 1.0032 : 1.0045), now, 1.55);
+          this.padOscs[i][0].frequency.setTargetAtTime(ch[i], now, om > 0.45 ? 1.9 : 1.55);
+          this.padOscs[i][1].frequency.setTargetAtTime(ch[i] * (om > 0.45 ? 1.0026 : (cm > 0.5 ? 1.0032 : 1.0045)), now, 1.65);
         }
         // Deep distant baroque tower bell on every 2nd chord in Hall 1
         if (hm > 0.25 && this.step % 16 === 0) {
@@ -239,6 +294,15 @@ export class DungeonSynthAudio {
         // Soft rolled medieval lute chord on alternate bars in the Conservatory
         if (cm > 0.25 && (bar === 0 || bar === 2)) {
           this._luteChord(consCh.map((f) => f * 2), now, 0.026 * cm);
+        }
+        // Haunting lone abyss horn / distant bronze watch-bell echoing across the open Viaduct!
+        if (vm > 0.25 && this.step % 16 === 0) {
+          this._bell(viaA[bar][0] * 2, now, 0.044 * vm, 6.2);
+        }
+        // Luminous suspended harmonic fifth bell chord inside the Eclipse Observatory dome!
+        if (om > 0.25 && (bar === 0 || bar === 2)) {
+          this._bell(obsCh[0] * 4, now, 0.028 * om, 5.8);
+          this._bell(obsCh[1] * 4, now + 0.22, 0.020 * om, 5.2);
         }
       }
 
@@ -267,6 +331,27 @@ export class DungeonSynthAudio {
         }
       }
 
+      // Viaduct voices: sparse windswept lone flute notes floating above the gale
+      if (vm > 0.15 && (this.step % 8 === 3 || this.step % 16 === 11) && Math.random() < 0.72) {
+        const f = viaScale[[0, 1, 3, 5][bar]];
+        this._flute(f * (this.step % 16 === 11 ? 1.0 : 0.5), now, 0.030 * vm, 4.4);
+      }
+
+      // Observatory voices: shimmering crystalline Lydian glass-harp arpeggios + antique clockwork tick-tock!
+      if (om > 0.15) {
+        if (Math.random() < 0.80) {
+          const idx = obsArp[this.step % obsArp.length];
+          const oct = (this.step % 3 === 0) ? 2 : 1;
+          this._celesta(obsScale[idx] * oct, now, 0.034 * om, 3.8);
+        }
+        if (this.step % 16 === 8 && Math.random() < 0.70) {
+          const f = obsScale[(useB ? [2, 4, 6, 7] : [0, 3, 4, 7])[bar]];
+          this._flute(f * 1.5, now, 0.024 * om, 4.6);
+        }
+        // Subtle hypnotic brass escapement tick-tock from the Astral Clocktower Rose!
+        this._clockTick(now, om, this.step % 2 === 0);
+      }
+
       // Spatialized ambient micro-SFX: fireplace crackle vs. crystalline fountain droplets
       if (this.hearthProx > 0.05 && Math.random() < 0.48 * this.hearthProx) {
         this._crackle(now + Math.random() * 0.6, this.hearthProx);
@@ -285,21 +370,24 @@ export class DungeonSynthAudio {
    * Smoothly crossfade music movement & spatial ambience based on player world (x, z).
    */
   setEnvironment(x, z) {
-    // Hall 1 (z > -10.2) -> Grand Corridor (z in [-14.2, -10.2]) -> Conservatory (z < -15.4)
-    const t = Math.min(1, Math.max(0, (-12.0 - z) / 3.8));
-    this.consMix = t * t * (3 - 2 * t);
-    const corrCenter = Math.max(0, 1 - Math.abs(z + 12.2) / 3.0) * Math.min(1, Math.abs(x) / 8.0);
+    // 4-zone smooth blend: Hall 1 / Corridor, Conservatory (South), Viaduct (East bridge), Observatory (far East)
+    const sm = (a, b, v) => { const u = Math.min(1, Math.max(0, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
+    const eastGate = sm(13.8, 17.6, x);
+    this.obsMix = sm(31.2, 35.2, x);
+    this.viaMix = eastGate * (1.0 - this.obsMix);
+    this.consMix = sm(-12.0, -15.8, z) * (1.0 - eastGate);
+    const corrCenter = Math.max(0, 1 - Math.abs(z + 12.2) / 3.0) * Math.min(1, Math.abs(x) / 8.0) * (1.0 - eastGate);
     const dHearth = Math.hypot(x + 4.5, z);
-    this.hearthProx = Math.max(0, 1 - dHearth / 10.5) * (1 - this.consMix * 0.85);
+    this.hearthProx = Math.max(0, 1 - dHearth / 10.5) * Math.max(0, 1 - this.consMix * 0.85 - eastGate);
     const dFountain = Math.hypot(x, z + 22.2);
     this.fountainProx = Math.max(0, 1 - dFountain / 11.5) * this.consMix;
 
     if (!this.ctx || !this.enabled) return;
     const now = this.ctx.currentTime;
-    // Slight warm hollow gallery filter resonance along the long cross-corridor wings
-    this.tapeLP.frequency.setTargetAtTime(2250 + this.consMix * 920 + corrCenter * 220, now, 0.9);
-    this.padFilter.frequency.setTargetAtTime(620 + this.consMix * 240 - corrCenter * 80, now, 1.1);
-    this.windGain.gain.setTargetAtTime(0.062 - this.consMix * 0.022 + corrCenter * 0.014, now, 1.0);
+    this.tapeLP.frequency.setTargetAtTime(2250 + this.consMix * 920 + corrCenter * 220 + this.viaMix * 1150 + this.obsMix * 1250, now, 0.9);
+    this.padFilter.frequency.setTargetAtTime(620 + this.consMix * 240 - corrCenter * 80 - this.viaMix * 60 + this.obsMix * 340, now, 1.1);
+    this.windGain.gain.setTargetAtTime(0.062 - this.consMix * 0.022 + corrCenter * 0.014 + this.viaMix * 0.075 - this.obsMix * 0.020, now, 0.8);
+    if (this.galeGain) this.galeGain.gain.setTargetAtTime(0.0001 + this.viaMix * 0.052 + this.obsMix * 0.008, now, 0.7);
     this.waterGain.gain.setTargetAtTime(0.0001 + this.fountainProx * 0.048, now, 0.7);
   }
 
@@ -447,16 +535,38 @@ export class DungeonSynthAudio {
     return this.enabled;
   }
 
-  playFootstep(fast = false, damp = false) {
+  _clockTick(t, level, isTick) {
+    if (level <= 0.05) return;
+    const ctx = this.ctx;
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(isTick ? 1180 : 940, t);
+    o.frequency.exponentialRampToValueAtTime(isTick ? 420 : 340, t + 0.028);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.014 * level, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.042);
+    o.connect(g).connect(this.reverb);
+    g.connect(this.dry);
+    o.start(t);
+    o.stop(t + 0.05);
+  }
+
+  playFootstep(fast = false, surface = 'stone') {
     if (!this.enabled || !this.ctx) return;
     const ctx = this.ctx;
     const t = ctx.currentTime;
     const o = ctx.createOscillator();
     o.type = 'triangle';
-    o.frequency.setValueAtTime((damp ? 148 : 115) + Math.random() * 30, t);
-    o.frequency.exponentialRampToValueAtTime(damp ? 58 : 42, t + 0.068);
+    const isDamp = surface === true || surface === 'damp';
+    const isBridge = surface === 'bridge';
+    const isMarble = surface === 'marble';
+    const f0 = isMarble ? 172 : (isDamp ? 148 : (isBridge ? 128 : 115));
+    const f1 = isMarble ? 66 : (isDamp ? 58 : (isBridge ? 46 : 42));
+    o.frequency.setValueAtTime(f0 + Math.random() * 28, t);
+    o.frequency.exponentialRampToValueAtTime(f1, t + (isMarble ? 0.058 : 0.068));
     const g = ctx.createGain();
-    g.gain.setValueAtTime(fast ? 0.052 : 0.034, t);
+    g.gain.setValueAtTime((fast ? 0.052 : 0.034) * (isMarble ? 1.08 : 1.0), t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
     o.connect(g).connect(this.reverb);
     g.connect(this.dry);
@@ -467,7 +577,11 @@ export class DungeonSynthAudio {
   playChime() {
     if (!this.enabled || !this.ctx) return;
     const t = this.ctx.currentTime;
-    if (this.consMix > 0.5) {
+    if (this.obsMix > 0.45) {
+      this._celesta(587.33, t, 0.072, 3.8);
+      this._celesta(880.0, t + 0.10, 0.062, 4.0);
+      this._celesta(1108.73, t + 0.21, 0.055, 4.4); // C#6 (Lydian starlight!)
+    } else if (this.consMix > 0.5) {
       this._celesta(587.33, t, 0.075, 3.4);
       this._celesta(783.99, t + 0.10, 0.06, 3.8);
       this._celesta(1174.66, t + 0.22, 0.05, 4.2);

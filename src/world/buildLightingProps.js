@@ -198,7 +198,7 @@ function buildVolumetricShafts(scene, mats, windows) {
  * Build chandeliers, floating enchanted votive tapers, flames, hearth fire, halo sprites,
  * volumetric god rays, GPU dust motes & sparks, and the 12-light flickering rig!
  */
-export function buildLightingProps(scene, b, mats, windows, candleSpots, lanternAnchors, rng) {
+export function buildLightingProps(scene, b, mats, windows, candleSpots, lanternAnchors, rng, brazierSpots = []) {
   const flamesCandle = new GeoBuilder('flamesCandle', null);
   const flamesHearth = new GeoBuilder('flamesHearth', null);
   const halos = new GeoBuilder('halos', null);
@@ -232,6 +232,21 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
     addFlameCross(flamesHearth, fxx, 0.30, fz, fw, fh, rng());
   }
   addHaloSprite(halos, fx + 0.18, 0.68, 0, 1.45, 1.0, 0.46, 0.14, 0.18, 1.3, 1.25);
+
+  // 3b. Flaming wrought-iron braziers on the Gothic Viaduct & inside the Eclipse Observatory!
+  for (const br of brazierSpots) {
+    const sc = br.scale || 1.0;
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const rad = i === 0 ? 0.0 : 0.08 * sc;
+      addFlameCross(flamesHearth, br.x + Math.cos(a) * rad, br.y, br.z + Math.sin(a) * rad, (0.20 + (i === 0 ? 0.08 : 0)) * sc, (0.36 + (i === 0 ? 0.16 : 0)) * sc, rng());
+    }
+    addHaloSprite(halos, br.x, br.y + 0.22 * sc, br.z, 0.92 * sc, 1.0, 0.56, 0.20, 0.28, rng() * 62.8, 1.15);
+  }
+  // Radiant golden-violet star core halo inside the Observatory's Grand Armillary Sphere & Astral Clock Rose glow!
+  addHaloSprite(halos, 39.80, 3.55, -12.20, 0.96, 1.0, 0.88, 0.62, 0.42, 0.4, 0.32);
+  addHaloSprite(halos, 39.80, 3.55, -12.20, 1.75, 0.62, 0.56, 1.0, 0.18, 1.9, 0.24);
+  addHaloSprite(halos, 45.45, 5.15, -12.20, 1.95, 0.68, 0.54, 1.0, 0.16, 2.7, 0.18);
 
   // 4. Radiant arcane star halo around armillary sphere & subtle potion phial glints!
   addHaloSprite(halos, 0, ARCH.DAIS_Y + 2.68, 9.75, 0.78, 0.95, 0.86, 0.62, 0.38, 0.0, 0.35);
@@ -320,6 +335,24 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
     if (isGold) addMote(x, y, z, rng.range(0.018, 0.036), rng.range(0.22, 0.48), 0, 1.0, 0.86, 0.52, rng());
     else addMote(x, y, z, rng.range(0.018, 0.040), rng.range(0.20, 0.52), 0, 0.46, 0.98, 0.86, rng());
   }
+  // 56 drifting silver-blue nocturnal mist sparks & warm wind-blown brazier embers over the Gothic Viaduct!
+  for (let i = 0; i < 56; i++) {
+    const x = rng.range(16.0, 33.0);
+    const y = rng.range(0.45, 6.8);
+    const z = rng.range(-15.2, -9.2);
+    const isEmber = rng() < 0.26;
+    if (isEmber) addMote(x, y, z, rng.range(0.014, 0.028), rng.range(0.28, 0.62), 1, 1.0, 0.62, 0.24, rng());
+    else addMote(x, y, z, rng.range(0.018, 0.040), rng.range(0.18, 0.44), 0, 0.72, 0.82, 1.0, rng());
+  }
+  // 68 luminous violet-silver & pale-gold stardust motes drifting beneath the open Observatory dome!
+  for (let i = 0; i < 68; i++) {
+    const a = rng.range(0, Math.PI * 2), rr = Math.sqrt(rng()) * 5.2;
+    const x = 39.80 + Math.cos(a) * rr, z = -12.20 + Math.sin(a) * rr;
+    const y = rng.range(0.55, 11.8);
+    const isGold = rng() < 0.36;
+    if (isGold) addMote(x, y, z, rng.range(0.016, 0.036), rng.range(0.18, 0.44), 0, 1.0, 0.84, 0.48, rng());
+    else addMote(x, y, z, rng.range(0.018, 0.040), rng.range(0.16, 0.42), 0, 0.76, 0.68, 1.0, rng());
+  }
   const dustMesh = dustGb.toMesh(scene, mats.dust);
   if (dustMesh) dustMesh.alphaIndex = 8;
 
@@ -378,6 +411,23 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
     { x: 4.95, y: 2.55, z: -23.25, range: 10.5, r: 1.0, g: 0.78, b: 0.44, base: 2.8, fl: 0.10, sp: 7.6 },
     // 21: South weeping Moon-Tree & SW cloister emerald-silver lantern shimmer
     { x: -1.15, y: 3.05, z: -26.25, range: 12.0, r: 0.46, g: 0.88, b: 0.78, base: 3.0, fl: 0.09, sp: 3.2 },
+    // --- East Wing: Gothic Viaduct & «Башня Затмений» Observatory (8 lights, indices 22..29; nearest 22 uploaded per frame!) ---
+    // 22: Viaduct West flaming braziers & arch lantern
+    { x: 20.40, y: 2.85, z: -12.20, range: 12.0, r: 1.0, g: 0.62, b: 0.28, base: 3.4, fl: 0.14, sp: 8.2 },
+    // 23: Viaduct Center flaming braziers (warm fire vs freezing silver-indigo abyss!)
+    { x: 24.40, y: 3.15, z: -12.20, range: 12.5, r: 1.0, g: 0.60, b: 0.26, base: 3.6, fl: 0.15, sp: 8.9 },
+    // 24: Viaduct East flaming braziers framing Observatory gatehouse arrival
+    { x: 28.40, y: 2.85, z: -12.20, range: 12.0, r: 1.0, g: 0.62, b: 0.28, base: 3.4, fl: 0.14, sp: 7.8 },
+    // 25: Observatory Grand Armillary Sphere golden-violet solar-eclipse heart (pulses on lore discovery!)
+    { x: 39.80, y: 3.75, z: -12.20, range: 15.5, r: 0.92, g: 0.78, b: 1.0, base: 4.4, fl: 0.09, sp: 2.4 },
+    // 26: Observatory East Giant Astral Clock Rose Window radiant amethyst-gold backlight
+    { x: 44.20, y: 5.05, z: -12.20, range: 12.5, r: 0.76, g: 0.58, b: 1.0, base: 3.6, fl: 0.06, sp: 1.9 },
+    // 27: Observatory Upper Dome crown bronze chandelier & celestial fresco wash
+    { x: 39.80, y: 9.85, z: -12.20, range: 14.5, r: 0.86, g: 0.76, b: 1.0, base: 3.8, fl: 0.07, sp: 5.4 },
+    // 28: Observatory NW & SW braziers warm amber counter-key
+    { x: 37.65, y: 2.15, z: -12.20, range: 11.5, r: 1.0, g: 0.58, b: 0.24, base: 3.2, fl: 0.13, sp: 8.4 },
+    // 29: Observatory NE & SE braziers + chart tables warm golden glow
+    { x: 41.95, y: 2.15, z: -12.20, range: 11.5, r: 1.0, g: 0.60, b: 0.26, base: 3.2, fl: 0.13, sp: 7.9 },
   ].map((l, i) => ({ ...l, intensity: l.base, phase: i * 1.93 }));
 
   return {

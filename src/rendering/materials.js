@@ -80,6 +80,15 @@ export function createMaterialLibrary(scene) {
     corrRug: loadTex(scene, './textures/corr_rug.png', { repeat: true }),
     corrPainting1: loadTex(scene, './textures/corr_painting_1.png', { repeat: false, bilinear: true }),
     corrPainting2: loadTex(scene, './textures/corr_painting_2.png', { repeat: false, bilinear: true }),
+    // Unique textures for the East Wing: Gothic Viaduct & Eclipse Observatory Tower (Башня Затмений)
+    viaductCobble: loadTex(scene, './textures/viaduct_cobble.png'),
+    obsStone: loadTex(scene, './textures/obs_stone.png'),
+    obsFloor: loadTex(scene, './textures/obs_floor.png', { repeat: false }),
+    obsDome: loadTex(scene, './textures/obs_dome.png'),
+    obsCopper: loadTex(scene, './textures/obs_copper.png'),
+    obsClockRose: loadTex(scene, './textures/obs_clock_rose.png', { repeat: false, mipNearest: false }),
+    obsBanner: loadTex(scene, './textures/obs_banner.png', { repeat: false }),
+    obsStarchart: loadTex(scene, './textures/obs_starchart.png', { repeat: false, bilinear: true }),
     // Procedural companion textures
     brass: createBrassTexture(scene),
     iron: createIronTexture(scene),
@@ -351,10 +360,20 @@ export function createMaterialLibrary(scene) {
     corrRug: makeWorldMat('mat_corrRug', tex.corrRug, { tint: '#eddcd0', bump: 0.28, spec: 0.08, specPower: 10, roughMix: 0.84, receiveCookie: false }),
     corrPainting1: makeWorldMat('mat_corrPainting1', tex.corrPainting1, { tint: '#f4ece2', bump: 0.12, spec: 0.20, specPower: 26, emissiveGain: 0.22, emissiveTint: '#9ab0cc', receiveCookie: false }),
     corrPainting2: makeWorldMat('mat_corrPainting2', tex.corrPainting2, { tint: '#f0ece4', bump: 0.12, spec: 0.20, specPower: 26, emissiveGain: 0.22, emissiveTint: '#96beb4', receiveCookie: false }),
+    // Unique East Wing (Gothic Viaduct & Eclipse Observatory Tower) materials
+    viaductCobble: makeWorldMat('mat_viaductCobble', tex.viaductCobble, { tint: '#bcc8d8', bump: 0.58, spec: 0.52, specPower: 38, roughMix: 0.34, receiveCookie: false }),
+    obsStone: makeWorldMat('mat_obsStone', tex.obsStone, { tint: '#b8c0d4', bump: 0.54, spec: 0.20, specPower: 24, roughMix: 0.60, receiveCookie: false }),
+    obsFloor: makeWorldMat('mat_obsFloor', tex.obsFloor, { tint: '#e4e2ec', bump: 0.26, spec: 0.68, specPower: 46, roughMix: 0.28, emissiveGain: 0.08, emissiveTint: '#9c8652', receiveCookie: false }),
+    obsDome: makeWorldMat('mat_obsDome', tex.obsDome, { tint: '#cfd0ec', bump: 0.16, spec: 0.34, specPower: 30, roughMix: 0.50, emissiveGain: 0.22, emissiveTint: '#7a72b8', receiveCookie: false }),
+    obsCopper: makeWorldMat('mat_obsCopper', tex.obsCopper, { tint: '#a4b2c4', bump: 0.42, spec: 0.62, specPower: 36, roughMix: 0.38, receiveCookie: false }),
+    obsDarkWood: makeWorldMat('mat_obsDarkWood', tex.wood, { tint: '#543c44', bump: 0.40, spec: 0.32, specPower: 28, roughMix: 0.52, receiveCookie: false }),
+    obsBanner: makeWorldMat('mat_obsBanner', tex.obsBanner, { tint: '#f0e8f4', bump: 0.24, spec: 0.18, specPower: 16, roughMix: 0.78, emissiveGain: 0.12, emissiveTint: '#a078b8', doubleSided: true, sway: 0.22, receiveCookie: false }),
+    obsStarchart: makeWorldMat('mat_obsStarchart', tex.obsStarchart, { tint: '#fff2dc', bump: 0.10, spec: 0.16, specPower: 18, emissiveGain: 0.18, emissiveTint: '#d8be88', receiveCookie: false }),
     // Special FX materials
     sky: skyMat,
     glass: makeGlassMat('mat_glass', tex.stainedGlass, false),
     glassRose: makeGlassMat('mat_glassRose', tex.stainedRose, true),
+    obsClockRose: makeGlassMat('mat_obsClockRose', tex.obsClockRose, true),
     consGlass: makeGlassMat('mat_consGlass', tex.consGlass, false),
     clearGlass: makeGlassMat('mat_clearGlass', tex.wax, false),
     clocheGlass: makeGlassMat('mat_clocheGlass', tex.wax, false),
@@ -420,6 +439,19 @@ export function createMaterialLibrary(scene) {
   consGodRayMat.alphaMode = Constants.ALPHA_ADD;
   mats.consGodRay = consGodRayMat;
 
+  // Silver-violet volumetric starlight moonbeam streaming down through the open Observatory dome slit!
+  const obsGodRayMat = new ShaderMaterial('mat_obsGodRay', scene, { vertex: 'godRay', fragment: 'godRay' }, {
+    attributes: ['position', 'normal', 'uv'],
+    uniforms: ['world', 'viewProjection', 'uCameraPos', 'uTime', 'uColor', 'uIntensity'],
+    needAlphaBlending: true,
+  });
+  obsGodRayMat.setColor3('uColor', Color3.FromHexString('#9c92f0'));
+  obsGodRayMat.setFloat('uIntensity', 0.11);
+  obsGodRayMat.backFaceCulling = false;
+  obsGodRayMat.disableDepthWrite = true;
+  obsGodRayMat.alphaMode = Constants.ALPHA_ADD;
+  mats.obsGodRay = obsGodRayMat;
+
   // Flat uniform arrays for dynamic point lights
   const posRangeBuf = new Float32Array(MAX_LIGHTS * 4);
   const colIntBuf = new Float32Array(MAX_LIGHTS * 4);
@@ -436,6 +468,7 @@ export function createMaterialLibrary(scene) {
     skyMat.setFloat('uClipY', 1.0);
     mats.glass.setFloat('uClipY', 1.0);
     mats.glassRose.setFloat('uClipY', 1.0);
+    mats.obsClockRose.setFloat('uClipY', 1.0);
     mats.consGlass.setFloat('uClipY', 1.0);
     silMat.setFloat('uClipY', 1.0);
   });
@@ -447,6 +480,7 @@ export function createMaterialLibrary(scene) {
     skyMat.setFloat('uClipY', 0.0);
     mats.glass.setFloat('uClipY', 0.0);
     mats.glassRose.setFloat('uClipY', 0.0);
+    mats.obsClockRose.setFloat('uClipY', 0.0);
     mats.consGlass.setFloat('uClipY', 0.0);
     silMat.setFloat('uClipY', 0.0);
   });
@@ -458,15 +492,20 @@ export function createMaterialLibrary(scene) {
     tex.consStone, tex.consCobble, tex.consMosaic, tex.consVerdigris, tex.consVerdigrisPanel,
     tex.consMarble, tex.consTerracotta, tex.consSoil,
     tex.corrStone, tex.corrFloor, tex.corrRug,
+    tex.viaductCobble, tex.obsStone, tex.obsFloor, tex.obsDome, tex.obsCopper, tex.obsBanner,
   ];
   // Procedural DynamicTextures without mipmaps (BILINEAR in HD, NEAREST in PSX — WebGL1 mipmap-safe!)
   const flatTextures = [tex.brass, tex.iron, tex.velvet, tex.leather, tex.pages, tex.wax, tex.consLilyPad];
   const baseBumps = new Map([
     [mats.wood, 0.45],
+    [mats.obsDarkWood, 0.40],
     [mats.consVerdigris, 0.32],
     [mats.consVerdigrisPanel, 0.44],
     [mats.consCobble, 0.56],
     [mats.corrFloor, 0.42],
+    [mats.viaductCobble, 0.58],
+    [mats.obsStone, 0.54],
+    [mats.obsCopper, 0.42],
   ]);
 
   function applyRetroParams(snapW, snapH, snapStrength, affine, mirrorNearest = false, smoothHD = false) {
@@ -496,9 +535,20 @@ export function createMaterialLibrary(scene) {
   function updateFrame(time, cameraPos, lights, pulseBoost = 0) {
     posRangeBuf.fill(0);
     colIntBuf.fill(0);
-    const count = Math.min(MAX_LIGHTS, lights.length);
+    // Select the MAX_LIGHTS (22) most relevant lights by range-weighted distance from cameraPos
+    // so the castle can hold 30+ flickering lights across all wings with zero extra GPU shader cost!
+    const cx = cameraPos.x, cy = cameraPos.y, cz = cameraPos.z;
+    let activeLights = lights;
+    if (lights.length > MAX_LIGHTS) {
+      activeLights = lights.slice().sort((a, b) => {
+        const da = Math.hypot(a.x - cx, a.y - cy, a.z - cz) - a.range * 1.15;
+        const db = Math.hypot(b.x - cx, b.y - cy, b.z - cz) - b.range * 1.15;
+        return da - db;
+      });
+    }
+    const count = Math.min(MAX_LIGHTS, activeLights.length);
     for (let i = 0; i < count; i++) {
-      const l = lights[i];
+      const l = activeLights[i];
       const o = i * 4;
       posRangeBuf[o] = l.x;
       posRangeBuf[o + 1] = l.y;
@@ -521,6 +571,8 @@ export function createMaterialLibrary(scene) {
     mats.glass.setFloat('uTime', time);
     mats.glassRose.setVector3('uCameraPos', cameraPos);
     mats.glassRose.setFloat('uTime', time);
+    mats.obsClockRose.setVector3('uCameraPos', cameraPos);
+    mats.obsClockRose.setFloat('uTime', time);
     mats.consGlass.setVector3('uCameraPos', cameraPos);
     mats.consGlass.setFloat('uTime', time);
     mats.clearGlass.setVector3('uCameraPos', cameraPos);
@@ -541,6 +593,8 @@ export function createMaterialLibrary(scene) {
     godRayMat.setFloat('uTime', time);
     consGodRayMat.setVector3('uCameraPos', cameraPos);
     consGodRayMat.setFloat('uTime', time);
+    obsGodRayMat.setVector3('uCameraPos', cameraPos);
+    obsGodRayMat.setFloat('uTime', time);
     mats.flameCandle.setFloat('uTime', time);
     mats.flameHearth.setFloat('uTime', time);
     emberMat.setFloat('uTime', time);

@@ -61,24 +61,25 @@ export function buildExterior(scene, mats) {
   const sil = new GeoBuilder('exteriorSilhouettes', null);
 
   // Adjacent castle spires outside the EAST & NORTH-EAST windows (real parallax as player walks!)
-  // Keep central North line-of-sight (x ~ 0..6, z ~ 40) open so the luminous FULL MOON shines unobstructed!
-  addCastleTower(sil, 34, 14, -22, 3.8, 30, 19, [[9.5, Math.PI * 1.1]]); // The lone glowing amber window referenced in telescope lore!
-  addCastleTower(sil, 39, 4, -22, 2.5, 25, 13, []);
-  addCastleTower(sil, 36, -12, -22, 4.2, 32, 22, [[12.0, Math.PI * 0.92]]);
-  addCastleTower(sil, 48, 28, -24, 5.2, 38, 26, [[15.0, Math.PI * 1.2]]);
-  // Curtain wall & peaked gable roof connecting the East wing towers
+  // Keep central North line-of-sight (x ~ 0..6, z ~ 40) open AND keep the East Viaduct & Observatory corridor
+  // (x in [14, 48], z in [-21, -3]) wide open over the abyssal moonlit chasm!
+  addCastleTower(sil, 34, 18, -26, 3.8, 30, 19, [[9.5, Math.PI * 1.1]]); // The lone glowing amber window referenced in telescope lore!
+  addCastleTower(sil, 48, 22, -26, 2.8, 26, 15, []);
+  addCastleTower(sil, 64, -22, -28, 4.4, 34, 24, [[12.0, Math.PI * 0.92]]);
+  addCastleTower(sil, 58, 34, -28, 5.2, 38, 26, [[15.0, Math.PI * 1.2]]);
+  // Distant curtain wall & peaked gable roof far beyond the Observatory chasm
   sil.setTint(0.8, 0.85, 0.95);
-  sil.addBox(36, -4, 1, 4.5, 22, 26, 0.08, 4.0, 0);
+  sil.addBox(64, -6, 6, 4.5, 22, 28, 0.08, 4.0, 0);
   // Distant North-West bell-tower flanking the moonlit vista
   addCastleTower(sil, -22, 46, -26, 4.6, 38, 28, [[14.5, -Math.PI * 0.38], [6.5, -Math.PI * 0.38]]);
   addCastleTower(sil, -15, 50, -26, 2.6, 28, 16, []);
   // Far North-East needle spire
   addCastleTower(sil, 22, 56, -28, 4.2, 40, 29, [[18.0, -Math.PI * 0.65]]);
-  // Distant Southern, South-West & West castle turrets visible through the Conservatory glasshouse (well outside z = -25!)
+  // Distant Southern, South-West & West castle turrets visible through the Conservatory glasshouse & Viaduct
   addCastleTower(sil, -34, -46, -24, 4.0, 32, 22, [[11.0, 0.72]]);
-  addCastleTower(sil, 28, -54, -26, 4.4, 34, 24, [[13.5, 2.25], [6.5, 2.25]]);
+  addCastleTower(sil, 26, -54, -26, 4.4, 34, 24, [[13.5, 2.25], [6.5, 2.25]]);
   addCastleTower(sil, -42, -16, -24, 3.6, 28, 19, [[10.0, 0.12]]);
-  addCastleTower(sil, 40, -28, -24, 3.2, 27, 17, []);
+  addCastleTower(sil, 52, -42, -26, 3.4, 28, 18, [[11.5, 2.1]]);
   sil.resetTint();
 
   // Two concentric rings of jagged mountain crags & dark pine ridge
@@ -103,27 +104,29 @@ export function buildExterior(scene, mats) {
 
   const silMesh = sil.toMesh(scene, mats.silhouette);
 
-  // 3. Distant flock of nocturnal ravens silently circling the moonlit North-East spire!
-  const flockPivot = new TransformNode('ravenFlock', scene);
-  flockPivot.position.set(14, 15.5, 36);
+  // 3. Distant flocks of nocturnal ravens silently circling the North-East spire & East Viaduct chasm!
   const ravens = [];
-  for (let i = 0; i < 6; i++) {
-    const rNode = new TransformNode(`raven_${i}`, scene);
-    rNode.parent = flockPivot;
-    const rg = new GeoBuilder(`ravenWing_${i}`, null);
-    rg.setTint(0.08, 0.10, 0.16);
-    rg.addTri([0, 0, 0.28], [0, 0, -0.28], [0.85, 0.18, -0.05], [0, 1, 0]);
-    rg.addTri([0, 0, -0.28], [0, 0, 0.28], [-0.85, 0.18, -0.05], [0, 1, 0]);
-    const rm = rg.toMesh(scene, mats.silhouette);
-    if (rm) rm.parent = rNode;
-    ravens.push({
-      node: rNode,
-      radius: 7 + (i % 3) * 3.8,
-      height: (i - 2.5) * 1.4,
-      angle: i * 1.08,
-      speed: 0.18 + (i % 2) * 0.06,
-      flapPhase: i * 1.7,
-    });
+  for (const [fIdx, fx, fy, fz, count] of [[0, 14, 15.5, 36, 6], [1, 25, 9.5, 2.5, 5]]) {
+    const flockPivot = new TransformNode(`ravenFlock_${fIdx}`, scene);
+    flockPivot.position.set(fx, fy, fz);
+    for (let i = 0; i < count; i++) {
+      const rNode = new TransformNode(`raven_${fIdx}_${i}`, scene);
+      rNode.parent = flockPivot;
+      const rg = new GeoBuilder(`ravenWing_${fIdx}_${i}`, null);
+      rg.setTint(0.08, 0.10, 0.16);
+      rg.addTri([0, 0, 0.28], [0, 0, -0.28], [0.85, 0.18, -0.05], [0, 1, 0]);
+      rg.addTri([0, 0, -0.28], [0, 0, 0.28], [-0.85, 0.18, -0.05], [0, 1, 0]);
+      const rm = rg.toMesh(scene, mats.silhouette);
+      if (rm) rm.parent = rNode;
+      ravens.push({
+        node: rNode,
+        radius: (fIdx === 0 ? 7 : 5.5) + (i % 3) * 3.4,
+        height: (i - (count - 1) * 0.5) * 1.35,
+        angle: i * (Math.PI * 2 / count),
+        speed: (fIdx === 0 ? 0.18 : -0.21) + (i % 2) * 0.05,
+        flapPhase: i * 1.7 + fIdx * 2.1,
+      });
+    }
   }
 
   return { skyDome, silMesh, ravens };
