@@ -67,7 +67,6 @@ export function createMaterialLibrary(scene) {
     consVerdigris: loadTex(scene, './textures/cons_verdigris.png'),
     consVerdigrisPanel: loadTex(scene, './textures/cons_verdigris_panel.png', { repeat: false }),
     consMarble: loadTex(scene, './textures/cons_marble.png'),
-    consFountainRelief: loadTex(scene, './textures/cons_fountain_relief.png'),
     consTerracotta: loadTex(scene, './textures/cons_terracotta.png'),
     consSoil: loadTex(scene, './textures/cons_soil.png'),
     consFern: loadTex(scene, './textures/cons_foliage_fern.png', { repeat: false, mipNearest: false }),
@@ -336,8 +335,7 @@ export function createMaterialLibrary(scene) {
     consMosaic: makeWorldMat('mat_consMosaic', tex.consMosaic, { tint: '#d8e4dc', bump: 0.32, spec: 0.44, specPower: 34, roughMix: 0.38, receiveCookie: false }),
     consVerdigris: makeWorldMat('mat_consVerdigris', tex.consVerdigris, { tint: '#b8dad2', bump: 0.32, spec: 0.62, specPower: 34, roughMix: 0.36, emissiveGain: 0.08, emissiveTint: '#4ca696', receiveCookie: false }),
     consVerdigrisPanel: makeWorldMat('mat_consVerdigrisPanel', tex.consVerdigrisPanel, { tint: '#b4d6ce', bump: 0.44, spec: 0.56, specPower: 30, roughMix: 0.40, emissiveGain: 0.05, emissiveTint: '#489e8e', receiveCookie: false }),
-    consMarble: makeWorldMat('mat_consMarble', tex.consMarble, { tint: '#9cb8b2', bump: 0.40, spec: 0.30, specPower: 28, roughMix: 0.48, receiveCookie: false }),
-    consFountainRelief: makeWorldMat('mat_consFountainRelief', tex.consFountainRelief, { tint: '#b8c8c0', bump: 0.58, spec: 0.22, specPower: 22, roughMix: 0.62, receiveCookie: false }),
+    consMarble: makeWorldMat('mat_consMarble', tex.consMarble, { tint: '#acc8c2', bump: 0.42, spec: 0.32, specPower: 28, roughMix: 0.46, receiveCookie: false }),
     consTerracotta: makeWorldMat('mat_consTerracotta', tex.consTerracotta, { tint: '#e4c8b2', bump: 0.40, spec: 0.12, specPower: 14, roughMix: 0.78, receiveCookie: false }),
     consSoil: makeWorldMat('mat_consSoil', tex.consSoil, { tint: '#c4ccb8', bump: 0.52, spec: 0.08, specPower: 10, roughMix: 0.88, receiveCookie: false }),
     consBark: makeWorldMat('mat_consBark', tex.wood, { tint: '#5a5652', bump: 0.58, spec: 0.12, specPower: 14, roughMix: 0.84, receiveCookie: false }),
@@ -359,6 +357,7 @@ export function createMaterialLibrary(scene) {
     glassRose: makeGlassMat('mat_glassRose', tex.stainedRose, true),
     consGlass: makeGlassMat('mat_consGlass', tex.consGlass, false),
     clearGlass: makeGlassMat('mat_clearGlass', tex.wax, false),
+    clocheGlass: makeGlassMat('mat_clocheGlass', tex.wax, false),
     godRay: godRayMat,
     flameCandle: makeFlameMat('mat_flameCandle', 0.85),
     flameHearth: makeFlameMat('mat_flameHearth', 2.6),
@@ -371,9 +370,10 @@ export function createMaterialLibrary(scene) {
     silhouette: silMat,
   };
 
-  // Mark conservatory glasshouse material (uIsRose = 2.0) and crystal-clear blown glass (uIsRose = 3.0)
+  // Mark conservatory glasshouse (2.0), antique crown viewing glass (3.0), and curved blown cloche glass (4.0)
   mats.consGlass.setFloat('uIsRose', 2.0);
   mats.clearGlass.setFloat('uIsRose', 3.0);
+  mats.clocheGlass.setFloat('uIsRose', 4.0);
 
   // Dedicated animated fountain water materials (depth write off + alphaIndex = 1 so flames always draw on top!)
   const makeFountainWaterMat = (name, splashRadius, splashCount) => {
@@ -390,8 +390,8 @@ export function createMaterialLibrary(scene) {
     return m;
   };
   const fountainWaterMats = [
-    makeFountainWaterMat('mat_fountainWaterMain', 0.386, 8.0),
-    makeFountainWaterMat('mat_fountainWaterMid', 0.392, 4.0),
+    makeFountainWaterMat('mat_fountainWaterMain', 0.392, 8.0),
+    makeFountainWaterMat('mat_fountainWaterMid', 0.419, 4.0),
     makeFountainWaterMat('mat_fountainWaterTop', 0.0, 0.0),
   ];
   mats.fountainWaterMain = fountainWaterMats[0];
@@ -414,7 +414,7 @@ export function createMaterialLibrary(scene) {
     needAlphaBlending: true,
   });
   consGodRayMat.setColor3('uColor', Color3.FromHexString('#6ee0cc'));
-  consGodRayMat.setFloat('uIntensity', 0.14);
+  consGodRayMat.setFloat('uIntensity', 0.085);
   consGodRayMat.backFaceCulling = false;
   consGodRayMat.disableDepthWrite = true;
   consGodRayMat.alphaMode = Constants.ALPHA_ADD;
@@ -456,7 +456,7 @@ export function createMaterialLibrary(scene) {
     tex.ashlar, tex.dressed, tex.frieze, tex.vault, tex.vaultPlain, tex.soot,
     tex.floor, tex.floorPolish, tex.wood, tex.bookshelf, tex.rug, tex.banner, tex.tapestry,
     tex.consStone, tex.consCobble, tex.consMosaic, tex.consVerdigris, tex.consVerdigrisPanel,
-    tex.consMarble, tex.consFountainRelief, tex.consTerracotta, tex.consSoil,
+    tex.consMarble, tex.consTerracotta, tex.consSoil,
     tex.corrStone, tex.corrFloor, tex.corrRug,
   ];
   // Procedural DynamicTextures without mipmaps (BILINEAR in HD, NEAREST in PSX — WebGL1 mipmap-safe!)
@@ -525,6 +525,8 @@ export function createMaterialLibrary(scene) {
     mats.consGlass.setFloat('uTime', time);
     mats.clearGlass.setVector3('uCameraPos', cameraPos);
     mats.clearGlass.setFloat('uTime', time);
+    mats.clocheGlass.setVector3('uCameraPos', cameraPos);
+    mats.clocheGlass.setFloat('uTime', time);
     for (const fw of fountainWaterMats) {
       fw.setVector3('uCameraPos', cameraPos);
       fw.setFloat('uTime', time);

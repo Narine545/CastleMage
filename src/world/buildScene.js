@@ -27,12 +27,12 @@ export function buildCastleScene(scene) {
     'starmap', 'clock', 'painting', 'potionGreen', 'potionViolet', 'ember', 'glass', 'glassRose',
     // Hall 2: Moondew Conservatory unique static material buckets
     'consStone', 'consCobble', 'consMosaic', 'consVerdigris', 'consVerdigrisPanel',
-    'consMarble', 'consFountainRelief', 'consTerracotta', 'consSoil', 'consBark',
+    'consMarble', 'consTerracotta', 'consSoil', 'consBark',
     'consLilyPad', 'consLotus', 'consFern', 'consNightrose', 'consIvy', 'consGlass',
     // Grand East-West Connecting Corridor (Галерея Сводов)
     'corrStone', 'corrFloor', 'corrRug', 'corrPainting1', 'corrPainting2',
     // Shared specialty transparent static buckets
-    'clearGlass', 'waterJet',
+    'clearGlass', 'clocheGlass', 'waterJet',
   ];
   const builders = {};
   for (const k of keys) builders[k] = new GeoBuilder(`batch_${k}`);
@@ -41,6 +41,7 @@ export function buildCastleScene(scene) {
   builders.glassRose.defaultAoFn = null;
   builders.consGlass.defaultAoFn = null;
   builders.clearGlass.defaultAoFn = null;
+  builders.clocheGlass.defaultAoFn = null;
   builders.waterJet.defaultAoFn = null;
   builders.consLotus.defaultAoFn = null;
   builders.consFern.defaultAoFn = null;
@@ -87,6 +88,7 @@ export function buildCastleScene(scene) {
     if (k === 'glassRose') m.alphaIndex = 2;
     if (k === 'consGlass') m.alphaIndex = 2;
     if (k === 'clearGlass') m.alphaIndex = 3;
+    if (k === 'clocheGlass') m.alphaIndex = 3;
     if (k === 'waterJet') m.alphaIndex = 3;
     meshes[k] = m;
     totalTris += builders[k].triangleCount;

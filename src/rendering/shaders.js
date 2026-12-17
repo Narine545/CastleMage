@@ -596,13 +596,83 @@ export function registerShaders() {
       float shimmer = 0.94 + 0.06 * sin(uTime * 0.9 + vWorldPos.y * 1.3 + vWorldPos.x * 0.7);
       float fres = pow(1.0 - abs(dot(normalize(vNormal), -viewDir)), 2.5);
 
-      if (uIsRose > 2.5) {
-        // Crystal-clear hand-blown glass (Wardian bell-jar cloche & corridor-to-conservatory viewing windows)
+      if (uIsRose > 3.5) {
+        // Curved hand-blown crystal glass (Wardian botanical cloche bell-jar): crisp Fresnel & tight pinpoint glints
+        vec3 V = normalize(uCameraPos - vWorldPos);
         vec3 N = normalize(vNormal);
-        vec3 H = normalize(normalize(uMoonSkyDir) - viewDir);
-        float glint = pow(max(abs(dot(N, H)), 0.0), 48.0);
-        vec3 glassCol = vec3(0.42, 0.72, 0.80) * (0.35 + 0.85 * fres) + vec3(0.88, 0.98, 1.0) * glint * 1.15;
-        float glassA = clamp(0.06 + 0.30 * fres + glint * 0.38, 0.05, 0.48);
+        if (dot(N, V) < 0.0) N = -N;
+        float ndv = max(dot(N, V), 0.0);
+        float fres = 0.04 + 0.96 * pow(1.0 - ndv, 3.0);
+        float wave = sin(vWorldPos.y * 42.0 + vUV.x * 12.566) * 0.015;
+        vec3 Nw = normalize(N + vec3(wave, 0.0, -wave));
+        vec3 Lcool = normalize(vec3(-0.35, 0.85, -0.40));
+        vec3 Lwarm = normalize(vec3(-0.65, 0.45, 0.60));
+        float spC = pow(max(dot(Nw, normalize(Lcool + V)), 0.0), 140.0);
+        float spW = pow(max(dot(Nw, normalize(Lwarm + V)), 0.0), 96.0);
+        vec3 col = mix(vec3(0.28, 0.56, 0.62), vec3(0.68, 0.92, 0.96), fres) * (0.28 + 0.92 * fres);
+        col += vec3(0.85, 0.98, 1.0) * spC * 1.15 + vec3(1.0, 0.84, 0.58) * spW * 0.72;
+        float a = clamp(0.05 + fres * 0.34 + spC * 0.45 + spW * 0.25, 0.05, 0.58);
+        gl_FragColor = vec4(col, a);
+        return;
+      }
+
+      if (uIsRose > 2.5) {
+        // Advanced dual-sided antique medieval crown glass (interior Corridor <-> Conservatory viewing windows)
+        // Subtle wavy hand-blown normal, pane-edge dew/dust bevel matching exact mullions, parallax reflection bands
+        vec3 V = normalize(uCameraPos - vWorldPos);
+        vec3 N = normalize(vNormal);
+        if (dot(N, V) < 0.0) N = -N;
+
+        // Per-pane edge coordinates aligning with the 3 vertical lancets (u=0,1/3,2/3,1) & horizontal transoms (y=1.46, 2.505, 3.55)
+        float pu = fract(vUV.x * 3.0);
+        float edgeU = min(pu, 1.0 - pu);
+        float py = vWorldPos.y;
+        float pv = (py < 2.505) ? ((py - 1.46) / 1.045) : ((py < 3.55) ? ((py - 2.505) / 1.045) : ((py - 3.55) / 1.12));
+        pv = clamp(pv, 0.0, 1.0);
+        float edgeV = min(pv, 1.0 - pv);
+        float edgeDist = min(edgeU, edgeV);
+
+        // Soft organic hand-blown crown-glass waviness & fine corner condensation mottling
+        float mottle = 0.5 + 0.5 * sin(vWorldPos.x * 11.3 + sin(vWorldPos.y * 8.7) * 1.4)
+                           * cos(vWorldPos.y * 13.1 - sin(vWorldPos.x * 7.2) * 1.2);
+        float frostEdge = (1.0 - smoothstep(0.0, 0.14, edgeDist)) * (0.55 + 0.45 * mottle);
+        float crispBevel = 1.0 - smoothstep(0.0, 0.022, edgeDist);
+        // Subtle per-pane glass tint variance (authentic uneven antique crown panes)
+        float paneId = floor(vUV.x * 3.0) * 5.0 + floor(clamp(py - 1.46, 0.0, 3.2));
+        float paneVar = 0.88 + 0.24 * fract(sin(paneId * 78.233) * 43758.5453);
+
+        // Gently perturbed wavy glass normal (subtle refraction ripple feel, zero blinding flat glare!)
+        vec2 wc = vec2(pu - 0.5, pv - 0.5);
+        float ripple = sin(length(wc) * 24.0 + paneId * 2.1 + vWorldPos.y * 3.5) * 0.028;
+        vec3 Nw = normalize(N + vec3(wc.x * ripple * 2.2, wc.y * ripple * 2.2, 0.0));
+        float ndv = max(dot(Nw, V), 0.0);
+        float fres = 0.06 + 0.94 * pow(1.0 - ndv, 2.8);
+
+        // Two crisp parallax-shifting diagonal reflection sheen bands (makes glass unmistakably legible head-on!)
+        float parX = (uCameraPos.x - vWorldPos.x) * 0.065;
+        float parY = (uCameraPos.y - vWorldPos.y) * 0.055;
+        float diag = vWorldPos.x * 0.72 + vWorldPos.y * 0.58 + parX - parY + ripple * 2.8;
+        float streak1 = pow(max(0.0, 1.0 - abs(fract(diag * 0.42 + 0.18) - 0.5) * 7.5), 2.4) * 0.48;
+        float streak2 = pow(max(0.0, 1.0 - abs(fract(diag * 0.42 + 0.49) - 0.5) * 14.0), 2.2) * 0.34;
+        float sheen = (streak1 + streak2) * (0.45 + 0.55 * (1.0 - mottle * 0.35));
+
+        // Dual-sided interior reflection mood:
+        // fromCorr = 1 (Corridor looking South into Conservatory -> subtle warm amber sheen, crystal-clear dark glass!)
+        // fromCorr = 0 (Conservatory looking North into Corridor -> cool moonlit cyan-teal glasshouse sheen!)
+        float fromCorr = smoothstep(-0.08, 0.08, uCameraPos.z - vWorldPos.z);
+        vec3 baseTint = mix(vec3(0.24, 0.52, 0.58), vec3(0.54, 0.46, 0.36), fromCorr) * paneVar;
+        vec3 sheenTint = mix(vec3(0.58, 0.88, 0.94), vec3(0.96, 0.80, 0.56), fromCorr);
+        vec3 frostTint = mix(vec3(0.38, 0.64, 0.68), vec3(0.62, 0.58, 0.52), fromCorr);
+
+        // Delicate tight vertical/oblique specular pin-glint from opposite room lanterns (never wide white fog!)
+        vec3 Lref = normalize(mix(vec3(0.18, 0.72, -0.66), vec3(-0.15, 0.68, 0.72), fromCorr));
+        float sp = pow(max(dot(Nw, normalize(Lref + V)), 0.0), 160.0) * 0.42;
+
+        vec3 glassCol = baseTint * (0.28 + 0.85 * fres)
+                      + sheenTint * (sheen * 0.78 + sp)
+                      + frostTint * (frostEdge * 0.55 + crispBevel * 0.65);
+        float baseA = mix(0.085, 0.055, fromCorr);
+        float glassA = clamp(baseA + fres * 0.24 + sheen * 0.14 + frostEdge * 0.16 + crispBevel * 0.16 + sp * 0.18, 0.06, 0.40);
         gl_FragColor = vec4(glassCol, glassA);
         return;
       }
@@ -1086,9 +1156,15 @@ export function registerShaders() {
           float w = sin(sd * 96.0 - uTime * 7.4 + fi * 1.3) * env;
           h += w * 0.06;
           grad += (dp / (sd + 0.008)) * cos(sd * 96.0 - uTime * 7.4 + fi * 1.3) * env * 0.42;
-          // Crisp frothy splash ring right where each water jet plunges into the pool
-          float ring = smoothstep(0.042, 0.014, abs(sd - 0.018 - 0.006 * sin(uTime * 8.0 + fi)));
-          foam += ring * 0.65 + smoothstep(0.026, 0.0, sd) * 0.78;
+          // Delicate lacy broken-up double splash ripples right where each water jet plunges (no flat solid discs!)
+          float sa = atan(dp.y, dp.x);
+          float lace = 0.55 + 0.45 * sin(sa * 7.0 + uTime * 5.2 + fi * 2.1) * cos(sa * 4.0 - uTime * 3.8);
+          float phase1 = fract(uTime * 1.45 + fi * 0.27);
+          float phase2 = fract(phase1 + 0.5);
+          float r1 = smoothstep(0.008, 0.002, abs(sd - (0.010 + phase1 * 0.028))) * (1.0 - phase1) * lace;
+          float r2 = smoothstep(0.008, 0.002, abs(sd - (0.010 + phase2 * 0.028))) * (1.0 - phase2) * lace;
+          float core = smoothstep(0.014, 0.002, sd) * (0.65 + 0.35 * sin(uTime * 11.0 + sa * 5.0));
+          foam += (r1 + r2) * 0.62 + core * 0.58;
         }
       }
 

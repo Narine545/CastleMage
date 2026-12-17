@@ -155,19 +155,44 @@ function buildWallBayWithWindow(b, x0, x1, zWall, inZ, topY, win = null) {
     );
   };
 
+  const addExtStrip = (xa, xb, ya, yb, zb, oz) => {
+    if (xb - xa < 1e-4 || yb - ya < 1e-4) return;
+    b.corrStone.addQuad(
+      [xb, ya, zb], [xa, ya, zb], [xa, yb, zb], [xb, yb, zb],
+      [0, 0, oz], [[xb / uvS, ya / uvS], [xa / uvS, ya / uvS], [xa / uvS, yb / uvS], [xb / uvS, yb / uvS]]
+    );
+  };
+
   if (!win) {
     addSolidStrip(x0, x1, 0, topY);
     b.dressed.addBox((x0 + x1) * 0.5, 0.10, zWall + inZ * 0.05, x1 - x0, 0.20, 0.14, 0, 2.0, 0.018);
     b.dressed.addBox((x0 + x1) * 0.5, 1.30, zWall + inZ * 0.05, x1 - x0, 0.12, 0.14, 0, 2.0, 0.015);
+    // Outward-facing solid exterior castle masonry + foundation skirt (prevents see-through backfaces from outside!)
+    const outZ = -inZ;
+    addExtStrip(x0, x1, -18.0, topY + 0.05, zWall + outZ * 0.56, outZ);
     return;
   }
 
   const { xc, hw, yBot, springY, rise, depth, isClear } = win;
   const wx0 = xc - hw, wx1 = xc + hw;
+  const outZ = -inZ;
+  const zBack = zWall + outZ * depth;
   // Left & right full-height wall piers + solid sill apron below window
   addSolidStrip(x0, wx0, 0, topY);
   addSolidStrip(wx1, x1, 0, topY);
   addSolidStrip(wx0, wx1, 0, yBot);
+  if (!isClear) {
+    // Solid outward-facing exterior piers, sill apron, and deep foundation skirt (fixes hollow walls seen through windows!)
+    addExtStrip(x0, wx0, -18.0, topY + 0.05, zBack, outZ);
+    addExtStrip(wx1, x1, -18.0, topY + 0.05, zBack, outZ);
+    addExtStrip(wx0, wx1, -18.0, yBot, zBack, outZ);
+    // Molded exterior eave cornice & lower water-table plinth + pointed stone window hood-mould
+    b.dressed.addBox((x0 + x1) * 0.5, topY + 0.02, zBack + outZ * 0.05, x1 - x0 + 0.04, 0.22, 0.22, 0, 2.0, 0.02);
+    b.dressed.addBox((x0 + x1) * 0.5, 0.08, zBack + outZ * 0.06, x1 - x0 + 0.04, 0.34, 0.22, 0, 2.0, 0.02);
+    const extHood = samplePointedArch(hw + 0.12, springY, rise + 0.12, 12, 0.88)
+      .map(([u, y]) => [xc + u, y, zBack + outZ * 0.06]);
+    b.dressed.addSweptTube(extHood, 0.07, { sides: 8, smooth: true });
+  }
 
   // Continuous plinth & sill dado across bay
   b.dressed.addBox((x0 + x1) * 0.5, 0.10, zWall + inZ * 0.05, x1 - x0, 0.20, 0.14, 0, 2.0, 0.018);
@@ -175,8 +200,6 @@ function buildWallBayWithWindow(b, x0, x1, zWall, inZ, topY, win = null) {
   b.dressed.addBox((wx1 + x1) * 0.5, 1.30, zWall + inZ * 0.05, x1 - wx1, 0.12, 0.14, 0, 2.0, 0.015);
 
   // Spandrel masonry above pointed arch up to topY + recessed stone arch soffit
-  const outZ = -inZ;
-  const zBack = zWall + outZ * depth;
   const archPts = samplePointedArch(hw, springY, rise, 14, 0.88);
   for (let i = 0; i < archPts.length - 1; i++) {
     const [ua, ya] = archPts[i], [ub, yb] = archPts[i + 1];
@@ -423,6 +446,41 @@ function buildSealedWingGate(b, xEnd, side, lanternAnchors) {
     addAlignedLancetTracery(b, atFar, fhw, fy0, fs, fr, 0.08, false);
     b.dressed.addSweptTube(fa.map(([u, y]) => [xFar + inX * 0.06, y, zc + u]), 0.08, { sides: 8 });
   }
+
+  // Solid outward-facing exterior castle shell wrapping the 4.8 m wing extension & end-wall cheeks (never hollow!)
+  const wallT = 0.50;
+  const zExtS = zc - eHW - wallT, zExtN = zc + eHW + wallT;
+  const xExtEnd = xFar + outX * wallT;
+  const xEndFace = xEnd + outX * 0.56;
+  const xELo = Math.min(xEndFace, xExtEnd), xEHi = Math.max(xEndFace, xExtEnd);
+  const extEave = springY + 0.18;
+  const extApex = springY + rise + 0.45;
+  // Exterior South & North stone walls of the 4.8 m extension + foundation skirt
+  for (const [zw, oz] of [[zExtS, -1], [zExtN, 1]]) {
+    b.corrStone.addQuad(
+      [xELo, -18.0, zw], [xEHi, -18.0, zw], [xEHi, extEave, zw], [xELo, extEave, zw],
+      [0, 0, oz], [[0, 0], [(xEHi - xELo) / uvS, 0], [(xEHi - xELo) / uvS, (extEave + 18) / uvS], [0, (extEave + 18) / uvS]]
+    );
+    b.dressed.addBox((xELo + xEHi) * 0.5, extEave, zw + oz * 0.06, xEHi - xELo + 0.1, 0.20, 0.20, 0, 2.0, 0.02);
+  }
+  // Pitched stone roof over the extension + far gable cap + vertical exterior end face
+  b.corrStone.addQuad([xELo, extEave, zExtS], [xEHi, extEave, zExtS], [xEHi, extApex, zc], [xELo, extApex, zc], [0, 0.72, -0.68], [[0, 0], [2.4, 0], [2.4, 1.4], [0, 1.4]]);
+  b.corrStone.addQuad([xEHi, extEave, zExtN], [xELo, extEave, zExtN], [xELo, extApex, zc], [xEHi, extApex, zc], [0, 0.72, 0.68], [[0, 0], [2.4, 0], [2.4, 1.4], [0, 1.4]]);
+  b.corrStone.addTri([xExtEnd, extEave, zExtS], [xExtEnd, extEave, zExtN], [xExtEnd, extApex, zc], [outX, 0, 0]);
+  if (side < 0) {
+    b.corrStone.addQuad([xExtEnd, -18.0, zExtS], [xExtEnd, -18.0, zExtN], [xExtEnd, extEave, zExtN], [xExtEnd, extEave, zExtS], [outX, 0, 0]);
+  } else {
+    // East end exterior wall keeping the far lancet window open to the night sky!
+    const fhw = 0.88;
+    b.corrStone.addQuad([xExtEnd, -18.0, zExtS], [xExtEnd, -18.0, zc - fhw], [xExtEnd, extEave, zc - fhw], [xExtEnd, extEave, zExtS], [outX, 0, 0]);
+    b.corrStone.addQuad([xExtEnd, -18.0, zc + fhw], [xExtEnd, -18.0, zExtN], [xExtEnd, extEave, zExtN], [xExtEnd, extEave, zc + fhw], [outX, 0, 0]);
+    b.corrStone.addQuad([xExtEnd, -18.0, zc - fhw], [xExtEnd, -18.0, zc + fhw], [xExtEnd, 1.05, zc + fhw], [xExtEnd, 1.05, zc - fhw], [outX, 0, 0]);
+  }
+  // Solid vertical exterior end-wall cheeks closing the main corridor gable face at x = ±15.36 down to foundation!
+  const zMainS = CORR.Z_S - 0.56, zMainN = CORR.Z_N + 0.56;
+  b.corrStone.addQuad([xEndFace, -18.0, zMainS], [xEndFace, -18.0, zExtS], [xEndFace, CORR.SPRING_Y + 0.08, zExtS], [xEndFace, CORR.SPRING_Y + 0.08, zMainS], [outX, 0, 0]);
+  b.corrStone.addQuad([xEndFace, -18.0, zExtN], [xEndFace, -18.0, zMainN], [xEndFace, CORR.SPRING_Y + 0.08, zMainN], [xEndFace, CORR.SPRING_Y + 0.08, zExtN], [outX, 0, 0]);
+  b.corrStone.addQuad([xEndFace, extEave, zExtS], [xEndFace, extEave, zExtN], [xEndFace, CORR.SPRING_Y + 0.08, zExtN], [xEndFace, CORR.SPRING_Y + 0.08, zExtS], [outX, 0, 0]);
 }
 
 /**
@@ -514,7 +572,8 @@ export function buildCorridor(b, colliders, candleSpots, lanternAnchors) {
   b.dressed.addBox(0, 0.01, Z_N - 0.08, X_MAX - X_MIN, 0.02, 0.16, 0, 2.0, 0.006);
   b.dressed.addBox(0, 0.01, Z_S + 0.08, X_MAX - X_MIN, 0.02, 0.16, 0, 2.0, 0.006);
 
-  // Heraldic burgundy-emerald-gold runner carpet along corridor centerline (y = 0.008, no Z-fighting!)
+  // Heraldic burgundy-emerald-gold runner carpet along corridor centerline (single clean unbroken East-West runner —
+  // no crossing spurs diving underneath the raised stone portal thresholds!)
   const rugHW = 0.72, rugX0 = -13.95, rugX1 = 13.95;
   b.corrRug.addQuad(
     [rugX0, 0.008, Z_MID - rugHW], [rugX1, 0.008, Z_MID - rugHW],
@@ -524,19 +583,6 @@ export function buildCorridor(b, colliders, candleSpots, lanternAnchors) {
   for (const rx of [rugX0, rugX1]) {
     b.brass.addStrut([rx, 0.016, Z_MID - rugHW - 0.05], [rx, 0.016, Z_MID + rugHW + 0.05], 0.014, 0.014, 8);
   }
-  // Short north-south crossing runner spurs linking Hall 1 & Conservatory cleanly to the main runner edge
-  b.corrRug.addQuad(
-    [-0.68, 0.008, Z_MID + rugHW], [0.68, 0.008, Z_MID + rugHW],
-    [0.68, 0.008, -8.82], [-0.68, 0.008, -8.82],
-    [0, 1, 0], [[0, 0], [0, 1], [0.9, 1], [0.9, 0]]
-  );
-  b.corrRug.addQuad(
-    [-0.68, 0.008, -15.32], [0.68, 0.008, -15.32],
-    [0.68, 0.008, Z_MID - rugHW], [-0.68, 0.008, Z_MID - rugHW],
-    [0, 1, 0], [[0, 0], [0, 1], [0.9, 1], [0.9, 0]]
-  );
-  b.brass.addStrut([-0.72, 0.016, -8.82], [0.72, 0.016, -8.82], 0.014, 0.014, 8);
-  b.brass.addStrut([-0.72, 0.016, -15.32], [0.72, 0.016, -15.32], 0.014, 0.014, 8);
 
   // 2. North Portal Vestibule (z = -8.78 .. -10.20, + floor pad under Hall 1 threshold to -8.10)
   b.corrFloor.addQuad(
@@ -663,35 +709,69 @@ export function buildCorridor(b, colliders, candleSpots, lanternAnchors) {
     }
   }
 
-  // 6. Solid Exterior Masonry Casing (Hall 1 South keep gable & corridor pitched roof parapet visible from Conservatory!)
-  // Replaces the old thin flat floating rectangle above the Conservatory's North glass dome!
-  // Solid corridor pitched stone roof shell (outer face facing South & upward toward the night sky)
+  // 6. Solid Exterior Masonry Casing (Hall 1 keep + corridor pitched roof, buttresses & gables!)
+  // Ensures zero hollow/see-through walls when peeking out ANY Conservatory or Corridor window!
+  const zRoofS = Z_S - 0.60; // aligns tightly with exterior South wall zBack = -14.76 (no eave gap!)
+  const zRoofN = Z_N + 0.60;
+  // Center South roof reaches behind Conservatory North wall (STHROAT_Z1 = -15.40); outer wings align tightly at zRoofS!
+  for (const [rx0, rx1, zsEave] of [[X_MIN - 0.58, -7.35, zRoofS], [-7.35, 7.35, STHROAT_Z1 + 0.06], [7.35, X_MAX + 0.58, zRoofS]]) {
+    b.corrStone.addQuad(
+      [rx0, SPRING_Y + 0.04, zsEave], [rx1, SPRING_Y + 0.04, zsEave],
+      [rx1, apexY + 0.35, Z_MID], [rx0, apexY + 0.35, Z_MID],
+      [0, 0.72, -0.68], [[rx0 / 2.8, 0], [rx1 / 2.8, 0], [rx1 / 2.8, 2.2], [rx0 / 2.8, 2.2]]
+    );
+  }
   b.corrStone.addQuad(
-    [X_MIN - 0.4, SPRING_Y + 0.1, STHROAT_Z1 + 0.06], [X_MAX + 0.4, SPRING_Y + 0.1, STHROAT_Z1 + 0.06],
-    [X_MAX + 0.4, apexY + 0.35, Z_MID], [X_MIN - 0.4, apexY + 0.35, Z_MID],
-    [0, 0.72, -0.68], [[0, 0], [10, 0], [10, 2.2], [0, 2.2]]
-  );
-  b.corrStone.addQuad(
-    [X_MAX + 0.4, SPRING_Y + 0.1, Z_N + 0.56], [X_MIN - 0.4, SPRING_Y + 0.1, Z_N + 0.56],
-    [X_MIN - 0.4, apexY + 0.35, Z_MID], [X_MAX + 0.4, apexY + 0.35, Z_MID],
+    [X_MAX + 0.58, SPRING_Y + 0.04, zRoofN], [X_MIN - 0.58, SPRING_Y + 0.04, zRoofN],
+    [X_MIN - 0.58, apexY + 0.35, Z_MID], [X_MAX + 0.58, apexY + 0.35, Z_MID],
     [0, 0.72, 0.68], [[0, 0], [10, 0], [10, 2.2], [0, 2.2]]
   );
-  // Solid triangular gable caps at East & West corridor ends (x = ±15.2) + exterior side masonry cheeks
+  // Solid triangular gable caps at East & West corridor ends (x = ±15.36) + exterior stepped Gothic buttresses!
   for (const s of [-1, 1]) {
-    const gx = s * (X_MAX + 0.38);
-    b.corrStone.addTri([gx, SPRING_Y + 0.1, STHROAT_Z1 + 0.06], [gx, SPRING_Y + 0.1, Z_N + 0.56], [gx, apexY + 0.35, Z_MID], [s, 0, 0]);
+    const gx = s * (X_MAX + 0.56);
+    b.corrStone.addTri([gx, SPRING_Y + 0.04, zRoofS], [gx, SPRING_Y + 0.04, zRoofN], [gx, apexY + 0.35, Z_MID], [s, 0, 0]);
+    for (const bx of [s * 10.60, s * 14.80]) {
+      for (const [zw, oz] of [[Z_S - 0.56, -1], [Z_N + 0.56, 1]]) {
+        b.corrStone.addBox(bx, 1.35, zw + oz * 0.34, 0.64, 2.9, 0.68, 0, 2.4, 0.02);
+        b.corrStone.addBox(bx, 3.85, zw + oz * 0.22, 0.52, 2.4, 0.44, 0, 2.4, 0.02);
+        b.dressed.addBox(bx, 2.82, zw + oz * 0.44, 0.68, 0.14, 0.42, 0, 1.6, 0.02);
+        b.dressed.addBox(bx, 5.06, zw + oz * 0.24, 0.58, 0.16, 0.48, 0, 1.6, 0.02);
+      }
+    }
+    // Small exterior stone buttress framing the South roof step corner at |x| = 7.46
+    b.corrStone.addBox(s * 7.48, 3.0, Z_S - 0.42, 0.42, 6.2, 0.56, 0, 2.4, 0.02);
   }
-  // Solid Hall 1 South keep stone facade rising behind the corridor (z = -8.10, with thick side walls & pitched gable peak!)
-  const keepX = 5.35, keepZ = ARCH.SOUTH_Z - 0.10, keepEave = 7.45, keepApex = 12.10;
+  // Solid Hall 1 South keep stone facade + West & East exterior cathedral cladding (visible through North corridor windows!)
+  const keepX = 6.08, keepZ = ARCH.SOUTH_Z - 0.10, keepEave = 8.20, keepApex = 12.60;
   b.corrStone.addBox(0, (keepEave + 5.2) * 0.5, keepZ - 0.32, keepX * 2, keepEave - 5.2, 0.65, 0, 2.6, 0.02);
-  // Pointed triangular gable peak + crenellated corner stone turrets so Hall 1 looks like a real medieval cathedral keep!
   b.corrStone.addTri([-keepX, keepEave, keepZ - 0.64], [keepX, keepEave, keepZ - 0.64], [0, keepApex, keepZ - 0.64], [0, 0, -1], [[0, 0], [4, 0], [2, 2]]);
   b.corrStone.addQuad([-keepX, keepEave, keepZ], [0, keepApex, keepZ], [0, keepApex, keepZ - 0.64], [-keepX, keepEave, keepZ - 0.64], [-0.7, 0.7, 0]);
   b.corrStone.addQuad([0, keepApex, keepZ], [keepX, keepEave, keepZ], [keepX, keepEave, keepZ - 0.64], [0, keepApex, keepZ - 0.64], [0.7, 0.7, 0]);
+  // Hall 1 solid West exterior wall (x = -5.98, no windows) + East exterior wall (x = +5.98, respecting 3 East windows!)
+  b.corrStone.addQuad([-keepX, -18.0, keepZ], [-keepX, -18.0, 8.2], [-keepX, keepEave, 8.2], [-keepX, keepEave, keepZ], [-1, 0, 0], [[0, 0], [6.5, 0], [6.5, 9.5], [0, 9.5]]);
+  // East wall piers between bays z = -5.4, 0, 5.4 (gHalfW = 1.32, gSillY = 1.48, springY = 5.55)
+  b.corrStone.addQuad([keepX, -18.0, keepZ], [keepX, -18.0, 8.2], [keepX, 1.48, 8.2], [keepX, 1.48, keepZ], [1, 0, 0], [[0, 0], [6.5, 0], [6.5, 7.2], [0, 7.2]]);
+  for (const [za, zb] of [[keepZ, -6.72], [-4.08, -1.32], [1.32, 4.08], [6.72, 8.2]]) {
+    b.corrStone.addQuad([keepX, 1.48, za], [keepX, 1.48, zb], [keepX, keepEave, zb], [keepX, keepEave, za], [1, 0, 0]);
+  }
+  for (const zc of ARCH.BAY_CENTERS_Z) {
+    const ea = samplePointedArch(1.32, 5.55, 2.41, 10, 0.95);
+    for (let i = 0; i < ea.length - 1; i++) {
+      const ya = Math.min(keepEave, ea[i][1]), yb = Math.min(keepEave, ea[i + 1][1]);
+      if (keepEave - ya > 0.02 && keepEave - yb > 0.02) {
+        b.corrStone.addQuad([keepX, ya, zc + ea[i][0]], [keepX, yb, zc + ea[i + 1][0]], [keepX, keepEave, zc + ea[i + 1][0]], [keepX, keepEave, zc + ea[i][0]], [1, 0, 0]);
+      }
+    }
+  }
+  // Pitched Hall 1 exterior roof + corner turrets
+  b.corrStone.addQuad([-keepX, keepEave, keepZ], [-keepX, keepEave, 8.2], [0, keepApex, 8.2], [0, keepApex, keepZ], [-0.7, 0.7, 0]);
+  b.corrStone.addQuad([keepX, keepEave, 8.2], [keepX, keepEave, keepZ], [0, keepApex, keepZ], [0, keepApex, 8.2], [0.7, 0.7, 0]);
   for (const s of [-1, 1]) {
     b.corrStone.addLathe(s * (keepX - 0.15), 5.2, keepZ - 0.25, [
       [0.62, 0], [0.62, 4.4], [0.72, 4.65], [0.72, 5.1], [0.58, 5.1], [0.05, 6.8],
     ], 12, { smooth: true, capTop: true });
+    // Connect Hall 1 South keep outer walls seamlessly to corridor North exterior wall (z = -9.64)
+    b.corrStone.addQuad([s * keepX, -18.0, Z_N + 0.56], [s * keepX, -18.0, keepZ], [s * keepX, SPRING_Y + 0.08, keepZ], [s * keepX, SPRING_Y + 0.08, Z_N + 0.56], [s, 0, 0]);
   }
 
   // 7. West & East Monumental Sealed Wrought-Iron Portcullis Wing Gates + 4.8 m vista extensions!

@@ -71,43 +71,64 @@ function addIvyCurtain(builder, cx, topY, cz, width, height, rotY, tiltOut = 0.0
 }
 
 /**
- * Helper: 3D recessed/framed carved relief panel (NEVER paste a bare flat sticker quad onto brick!).
- * Builds a dark recessed relief face surrounded by 4 beveled 3D frame moldings + 4 corner brass rivets.
+ * Helper: true 3D sculpted Gothic dado stone coffer (replaces shrunk-architecture image stickers!).
+ * Exposes the real mossy ashlar stone behind projecting beveled dressed-stone rails & chamfered vertical stiles.
  */
-function addFramedReliefPanel(b, panelMatKey, frameMatKey, cx, cy, cz, nx, nz, w, h, { frameW = 0.055, depth = 0.036, uvU = 1, uvV = 1, rivets = true } = {}) {
+function addSculptedDadoBay(b, cx, cy, cz, nx, nz, w, h, ribs = 2) {
   const nl = Math.hypot(nx, nz) || 1;
   const ox = nx / nl, oz = nz / nl;
   const tx = -oz, tz = ox;
-  const yaw = Math.atan2(ox, oz); // local +Z aligns with outward normal (ox, oz), local +X aligns with tangent
+  const yaw = Math.atan2(ox, oz);
   const hw = w * 0.5, hh = h * 0.5;
-  const fd = depth;
-  const px = cx + ox * (fd * 0.45), pz = cz + oz * (fd * 0.45);
-  // Recessed sculpted relief face sitting cleanly inside the 3D surround frame
-  b[panelMatKey].addQuad(
-    [px - tx * (hw - frameW * 0.5), cy - hh + frameW * 0.5, pz - tz * (hw - frameW * 0.5)],
-    [px + tx * (hw - frameW * 0.5), cy - hh + frameW * 0.5, pz + tz * (hw - frameW * 0.5)],
-    [px + tx * (hw - frameW * 0.5), cy + hh - frameW * 0.5, pz + tz * (hw - frameW * 0.5)],
-    [px - tx * (hw - frameW * 0.5), cy + hh - frameW * 0.5, pz - tz * (hw - frameW * 0.5)],
-    [ox, 0, oz], [[0, 0], [uvU, 0], [uvU, uvV], [0, uvV]]
-  );
-  // 4 chamfered outer molding bars (bottom, top, left, right)
-  const fm = b[frameMatKey];
-  const bx = cx + ox * (fd * 0.5), bz = cz + oz * (fd * 0.5);
-  fm.addBox(bx, cy - hh + frameW * 0.5, bz, w, frameW, fd, yaw, 1.2, 0.008);
-  fm.addBox(bx, cy + hh - frameW * 0.5, bz, w, frameW, fd, yaw, 1.2, 0.008);
-  fm.addBox(bx - tx * (hw - frameW * 0.5), cy, bz - tz * (hw - frameW * 0.5), frameW, h - frameW * 2, fd, yaw, 1.2, 0.008);
-  fm.addBox(bx + tx * (hw - frameW * 0.5), cy, bz + tz * (hw - frameW * 0.5), frameW, h - frameW * 2, fd, yaw, 1.2, 0.008);
-  if (rivets) {
-    const rx = cx + ox * (fd + 0.005), rz = cz + oz * (fd + 0.005);
-    for (const sx of [-1, 1]) {
-      for (const sy of [-1, 1]) {
-        b.brass.addBox(
-          rx + tx * sx * (hw - frameW * 0.5), cy + sy * (hh - frameW * 0.5), rz + tz * sx * (hw - frameW * 0.5),
-          0.022, 0.022, 0.014, yaw, 0.8, 0.004
-        );
-      }
-    }
+  const railW = 0.068, depth = 0.052;
+  const bx = cx + ox * (depth * 0.45), bz = cz + oz * (depth * 0.45);
+  // Horizontal top & bottom molded chamfered stone rails + outer left/right border stiles
+  b.dressed.addBox(bx, cy - hh + railW * 0.5, bz, w, railW, depth, yaw, 1.4, 0.014);
+  b.dressed.addBox(bx, cy + hh - railW * 0.5, bz, w, railW, depth, yaw, 1.4, 0.014);
+  b.dressed.addBox(bx - tx * (hw - railW * 0.5), cy, bz - tz * (hw - railW * 0.5), railW, h - railW * 1.6, depth, yaw, 1.4, 0.014);
+  b.dressed.addBox(bx + tx * (hw - railW * 0.5), cy, bz + tz * (hw - railW * 0.5), railW, h - railW * 1.6, depth, yaw, 1.4, 0.014);
+  // Subtle recessed inner vertical stone ribs dividing the coffer into balanced architectural stone bays
+  for (let i = 1; i <= ribs; i++) {
+    const u = -hw + (i / (ribs + 1)) * w;
+    const rx = cx + ox * (depth * 0.36) + tx * u;
+    const rz = cz + oz * (depth * 0.36) + tz * u;
+    b.dressed.addBox(rx, cy, rz, 0.052, h - railW * 1.6, depth * 0.80, yaw, 1.2, 0.012);
+    // Small tarnished brass collar stud at center of each stile rib
+    b.brass.addBox(rx + ox * 0.022, cy, rz + oz * 0.022, 0.032, 0.032, 0.018, yaw, 1.0, 0.006);
   }
+}
+
+/**
+ * Helper: sculpted 3D antique-brass & verdigris fountain waterspout nozzle (rosette escutcheon +
+ * curved tapered pipe + flared lip + dark hollow throat bore so water jets never pour through solid stone!).
+ */
+function addFountainSpout(b, fx, fz, angle, rWall, yWall, rTip, yTip, scale = 1.0) {
+  const cs = Math.cos(angle), sn = Math.sin(angle);
+  // Molded verdigris rosette escutcheon collar seated flush into the bowl exterior wall
+  const rx = fx + cs * (rWall + 0.01 * scale), rz = fz + sn * (rWall + 0.01 * scale);
+  b.consVerdigris.addBox(rx, yWall, rz, 0.095 * scale, 0.095 * scale, 0.042 * scale, Math.atan2(cs, sn), 1.0, 0.018 * scale);
+  // Gently curved tapered antique-brass spout tube projecting cleanly outward
+  const rMid = (rWall + rTip) * 0.52;
+  const yMid = (yWall + yTip) * 0.5 + 0.016 * scale;
+  const pts = sampleQuadBezier3(
+    [fx + cs * (rWall - 0.02), yWall - 0.004, fz + sn * (rWall - 0.02)],
+    [fx + cs * rMid, yMid, fz + sn * rMid],
+    [fx + cs * rTip, yTip, fz + sn * rTip],
+    8
+  );
+  b.brass.addSweptTube(pts, 0.034 * scale, { sides: 10, radiusEnd: 0.024 * scale, smooth: true, capEnds: false });
+  // Flared decorative brass collar ring around the open nozzle tip
+  const lipPts = [
+    [fx + cs * (rTip - 0.018 * scale), yTip + 0.003 * scale, fz + sn * (rTip - 0.018 * scale)],
+    [fx + cs * (rTip + 0.006 * scale), yTip - 0.002 * scale, fz + sn * (rTip + 0.006 * scale)],
+  ];
+  b.brass.addSweptTube(lipPts, 0.031 * scale, { sides: 10, radiusEnd: 0.027 * scale, smooth: true, capEnds: false });
+  // Tiny dark-iron recessed bore ring inside the lip so the spout reads visibly hollow
+  const borePts = [
+    [fx + cs * (rTip - 0.004 * scale), yTip, fz + sn * (rTip - 0.004 * scale)],
+    [fx + cs * (rTip + 0.005 * scale), yTip - 0.001 * scale, fz + sn * (rTip + 0.005 * scale)],
+  ];
+  b.iron.addSweptTube(borePts, 0.018 * scale, { sides: 8, radiusEnd: 0.018 * scale, smooth: true, capEnds: true });
 }
 
 /**
@@ -246,11 +267,14 @@ function buildPlanterBed(b, cx, cz, w, d, rng, colliders) {
   b.dressed.addBox(cx, h + 0.055, cz + hd - rimW * 0.5 + 0.02, w + 0.08, 0.11, rimW, 0, 1.4, 0.02);
   b.dressed.addBox(cx - hw + rimW * 0.5 - 0.02, h + 0.055, cz, rimW, 0.11, d - rimW * 2 + 0.08, 0, 1.4, 0.02);
   b.dressed.addBox(cx + hw - rimW * 0.5 + 0.02, h + 0.055, cz, rimW, 0.11, d - rimW * 2 + 0.08, 0, 1.4, 0.02);
-  // Real 3D beveled-frame recessed carved stone arcade relief panels (no flat pasted stickers!)
-  const inwardX = cx < 0 ? 1 : -1;
-  addFramedReliefPanel(b, 'consFountainRelief', 'dressed', cx + inwardX * hw, 0.34, cz, inwardX, 0, d - 0.42, 0.42, { frameW: 0.048, depth: 0.032, uvU: 2.0, uvV: 0.5, rivets: false });
-  const inwardZ = cz > CONS.CENTER_Z ? -1 : 1;
-  addFramedReliefPanel(b, 'consFountainRelief', 'dressed', cx, 0.34, cz + inwardZ * hd, 0, inwardZ, w - 0.36, 0.42, { frameW: 0.048, depth: 0.032, uvU: 1.0, uvV: 0.5, rivets: false });
+  // Authentic 3D dressed-stone plinth, mid stringcourse band & 4 corner stone quoins (no pasted relief images!)
+  b.dressed.addBox(cx, 0.07, cz, w + 0.08, 0.14, d + 0.08, 0, 1.6, 0.018);
+  b.dressed.addBox(cx, 0.32, cz, w + 0.04, 0.065, d + 0.04, 0, 1.6, 0.012);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      b.dressed.addBox(cx + sx * (hw - 0.06), h * 0.5, cz + sz * (hd - 0.06), 0.16, h + 0.02, 0.16, 0, 1.2, 0.016);
+    }
+  }
 
   const sw = hw - rimW + 0.04, sd = hd - rimW + 0.04;
   b.consSoil.addQuad(
@@ -445,11 +469,11 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
       0.032, { sides: 8, smooth: true }
     );
 
-    // Lower stone plinth, coping & 3D framed carved stone blind-arcade relief panel under each viewing window!
+    // Lower stone plinth, coping & true 3D sculpted dressed-stone dado coffer under each viewing window!
     const xm = (outerX + innerX) * 0.5, lw = innerX - outerX;
     b.dressed.addBox(xm, 0.10, NORTH_Z - 0.05, lw, 0.20, 0.14, 0, 2.0, 0.02);
     b.dressed.addBox(xm, DWARF_H + 0.06, NORTH_Z - 0.06, lw, 0.14, 0.18, 0, 2.0, 0.02);
-    addFramedReliefPanel(b, 'consFountainRelief', 'dressed', wxc, 0.74, NORTH_Z, 0, -1, 2.05, 0.90, { frameW: 0.058, depth: 0.038, uvU: 2.0, uvV: 0.5, rivets: false });
+    addSculptedDadoBay(b, wxc, 0.76, NORTH_Z, 0, -1, 2.18, 0.86, 2);
   }
   // Spandrel directly above the Conservatory North portal archway (x in [-pHW, +pHW])
   const vSteps = 16;
@@ -501,13 +525,32 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
   b.consVerdigris.addSweptTube(roseRing, 0.075, { sides: 8, closed: true, smooth: true });
   b.dressed.addSweptTube(roseRing.map(([x, y, z]) => [x * 1.11, roseY + (y - roseY) * 1.11, z + 0.02]), 0.09, { sides: 8, closed: true, smooth: true });
 
-  // Cascading ivy garlands offset strictly CLEAR of the protruding portal archivolts (z = NORTH_Z - 0.34,
-  // leaning outward into -Z with tiltOut = 0.14; outward-biased sway ensures zero clipping into stone!)
-  addIvyCurtain(b.consIvy, -6.25, 5.95, NORTH_Z - 0.20, 2.05, 1.85, Math.PI, 0.10);
-  addIvyCurtain(b.consIvy, 6.25, 5.95, NORTH_Z - 0.20, 2.05, 1.85, Math.PI, 0.10);
-  addIvyCurtain(b.consIvy, -1.68, 5.42, NORTH_Z - 0.34, 1.45, 1.25, Math.PI, 0.14);
-  addIvyCurtain(b.consIvy, 1.68, 5.42, NORTH_Z - 0.34, 1.45, 1.25, Math.PI, 0.14);
-  addIvyCurtain(b.consIvy, 0.0, 5.72, NORTH_Z - 0.34, 1.65, 0.68, Math.PI, 0.14);
+  // Physically anchored North-wall ivy (ZERO floating mid-wall curtains!):
+  // 1) Outer bay trailing drapes pinned flush against stone directly beneath mounted iron espalier bars (y = 5.98)
+  for (const s of [-1, 1]) {
+    b.consVerdigris.addStrut([s * 5.55, 5.98, NORTH_Z - 0.05], [s * 7.26, 5.98, NORTH_Z - 0.05], 0.022, 0.022, 6);
+    addIvyCurtain(b.consIvy, s * 6.40, 5.97, NORTH_Z - 0.05, 1.68, 1.95, Math.PI, 0.08);
+    // 2) Real 3D twisted woody climbing vine stem rooted in the floor, spiraling up the outer portal colonnette
+    //    (x = ±1.74) and gripping flush along the outer verdigris hood-mould arch!
+    const vinePts = [];
+    for (let k = 0; k <= 14; k++) {
+      const t = k / 14;
+      const vy = 0.04 + t * (pSpring - 0.02);
+      const ang = t * Math.PI * 3.5 + (s > 0 ? 0.5 : 2.1);
+      const vr = 0.115;
+      vinePts.push([s * 1.74 + Math.cos(ang) * vr, vy, NORTH_Z - 0.12 - Math.abs(Math.sin(ang)) * vr - 0.01]);
+    }
+    const hoodPts = samplePointedArch(1.78, pSpring + 0.06, pRise + 0.22, 16, 0.78);
+    const halfHood = s < 0 ? hoodPts.slice(0, 7) : hoodPts.slice(-7).reverse();
+    for (let k = 0; k < halfHood.length; k++) {
+      const [hx, hy] = halfHood[k];
+      vinePts.push([hx, hy + Math.sin(k * 1.7) * 0.035, NORTH_Z - 0.14]);
+    }
+    b.consBark.addSweptTube(vinePts, 0.028, { sides: 6, radiusEnd: 0.011, smooth: true });
+    // 3) Slim wall-hugging ivy tendril hanging directly from a mounted iron bar between portal impost & pilaster
+    b.consVerdigris.addStrut([s * 1.74, pSpring + 0.08, NORTH_Z - 0.06], [s * 2.40, pSpring + 0.08, NORTH_Z - 0.06], 0.018, 0.018, 6);
+    addIvyCurtain(b.consIvy, s * 2.06, pSpring + 0.07, NORTH_Z - 0.06, 0.62, 1.55, Math.PI, 0.06);
+  }
 
   // ---------------------------------------------------------------------------
   // 3. PERIMETER DWARF WALLS, PILASTERS & ARCHED GLASS CURTAIN WALLS (W, E, S)
@@ -537,10 +580,11 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
       if (s < 0) buildGlassBay(b, wx, zA, wx, zB, DWARF_H + 0.14, EAVE_Y - 0.08);
       else buildGlassBay(b, wx, zB, wx, zA, DWARF_H + 0.14, EAVE_Y - 0.08);
       const zm = (zA + zB) * 0.5;
-      // 3D framed carved stone Gothic arcade dado panel (replaces flat pasted green sticker!)
-      addFramedReliefPanel(b, 'consFountainRelief', 'dressed', wx, 0.72, zm, -s, 0, 2.45, 0.88, { frameW: 0.056, depth: 0.036, uvU: 2.0, uvV: 0.5, rivets: false });
+      // True 3D sculpted dressed-stone dado coffer on the mossy ashlar dwarf wall
+      addSculptedDadoBay(b, wx, 0.74, zm, -s, 0, 2.60, 0.84, 3);
       if (i !== 1) {
-        addIvyCurtain(b.consIvy, wx - s * 0.20, EAVE_Y - 0.12, zm, 3.0, 1.55, s < 0 ? Math.PI / 2 : -Math.PI / 2, 0.10);
+        // Pinned flush directly beneath the real verdigris eave beam (EAVE_Y = 5.80)
+        addIvyCurtain(b.consIvy, wx - s * 0.07, EAVE_Y - 0.02, zm, 3.0, 1.55, s < 0 ? Math.PI / 2 : -Math.PI / 2, 0.08);
       }
     }
   }
@@ -555,7 +599,7 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
     const xA = xStations[i], xB = xStations[i + 1];
     buildGlassBay(b, xA, SOUTH_Z, xB, SOUTH_Z, DWARF_H + 0.14, EAVE_Y - 0.08);
     const xm = (xA + xB) * 0.5;
-    addFramedReliefPanel(b, 'consFountainRelief', 'dressed', xm, 0.72, SOUTH_Z, 0, 1, 2.55, 0.88, { frameW: 0.056, depth: 0.036, uvU: 2.0, uvV: 0.5, rivets: false });
+    addSculptedDadoBay(b, xm, 0.74, SOUTH_Z, 0, 1, 2.70, 0.84, 3);
   }
   // Curved South glass gable above EAVE_Y with radiating sunburst mullions
   const rSegs = 20;
@@ -690,10 +734,10 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
   b.consVerdigris.addStrut([-4.05, tieY, -22.15 + DZ], [4.05, tieY, -22.15 + DZ], 0.068, 0.068, 8);
   b.consVerdigris.addStrut([-4.05, tieY, -14.25 + DZ], [-4.05, tieY, -22.15 + DZ], 0.068, 0.068, 8);
   b.consVerdigris.addStrut([4.05, tieY, -14.25 + DZ], [4.05, tieY, -22.15 + DZ], 0.068, 0.068, 8);
-  addIvyCurtain(b.consIvy, -4.05, tieY - 0.04, CENTER_Z, 3.6, 1.45, Math.PI / 2, 0.08);
-  addIvyCurtain(b.consIvy, 4.05, tieY - 0.04, CENTER_Z, 3.6, 1.45, -Math.PI / 2, 0.08);
-  addIvyCurtain(b.consIvy, 0, tieY - 0.04, -14.25 + DZ, 3.2, 1.25, Math.PI, 0.08);
-  addIvyCurtain(b.consIvy, 0, tieY - 0.04, -22.15 + DZ, 3.2, 1.25, 0, 0.08);
+  addIvyCurtain(b.consIvy, -4.05, tieY + 0.01, CENTER_Z, 3.6, 1.45, Math.PI / 2, 0.07);
+  addIvyCurtain(b.consIvy, 4.05, tieY + 0.01, CENTER_Z, 3.6, 1.45, -Math.PI / 2, 0.07);
+  addIvyCurtain(b.consIvy, 0, tieY + 0.01, -14.25 + DZ, 3.2, 1.25, Math.PI, 0.07);
+  addIvyCurtain(b.consIvy, 0, tieY + 0.01, -22.15 + DZ, 3.2, 1.25, 0, 0.07);
 
   // Hanging central botanical verdigris chandelier ring above the Moondew Fountain!
   const chY = 5.95, chR = 1.48;
@@ -710,7 +754,7 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
     b.iron.addStrut([0, chY + 1.45, CENTER_Z], [rx, chY + 0.02, rz], 0.012, 0.012, 5);
     b.brass.addLathe(rx, chY + 0.02, rz, [[0.03, 0], [0.09, 0.03], [0.08, 0.05]], 12, { smooth: true });
     candleSpots.push({ x: rx, y: chY + 0.07, z: rz, h: 0.24, r: 0.030, halo: 0.30 });
-    addIvyCurtain(b.consIvy, rx * 0.96, chY - 0.02, rz, 1.35, 0.78, -a + Math.PI / 2, 0.06);
+    addIvyCurtain(b.consIvy, rx, chY, rz, 1.35, 0.78, -a + Math.PI / 2, 0.05);
   }
 
   // ---------------------------------------------------------------------------
@@ -732,17 +776,24 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
   b.consVerdigris.addLathe(fx, 0, fz, [
     [1.79, 0.795], [1.79, 0.815], [1.73, 0.815], [1.71, 0.78], [1.73, 0.76],
   ], 24, { smooth: true, capTop: false, capBottom: false });
-  // 12 sculpted verdigris vertical colonnettes + 6 framed carved Gothic trefoil stone arcade reliefs around the drum!
+  // 12 sculpted verdigris vertical colonnettes + 2 projecting molded horizontal torus belly-rings + brass boss medallions
+  // around the continuous smooth 24-sided veined marble drum (replaces pasted rectangular relief stickers!)
+  for (const ry of [0.29, 0.58]) {
+    b.consVerdigris.addLathe(fx, ry, fz, [
+      [1.79, -0.024], [1.845, -0.012], [1.855, 0.0], [1.845, 0.012], [1.79, 0.024],
+    ], 24, { smooth: true, capTop: false, capBottom: false });
+  }
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
-    b.consVerdigris.addLathe(fx + Math.cos(a) * 1.82, 0.22, fz + Math.sin(a) * 1.82, [
-      [0.055, 0], [0.04, 0.08], [0.038, 0.36], [0.058, 0.44],
-    ], 10, { smooth: true, capTop: true });
-    if (i % 2 === 0) {
-      const am = ((i + 0.5) / 12) * Math.PI * 2;
-      const cs = Math.cos(am), sn = Math.sin(am);
-      addFramedReliefPanel(b, 'consFountainRelief', 'dressed', fx + cs * 1.80, 0.44, fz + sn * 1.80, cs, sn, 0.72, 0.38, { frameW: 0.038, depth: 0.028, uvU: 1.0, uvV: 0.5, rivets: false });
-    }
+    const cx = fx + Math.cos(a) * 1.825, cz = fz + Math.sin(a) * 1.825;
+    b.consVerdigris.addLathe(cx, 0.22, cz, [
+      [0.058, 0], [0.042, 0.08], [0.038, 0.36], [0.060, 0.44],
+    ], 12, { smooth: true, capTop: true });
+    b.brass.addLathe(cx, 0.42, cz, [[0.036, 0], [0.054, 0.018], [0.036, 0.036]], 12, { smooth: true, capTop: false, capBottom: false });
+    // Sculpted round antique-brass rosette boss centered inside each smooth marble panel between colonnettes
+    const am = ((i + 0.5) / 12) * Math.PI * 2;
+    const cs = Math.cos(am), sn = Math.sin(am);
+    b.brass.addBox(fx + cs * 1.815, 0.435, fz + sn * 1.815, 0.085, 0.085, 0.028, Math.atan2(cs, sn), 1.0, 0.022);
   }
   // Smooth 24-sided tiered dark-veined marble fountain pedestal + middle lotus bowl + upper verdigris chalice
   b.consMarble.addLathe(fx, 0.52, fz, [
@@ -778,7 +829,8 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
   addWaterDisc('fountainWaterMid', 0.74, 1.67, 28, mats.fountainWaterMid);
   addWaterDisc('fountainWaterTop', 0.32, 2.47, 24, mats.fountainWaterTop);
 
-  // Smooth scrolling translucent parabolic water-jet streams (`waterJet` shader — ZERO diamond grid!)
+  // 12 sculpted 3D bronze/verdigris waterspout nozzles + smooth scrolling parabolic water-jet streams
+  // starting strictly INSIDE each open nozzle throat (water never pours through solid bowl walls!)
   const addWaterArc = (a, r0, y0, r1, y1, peak, rad) => {
     const cs = Math.cos(a), sn = Math.sin(a);
     const pts = [];
@@ -791,26 +843,33 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
     b.waterJet.addSweptTube(pts, rad, { sides: 8, radiusEnd: rad * 0.62, smooth: true, capEnds: false, uvScaleV: 1.0 });
   };
   for (let i = 0; i < 4; i++) {
-    addWaterArc((i / 4) * Math.PI * 2 + Math.PI / 4, 0.38, 2.46, 0.58, 1.66, 2.55, 0.015);
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    addFountainSpout(b, fx, fz, a, 0.38, 2.435, 0.515, 2.445, 0.78);
+    addWaterArc(a, 0.50, 2.442, 0.62, 1.66, 2.49, 0.013);
   }
   for (let i = 0; i < 8; i++) {
-    addWaterArc((i / 8) * Math.PI * 2, 0.88, 1.68, 1.32, 0.69, 1.80, 0.019);
+    const a = (i / 8) * Math.PI * 2;
+    addFountainSpout(b, fx, fz, a, 0.87, 1.645, 1.055, 1.658, 1.05);
+    addWaterArc(a, 1.035, 1.655, 1.34, 0.69, 1.74, 0.016);
   }
 
-  // Smooth floating brass-cup votive candles & notched veined botanical lily pads + cupped lotus blossoms!
+  // Smooth floating brass-cup votive candles & notched veined botanical lily pads placed on mathematically
+  // non-overlapping mid-jet angle slots (>= 0.24 m clear open water between every candle, pad, and jet splash!)
+  const slotStep = Math.PI / 4;
+  const halfSlot = Math.PI / 8; // exact halfway between consecutive mid-bowl jets (k * PI/4)
   for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + 0.55;
-    const vx = fx + Math.cos(a) * 1.18, vz = fz + Math.sin(a) * 1.18;
+    const a = i * 2 * slotStep + halfSlot; // slots 0, 2, 4, 6
+    const vx = fx + Math.cos(a) * 1.00, vz = fz + Math.sin(a) * 1.00;
     b.brass.addLathe(vx, 0.69, vz, [[0.03, 0], [0.072, 0.018], [0.064, 0.034]], 16, { smooth: true });
     candleSpots.push({ x: vx, y: 0.722, z: vz, h: 0.085, r: 0.022, halo: 0.24 });
   }
   for (const [ang, rr, lr, rot, lotus] of [
-    [0.18, 0.94, 0.21, 0.6, true],
-    [1.88, 1.44, 0.24, 2.1, false],
-    [2.22, 1.16, 0.16, 3.8, true],
-    [3.35, 1.06, 0.19, 1.2, false],
-    [4.92, 1.42, 0.22, 4.9, true],
-    [5.68, 0.88, 0.17, 0.3, false],
+    [1 * slotStep + halfSlot, 1.04, 0.20, 0.6, true],
+    [3 * slotStep + halfSlot, 1.04, 0.21, 2.1, false],
+    [5 * slotStep + halfSlot, 1.04, 0.19, 3.8, true],
+    [7 * slotStep + halfSlot, 1.04, 0.20, 1.2, false],
+    [0 * slotStep + halfSlot, 1.46, 0.14, 4.9, true],
+    [4 * slotStep + halfSlot, 1.46, 0.14, 0.3, false],
   ]) {
     addLilyPad(b, fx + Math.cos(ang) * rr, 0.703, fz + Math.sin(ang) * rr, lr, rot, lotus);
   }
@@ -957,8 +1016,8 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
   b.consSoil.addLathe(clx, bh + 0.054, clz, [
     [0.178, 0.0], [0.155, 0.022], [0.115, 0.038], [0.062, 0.048], [0.008, 0.052],
   ], 20, { smooth: true, capBottom: false, uvScaleU: 1.5, uvScaleV: 0.4 });
-  // Smooth crystal-clear hand-blown glass dome (NO diamond grid!)
-  b.clearGlass.addLathe(clx, bh + 0.040, clz, [
+  // Smooth curved hand-blown glass dome (dedicated `clocheGlass` shader — crisp Fresnel & pinpoint glints!)
+  b.clocheGlass.addLathe(clx, bh + 0.040, clz, [
     [0.212, 0], [0.212, 0.25], [0.198, 0.34], [0.158, 0.415], [0.095, 0.468], [0.022, 0.492],
   ], 24, { smooth: true, capTop: false, capBottom: false });
   b.brass.addLathe(clx, bh + 0.488, clz, [[0.022, 0], [0.036, 0.022], [0.014, 0.056], [0.006, 0.068]], 14, { smooth: true });
