@@ -1,0 +1,1176 @@
+import { Effect } from '@babylonjs/core';
+
+export const MAX_LIGHTS = 22;
+
+// Shared PS1 clip-space vertex snap helper
+const PSX_SNAP_GLSL = `
+vec4 psxSnap(vec4 clipPos, vec2 snapRes, float strength) {
+  if (strength <= 0.001 || snapRes.x <= 1.0 || clipPos.w <= 0.05) return clipPos;
+  vec2 grid = snapRes * 0.5;
+  vec2 ndc = clipPos.xy / clipPos.w;
+  vec2 snapped = floor(ndc * grid + 0.5) / grid;
+  clipPos.xy = mix(ndc, snapped, strength) * clipPos.w;
+  return clipPos;
+}
+`;
+
+// Shared lighting & atmosphere block (GLSL ES 1.00 compatible)
+const WORLD_LIGHTING_GLSL = `
+uniform vec3 uCameraPos;
+uniform float uTime;
+uniform float uBumpStrength;
+uniform float uSpecStrength;
+uniform float uSpecPower;
+uniform float uRoughMix;
+uniform float uEmissiveGain;
+uniform vec3 uEmissiveTint;
+uniform float uClipY;
+uniform float uReceiveCookie;
+uniform vec3 uFogColor;
+uniform vec3 uMistColor;
+uniform float uFogDensity;
+uniform vec3 uAmbientSky;
+uniform vec3 uAmbientGround;
+uniform vec3 uMoonDir;
+uniform vec3 uMoonColor;
+uniform vec4 uLightPosRange[22];
+uniform vec4 uLightColorInt[22];
+uniform sampler2D uCookieTex;
+
+vec3 computeBumpNormal(vec3 baseN, vec3 worldPos, vec2 uv, sampler2D tex, float strength) {
+  if (strength <= 0.001) return normalize(baseN);
+  #if defined(GL_OES_standard_derivatives) || (__VERSION__ >= 300)
+    float h = dot(texture2D(tex, uv).rgb, vec3(0.299, 0.587, 0.114));
+    vec3 dpdx = dFdx(worldPos);
+    vec3 dpdy = dFdy(worldPos);
+    float dhdx = dFdx(h);
+    float dhdy = dFdy(h);
+    vec3 r1 = cross(dpdy, baseN);
+    vec3 r2 = cross(baseN, dpdx);
+    float det = dot(dpdx, r1);
+    if (abs(det) < 1e-6) return normalize(baseN);
+    vec3 surfGrad = sign(det) * (dhdx * r1 + dhdy * r2);
+    return normalize(abs(det) * baseN - strength * surfGrad);
+  #else
+    return normalize(baseN);
+  #endif
+}
+
+// Analytic projected stained-glass moonlight from East & North apse windows
+vec3 sampleMoonCookie(vec3 wp, vec3 N) {
+  vec3 total = vec3(0.0);
+  if (uReceiveCookie < 0.5 || wp.z < -8.05) return total;
+
+  // 1) East windows (x = 5.0, z centers -5.4, 0.0, 5.4) projecting inward-down-west
+  vec3 rayE = normalize(vec3(0.66, 0.62, 0.24));
+  float ndlE = max(dot(N, rayE), 0.0);
+  if (ndlE > 0.02 && wp.x < 5.05 && wp.x > -4.2) {
+    float t = (5.0 - wp.x) / rayE.x;
+    if (t > 0.0 && t < 15.0) {
+      vec3 hit = wp + rayE * t;
+      if (hit.y > 1.38 && hit.y < 8.15) {
+        // Check nearest of 3 east bays (-5.4, 0.0, 5.4)
+        float cz = clamp(floor((hit.z + 2.7) / 5.4) * 5.4, -5.4, 5.4);
+        float u = (hit.z - cz) / 3.1 + 0.5;
+        float v = (hit.y - 1.35) / 6.75;
+        if (u > 0.02 && u < 0.98 && v > 0.01 && v < 0.98) {
+          vec4 ck = texture2D(uCookieTex, vec2(u, v));
+          float fade = smoothstep(14.0, 1.5, t) * smoothstep(-3.8, 0.5, wp.x);
+          total += ck.rgb * ck.a * ndlE * fade * 1.15;
+        }
+      }
+    }
+  }
+
+  // 2) North apse central window (z = 11.7, x in -1.45..1.45) projecting onto dais & aisle
+  vec3 rayN = normalize(vec3(0.06, 0.56, 0.82));
+  float ndlN = max(dot(N, rayN), 0.0);
+  if (ndlN > 0.02 && wp.z < 11.65 && wp.z > -3.0) {
+    float t = (11.7 - wp.z) / rayN.z;
+    if (t > 0.0 && t < 16.0) {
+      vec3 hit = wp + rayN * t;
+      float u = hit.x / 2.95 + 0.5;
+      float v = (hit.y - 1.55) / 6.8;
+      if (u > 0.02 && u < 0.98 && v > 0.01 && v < 0.98) {
+        vec4 ck = texture2D(uCookieTex, vec2(u, v));
+        float fade = smoothstep(15.5, 2.0, t);
+        total += ck.rgb * ck.a * ndlN * fade * 1.35;
+      }
+    }
+  }
+
+  // 3) Apse flanking windows (canted ±38 deg) subtle jewel pool on dais
+  vec3 rayNE = normalize(vec3(0.55, 0.56, 0.62));
+  float ndlNE = max(dot(N, rayNE), 0.0);
+  if (ndlNE > 0.02 && wp.z > 4.0 && wp.z < 11.6) {
+    float dist = dot(vec2(3.6 - wp.x, 9.9 - wp.z), normalize(vec2(3.6, 2.8)));
+    if (dist > 0.0 && dist < 9.0) {
+      float t = dist / max(0.15, dot(rayNE.xz, normalize(vec2(3.6, 2.8))));
+      vec3 hit = wp + rayNE * t;
+      float along = dot(vec2(hit.x - 3.6, hit.z - 9.9), normalize(vec2(2.8, -3.6)));
+      float u = along / 2.46 + 0.5;
+      float v = (hit.y - 1.55) / 6.5;
+      if (u > 0.02 && u < 0.98 && v > 0.01 && v < 0.98) {
+        vec4 ck = texture2D(uCookieTex, vec2(u, v));
+        total += ck.rgb * ck.a * ndlNE * smoothstep(10.0, 1.0, t) * 0.85;
+      }
+    }
+  }
+  return total;
+}
+
+vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask) {
+  // Hemisphere ambient with baked vertex AO
+  float hemi = N.y * 0.5 + 0.5;
+  vec3 ambient = mix(uAmbientGround, uAmbientSky, hemi) * ao;
+
+  // Soft directional moonlight bounce (Hall 1 North-East windows, dim shadowed Grand Corridor,
+  // and lush open zenith glass-dome moonlight inside the southern Conservatory!)
+  float consT = smoothstep(-13.8, -15.8, wp.z);
+  float corrT = (1.0 - consT) * smoothstep(-8.8, -10.6, wp.z);
+  ambient = mix(ambient, ambient * vec3(1.02, 0.96, 0.90), corrT * 0.45);
+  ambient = mix(ambient, ambient * vec3(0.76, 1.24, 1.12), consT);
+  vec3 Lmoon = normalize(mix(-uMoonDir, vec3(0.08, 0.92, -0.38), consT * 0.65));
+  float ndlM = dot(N, Lmoon);
+  float wrapM = clamp(ndlM * 0.65 + 0.35, 0.0, 1.0);
+  // Attenuate moonlight slightly in deep West shadows & under gallery (Hall 1 only)
+  float hallMoonVis = smoothstep(-5.8, 3.8, wp.x) * 0.55 + 0.45;
+  if (wp.z > -8.15 && wp.x < -3.35 && wp.y < 4.35) hallMoonVis *= 0.42;
+  // Soft cool moonlit window pools inside outer corridor wings (|x| > 6.4)
+  float corrMoonVis = mix(0.46, 0.78, smoothstep(5.5, 9.5, abs(wp.x)));
+  float moonVis = mix(mix(hallMoonVis, corrMoonVis, corrT), 0.88 + 0.16 * clamp(wp.y / 6.0, 0.0, 1.0), consT);
+  vec3 moonTint = mix(uMoonColor, vec3(0.54, 0.86, 0.82), consT * 0.62);
+  vec3 diffuse = moonTint * wrapM * moonVis * (0.48 + 0.52 * ao);
+
+  // Subtle projected stained-glass moonlight caustics/patterns
+  vec3 cookie = sampleMoonCookie(wp, N);
+  diffuse += cookie * (0.55 + 0.45 * ao.b);
+
+  // Specular accumulator
+  vec3 spec = vec3(0.0);
+  vec3 Hmoon = normalize(Lmoon + V);
+  float spM = pow(max(dot(N, Hmoon), 0.0), uSpecPower);
+  spec += (moonTint * 0.65 + cookie * 0.85) * spM * moonVis * 0.55;
+
+  // 22 dynamic flickering point lights (12 Hall 1 + 5 Grand Corridor + 5 Conservatory wing)
+  for (int i = 0; i < 22; i++) {
+    vec4 pr = uLightPosRange[i];
+    vec4 ci = uLightColorInt[i];
+    if (ci.w <= 0.001) continue;
+    vec3 toL = pr.xyz - wp;
+    float d2 = dot(toL, toL);
+    float r = pr.w;
+    if (d2 >= r * r) continue;
+    float d = sqrt(d2) + 1e-4;
+    vec3 L = toL / d;
+    float win = clamp(1.0 - d / r, 0.0, 1.0);
+    float att = (win * win) / (1.0 + 0.22 * d2);
+    float ndl = dot(N, L);
+    float diff = max(ndl, 0.0) * 0.80 + max(ndl * 0.5 + 0.5, 0.0) * 0.20;
+    // Slight AO protection so crevices keep crisp contrast even next to candles
+    vec3 lc = ci.rgb * (ci.w * att);
+    diffuse += lc * diff * mix(vec3(0.55), vec3(1.0), ao);
+    vec3 H = normalize(L + V);
+    float sp = pow(max(dot(N, H), 0.0), uSpecPower);
+    spec += lc * sp * 0.72 * max(ndl, 0.0);
+  }
+
+  // Subtle Fresnel rim from cold moonlight so carved silhouettes pop cleanly
+  float fres = pow(1.0 - max(dot(N, V), 0.0), 3.4);
+  vec3 rim = vec3(0.11, 0.17, 0.28) * fres * (0.25 + 0.75 * moonVis) * ao;
+
+  vec3 col = albedo * (ambient + diffuse) + spec * uSpecStrength * specMask + rim * (0.4 + 0.6 * specMask);
+  col += albedo * uEmissiveTint * uEmissiveGain;
+  return col;
+}
+
+vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
+  float dist = length(wp - camPos);
+  // Exponential distance fog
+  float fogF = 1.0 - exp(-pow(dist * uFogDensity, 1.65));
+  fogF = clamp(fogF, 0.0, 0.88);
+  // Low-lying creeping nocturnal floor mist (lifts gently near the warm fireplace at (-4.8, 0.8, 0))
+  float hearthDist = length(wp - vec3(-4.5, 0.8, 0.0));
+  float hearthClear = smoothstep(1.2, 4.8, hearthDist);
+  float mistH = exp(-max(wp.y - 0.15, 0.0) * 0.72);
+  float mistDist = smoothstep(2.2, 16.0, dist);
+  float mistF = clamp(mistH * mistDist * 0.34 * hearthClear, 0.0, 0.36);
+
+  // Subtle upper-vault warm haze near chandelier, smoky twilight in Corridor, cool emerald-teal dew mist in Conservatory
+  float consT = smoothstep(-13.8, -15.8, wp.z);
+  float corrT = (1.0 - consT) * smoothstep(-8.8, -10.6, wp.z);
+  float chanDist = length(wp - vec3(0.0, 5.5, 0.0));
+  vec3 fogTint = mix(uFogColor, vec3(0.12, 0.10, 0.13), smoothstep(10.0, 2.0, chanDist) * 0.28);
+  fogTint = mix(fogTint, vec3(0.075, 0.082, 0.115), corrT * 0.65);
+  fogTint = mix(fogTint, vec3(0.05, 0.12, 0.14), consT * 0.72);
+  vec3 mistTint = mix(uMistColor, vec3(0.11, 0.13, 0.18), corrT * 0.55);
+  mistTint = mix(mistTint, vec3(0.09, 0.23, 0.22), consT * 0.78);
+
+  col = mix(col, fogTint, fogF);
+  col = mix(col, mistTint, mistF);
+  return col;
+}
+`;
+
+export function registerShaders() {
+  // ---------------------------------------------------------------------------
+  // 1. PSX WORLD (opaque / alpha-cutout architecture, props, cloth banners)
+  // ---------------------------------------------------------------------------
+  Effect.ShadersStore.psxWorldVertexShader = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec3 normal;
+    attribute vec2 uv;
+    attribute vec4 color;
+
+    uniform mat4 world;
+    uniform mat4 viewProjection;
+    uniform vec2 uSnapRes;
+    uniform float uSnapStrength;
+    uniform float uTime;
+    uniform float uSway;
+
+    varying vec3 vWorldPos;
+    varying vec3 vNormal;
+    varying vec2 vUV;
+    varying vec3 vAffineUV;
+    varying vec3 vColor;
+
+    ${PSX_SNAP_GLSL}
+
+    void main() {
+      vec3 pos = position;
+      if (abs(uSway) > 0.001) {
+        // uSway > 0: hanging banners / cascading ivy anchored at top (uv.y = 1), bottom sways (uv.y = 0)
+        // uSway < 0: rooted upright foliage anchored at soil (uv.y = 0), upper tips sway (uv.y = 1)
+        float weight = (uSway > 0.0) ? clamp(1.0 - uv.y, 0.0, 1.0) : clamp(uv.y, 0.0, 1.0);
+        weight = weight * weight;
+        float wave = sin(uTime * 1.25 + pos.x * 0.8 + pos.z * 0.65 + pos.y * 1.65) * 0.028
+                   + sin(uTime * 2.15 + pos.y * 2.8) * 0.010;
+        // Hanging banners & ivy curtains (uSway > 0) sway strictly outward from stone so foliage never clips into arches!
+        if (uSway > 0.0) wave = 0.018 + wave * 0.52;
+        pos += normal * wave * weight * abs(uSway);
+      }
+      vec4 wp = world * vec4(pos, 1.0);
+      vWorldPos = wp.xyz;
+      vNormal = normalize(mat3(world) * normal);
+      vUV = uv;
+      vColor = color.rgb;
+      vec4 clip = viewProjection * wp;
+      clip = psxSnap(clip, uSnapRes, uSnapStrength);
+      float w = max(clip.w, 0.15);
+      vAffineUV = vec3(uv * w, w);
+      gl_Position = clip;
+    }
+  `;
+
+  Effect.ShadersStore.psxWorldFragmentShader = `
+    #ifdef GL_OES_standard_derivatives
+    #extension GL_OES_standard_derivatives : enable
+    #endif
+    precision highp float;
+
+    uniform sampler2D uDiffuseTex;
+    uniform vec3 uTint;
+    uniform float uAffine;
+    uniform float uAlphaCutoff;
+    uniform vec2 uUvScale;
+
+    varying vec3 vWorldPos;
+    varying vec3 vNormal;
+    varying vec2 vUV;
+    varying vec3 vAffineUV;
+    varying vec3 vColor;
+
+    ${WORLD_LIGHTING_GLSL}
+
+    void main() {
+      if (uClipY > 0.5 && vWorldPos.y < -0.02) discard;
+      vec2 baseUV = mix(vUV, vAffineUV.xy / max(vAffineUV.z, 0.05), uAffine);
+      vec2 uv = baseUV * uUvScale;
+      vec4 tex = texture2D(uDiffuseTex, uv);
+      if (uAlphaCutoff > 0.01 && tex.a < uAlphaCutoff) discard;
+
+      vec3 N = normalize(vNormal);
+      bool front = (uClipY > 0.5) ? !gl_FrontFacing : gl_FrontFacing;
+      if (!front) N = -N;
+      N = computeBumpNormal(N, vWorldPos, uv, uDiffuseTex, uBumpStrength);
+      vec3 V = normalize(uCameraPos - vWorldPos);
+
+      float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+      float specMask = mix(1.0, smoothstep(0.18, 0.68, luma), uRoughMix);
+      vec3 albedo = tex.rgb * uTint;
+      vec3 col = shadeWorld(albedo, vColor, vWorldPos, N, V, specMask);
+      col = applyAtmosphere(col, vWorldPos, uCameraPos);
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  // ---------------------------------------------------------------------------
+  // 2. PSX FLOOR (extends world shading with real-time planar MirrorTexture!)
+  // ---------------------------------------------------------------------------
+  Effect.ShadersStore.psxFloorVertexShader = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec3 normal;
+    attribute vec2 uv;
+    attribute vec4 color;
+
+    uniform mat4 world;
+    uniform mat4 viewProjection;
+    uniform vec2 uSnapRes;
+    uniform float uSnapStrength;
+
+    varying vec3 vWorldPos;
+    varying vec3 vNormal;
+    varying vec2 vUV;
+    varying vec4 vScreenClip;
+    varying vec3 vColor;
+
+    ${PSX_SNAP_GLSL}
+
+    void main() {
+      vec4 wp = world * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      vNormal = normalize(mat3(world) * normal);
+      vUV = uv;
+      vColor = color.rgb;
+      vec4 rawClip = viewProjection * wp;
+      vScreenClip = rawClip;
+      // Keep floor slightly steadier than small props for clean reflection alignment
+      gl_Position = psxSnap(rawClip, uSnapRes, uSnapStrength * 0.45);
+    }
+  `;
+
+  Effect.ShadersStore.psxFloorFragmentShader = `
+    #ifdef GL_OES_standard_derivatives
+    #extension GL_OES_standard_derivatives : enable
+    #endif
+    precision highp float;
+
+    uniform sampler2D uDiffuseTex;
+    uniform sampler2D uPolishTex;
+    uniform sampler2D uMirrorTex;
+    uniform vec3 uTint;
+    uniform float uReflectStrength;
+
+    varying vec3 vWorldPos;
+    varying vec3 vNormal;
+    varying vec2 vUV;
+    varying vec4 vScreenClip;
+    varying vec3 vColor;
+
+    ${WORLD_LIGHTING_GLSL}
+
+    void main() {
+      vec4 tex = texture2D(uDiffuseTex, vUV);
+      float polish = texture2D(uPolishTex, vUV).r;
+      vec3 N = computeBumpNormal(normalize(vNormal), vWorldPos, vUV, uDiffuseTex, uBumpStrength);
+      vec3 V = normalize(uCameraPos - vWorldPos);
+
+      vec3 albedo = tex.rgb * uTint;
+      vec3 col = shadeWorld(albedo, vColor, vWorldPos, N, V, 0.25 + 0.75 * polish);
+
+      // Subtle Lunacid/Cainhurst planar reflection on worn smooth slate centers
+      if (uReflectStrength > 0.005) {
+        vec2 ruv = (vScreenClip.xy / max(vScreenClip.w, 0.05)) * 0.5 + 0.5;
+        // Slight organic flagstone unevenness ripple
+        vec2 jitter = (N.xz) * 0.018;
+        ruv = clamp(ruv + jitter, vec2(0.004), vec2(0.996));
+        vec3 refl = texture2D(uMirrorTex, ruv).rgb;
+        // Soften & keep highlights (stained glass, moon, chandelier, hearth) gleaming!
+        float fres = 0.22 + 0.78 * pow(1.0 - max(dot(vec3(0.0, 1.0, 0.0), V), 0.0), 2.8);
+        // Stronger worn sheen along central aisle where scholars walked for centuries
+        float aisleWear = 0.65 + 0.35 * smoothstep(4.6, 0.4, abs(vWorldPos.x));
+        float reflAmt = uReflectStrength * polish * fres * aisleWear * (0.45 + 0.55 * vColor.b);
+        col = mix(col, refl * vec3(0.88, 0.92, 1.02) + col * 0.25, clamp(reflAmt, 0.0, 0.58));
+      }
+
+      col = applyAtmosphere(col, vWorldPos, uCameraPos);
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  // ---------------------------------------------------------------------------
+  // 3. CELESTIAL NIGHT SKY DOME (twinkling stars, Milky Way, haloed moon, clouds)
+  // ---------------------------------------------------------------------------
+  Effect.ShadersStore.skyDomeVertexShader = `
+    precision highp float;
+    attribute vec3 position;
+    uniform mat4 world;
+    uniform mat4 viewProjection;
+    varying vec3 vDir;
+    varying vec3 vWorldPos;
+    void main() {
+      vec4 wp = world * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      vDir = normalize(position);
+      gl_Position = viewProjection * wp;
+    }
+  `;
+
+  Effect.ShadersStore.skyDomeFragmentShader = `
+    precision highp float;
+    uniform float uTime;
+    uniform vec3 uMoonSkyDir;
+    uniform float uClipY;
+    varying vec3 vDir;
+    varying vec3 vWorldPos;
+
+    float hash21(vec2 p) {
+      p = fract(p * vec2(234.34, 435.345));
+      p += dot(p, p + 34.23);
+      return fract(p.x * p.y);
+    }
+
+    float noise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+        mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+        f.y
+      );
+    }
+
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float a = 0.5;
+      for (int i = 0; i < 4; i++) {
+        v += a * noise(p);
+        p = p * 2.03 + vec2(17.1, 31.7);
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    // Crisp angular-cell stars that stay readable even at 256p/360p!
+    float starLayer(vec2 uv, float scale, float density, float timeOff) {
+      vec2 gv = fract(uv * scale) - 0.5;
+      vec2 id = floor(uv * scale);
+      float h = hash21(id + timeOff);
+      if (h > density) return 0.0;
+      vec2 off = vec2(hash21(id * 1.7 + 3.1), hash21(id * 2.3 + 7.9)) - 0.5;
+      float d = length(gv - off * 0.58);
+      float size = mix(0.06, 0.19, fract(h * 19.7));
+      float core = smoothstep(size, size * 0.15, d);
+      float twinkle = 0.62 + 0.38 * sin(uTime * (1.4 + fract(h * 71.3) * 3.2) + h * 120.0);
+      return core * twinkle * mix(0.45, 1.35, fract(h * 43.1));
+    }
+
+    void main() {
+      if (uClipY > 0.5 && vDir.y < -0.02) discard;
+      vec3 d = normalize(vDir);
+      float h = clamp(d.y, 0.0, 1.0);
+
+      // Deep velvet midnight zenith -> slate-indigo lunar horizon
+      vec3 zenith = vec3(0.02, 0.035, 0.095);
+      vec3 mid = vec3(0.065, 0.115, 0.24);
+      vec3 horizon = vec3(0.14, 0.21, 0.36);
+      vec3 col = mix(horizon, mid, smoothstep(0.0, 0.28, h));
+      col = mix(col, zenith, smoothstep(0.22, 0.78, h));
+
+      // Spherical sky coordinates (avoid pole pinch near viewing elevations)
+      float az = atan(d.x, d.z);
+      float el = asin(clamp(d.y, -1.0, 1.0));
+      vec2 suv = vec2(az / 3.14159, el / 1.5708);
+
+      // Diagonal faint Milky Way / astral nebula ribbon
+      float band = exp(-pow((suv.y - 0.26 - suv.x * 0.38) * 5.2, 2.0));
+      float neb = fbm(suv * vec2(7.0, 5.0) + vec2(0.0, uTime * 0.004));
+      col += vec3(0.09, 0.13, 0.24) * band * neb * smoothstep(0.02, 0.2, h);
+
+      // Three star layers (warm ivory & cool sapphire-white tints)
+      float s1 = starLayer(suv, 44.0, 0.22, 1.0);
+      float s2 = starLayer(suv + vec2(0.37, 0.19), 78.0, 0.26, 13.7);
+      float s3 = starLayer(suv + vec2(0.71, 0.53), 24.0, 0.09, 29.3); // bright beacon stars!
+      float horizonFade = smoothstep(-0.02, 0.16, d.y);
+      col += vec3(0.82, 0.90, 1.0) * (s1 * 0.85 + s2 * 0.55) * horizonFade;
+      col += vec3(1.0, 0.93, 0.80) * s3 * 1.45 * horizonFade;
+
+      // Occasional subtle shooting star gliding across northern sky
+      float cycle = mod(uTime * 0.14, 1.0);
+      if (cycle < 0.08) {
+        float st = cycle / 0.08;
+        vec2 start = vec2(-0.18, 0.42);
+        vec2 head = start + vec2(0.28, -0.14) * st;
+        vec2 pa = suv - head;
+        vec2 dirS = normalize(vec2(-0.28, 0.14));
+        float proj = clamp(dot(pa, dirS), 0.0, 0.09);
+        float perp = length(pa - dirS * proj);
+        float streak = smoothstep(0.0035, 0.0005, perp) * (1.0 - proj / 0.09) * sin(st * 3.14159);
+        col += vec3(0.95, 0.97, 1.0) * streak * 1.8;
+      }
+
+      // Luminous full moon with soft craters & wide atmospheric lunar halo!
+      vec3 mDir = normalize(uMoonSkyDir);
+      float mDot = dot(d, mDir);
+      float mAngle = acos(clamp(mDot, -1.0, 1.0));
+      float moonR = 0.056; // slightly heroic dark-fantasy scale (like Bloodborne!)
+      float moonDisc = smoothstep(moonR + 0.004, moonR - 0.004, mAngle);
+      if (moonDisc > 0.001) {
+        vec3 mRight = normalize(cross(vec3(0.0, 1.0, 0.0), mDir));
+        vec3 mUp = cross(mDir, mRight);
+        vec2 muv = vec2(dot(d - mDir, mRight), dot(d - mDir, mUp)) / moonR;
+        float mare = fbm(muv * 2.4 + vec2(2.3, 1.1));
+        vec3 moonCol = mix(vec3(0.76, 0.83, 0.93), vec3(1.0, 0.98, 0.92), smoothstep(0.32, 0.68, mare));
+        // Subtle limb softening
+        float limb = 0.88 + 0.12 * sqrt(max(0.0, 1.0 - dot(muv, muv)));
+        col = mix(col, moonCol * limb * 1.65, moonDisc);
+      }
+      // Layered atmospheric halo + subtle mystic ice-ring
+      float halo1 = exp(-mAngle * 9.5) * 0.68;
+      float halo2 = exp(-mAngle * 2.8) * 0.24;
+      float ring = exp(-pow((mAngle - 0.145) * 42.0, 2.0)) * 0.10;
+      col += vec3(0.55, 0.72, 0.98) * (halo1 + halo2 + ring);
+
+      // Slowly drifting layered nocturnal gothic clouds (silver-lined near moon)
+      if (d.y > -0.02) {
+        vec2 cuv = d.xz / (d.y + 0.28);
+        float c1 = fbm(cuv * 1.15 + vec2(uTime * 0.009, uTime * 0.003));
+        float c2 = fbm(cuv * 2.4 - vec2(uTime * 0.005, -uTime * 0.004));
+        float cloud = smoothstep(0.47, 0.76, c1 * 0.72 + c2 * 0.28) * smoothstep(0.0, 0.18, d.y) * smoothstep(0.92, 0.35, d.y);
+        float silver = exp(-mAngle * 4.2) * 0.52;
+        vec3 cloudDark = vec3(0.045, 0.075, 0.145);
+        vec3 cloudLit = vec3(0.28, 0.39, 0.58);
+        vec3 cCol = mix(cloudDark, cloudLit, silver + (1.0 - cloud) * 0.18);
+        col = mix(col, cCol, cloud * 0.68);
+      }
+
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  // ---------------------------------------------------------------------------
+  // 4. STAINED GLASS (translucent jewel glass with crisp opaque leadwork!)
+  //    Lets real twinkling stars, moon, clouds & castle spires shine right through!
+  // ---------------------------------------------------------------------------
+  Effect.ShadersStore.stainedGlassVertexShader = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec3 normal;
+    attribute vec2 uv;
+    uniform mat4 world;
+    uniform mat4 viewProjection;
+    varying vec3 vWorldPos;
+    varying vec2 vUV;
+    varying vec3 vNormal;
+    void main() {
+      vec4 wp = world * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      vUV = uv;
+      vNormal = normalize(mat3(world) * normal);
+      gl_Position = viewProjection * wp;
+    }
+  `;
+
+  Effect.ShadersStore.stainedGlassFragmentShader = `
+    precision highp float;
+    uniform sampler2D uDiffuseTex;
+    uniform vec3 uCameraPos;
+    uniform vec3 uMoonSkyDir;
+    uniform float uTime;
+    uniform float uIsRose;
+    uniform float uClipY;
+    varying vec3 vWorldPos;
+    varying vec2 vUV;
+    varying vec3 vNormal;
+
+    void main() {
+      if (uClipY > 0.5 && vWorldPos.y < -0.02) discard;
+      vec2 uv = vUV;
+      if (uIsRose > 0.5 && uIsRose < 1.5) {
+        if (length(uv - 0.5) > 0.49) discard;
+      }
+      vec3 tex = texture2D(uDiffuseTex, uv).rgb;
+      float luma = dot(tex, vec3(0.299, 0.587, 0.114));
+      float sat = max(tex.r, max(tex.g, tex.b)) - min(tex.r, min(tex.g, tex.b));
+
+      // Detect black leadwork cames -> opaque dark iron silhouette!
+      float lead = 1.0 - smoothstep(0.06, 0.17, luma);
+
+      // View-dependent moon backlight surge (so panes near moon glow radiantly!)
+      vec3 viewDir = normalize(vWorldPos - uCameraPos);
+      float moonAlign = pow(max(dot(viewDir, normalize(uMoonSkyDir)), 0.0), 4.0);
+      float shimmer = 0.94 + 0.06 * sin(uTime * 0.9 + vWorldPos.y * 1.3 + vWorldPos.x * 0.7);
+      float fres = pow(1.0 - abs(dot(normalize(vNormal), -viewDir)), 2.5);
+
+      if (uIsRose > 2.5) {
+        // Crystal-clear hand-blown glass (Wardian bell-jar cloche & corridor-to-conservatory viewing windows)
+        vec3 N = normalize(vNormal);
+        vec3 H = normalize(normalize(uMoonSkyDir) - viewDir);
+        float glint = pow(max(abs(dot(N, H)), 0.0), 48.0);
+        vec3 glassCol = vec3(0.42, 0.72, 0.80) * (0.35 + 0.85 * fres) + vec3(0.88, 0.98, 1.0) * glint * 1.15;
+        float glassA = clamp(0.06 + 0.30 * fres + glint * 0.38, 0.05, 0.48);
+        gl_FragColor = vec4(glassCol, glassA);
+        return;
+      }
+
+      if (uIsRose > 1.5) {
+        // Victorian-Gothic dew-frosted conservatory glass: airy & transparent so stars shine clearly!
+        vec3 pane = vec3(0.22, 0.42, 0.48) * (0.55 + 0.75 * moonAlign) * shimmer + vec3(0.18, 0.36, 0.38) * fres;
+        pane += tex * 0.28;
+        vec3 colC = mix(pane, vec3(0.04, 0.075, 0.07), lead);
+        float alphaC = mix(clamp(0.14 + 0.22 * fres, 0.12, 0.40), 0.90, lead);
+        gl_FragColor = vec4(colC, alphaC);
+        return;
+      }
+
+      // Luminous stained-glass glow
+      vec3 jewel = tex * (1.15 + 1.05 * moonAlign) * shimmer;
+      // Add subtle cool nocturnal frost sheen along pane edges
+      jewel += vec3(0.14, 0.22, 0.36) * fres * (1.0 - lead);
+
+      // Leadwork stays deep charcoal-obsidian with faint warm candlelight rim
+      vec3 col = mix(jewel, vec3(0.03, 0.032, 0.045), lead);
+
+      // Pale clear diamond panes become mostly transparent so REAL stars & moon shine through!
+      // Saturated colored panes stay richer translucent jewel glass; leadwork is ~0.96 opaque.
+      float clearPane = smoothstep(0.16, 0.04, sat) * smoothstep(0.22, 0.55, luma);
+      float glassAlpha = mix(0.62, 0.24, clearPane);
+      if (uIsRose > 0.5) glassAlpha = mix(0.76, 0.38, clearPane);
+      float alpha = mix(glassAlpha, 0.96, lead);
+
+      gl_FragColor = vec4(col, alpha);
+    }
+  `;
+
+  // ---------------------------------------------------------------------------
+  // 5. VOLUMETRIC MOONLIGHT SHAFTS / GOD RAYS (Fresnel + soft scrolling mist)
+  // ---------------------------------------------------------------------------
+  Effect.ShadersStore.godRayVertexShader = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec3 normal;
+    attribute vec2 uv;
+    uniform mat4 world;
+    uniform mat4 viewProjection;
+    varying vec3 vWorldPos;
+    varying vec3 vNormal;
+    varying vec2 vUV;
+    void main() {
+      vec4 wp = world * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      vNormal = normalize(mat3(world) * normal);
+      vUV = uv;
+      gl_Position = viewProjection * wp;
+    }
+  `;
+
+  Effect.ShadersStore.godRayFragmentShader = `
+    precision highp float;
+    uniform vec3 uCameraPos;
+    uniform float uTime;
+    uniform vec3 uColor;
+    uniform float uIntensity;
+    varying vec3 vWorldPos;
+    varying vec3 vNormal;
+    varying vec2 vUV;
+
+    void main() {
+      vec3 V = normalize(uCameraPos - vWorldPos);
+      // Softly vanish at grazing edges so polygon silhouettes NEVER show!
+      float edge = pow(abs(dot(normalize(vNormal), V)), 1.75);
+      // Fade cleanly near window origin (v=0) and along length toward floor (v=1)
+      float along = smoothstep(0.0, 0.14, vUV.y) * pow(clamp(1.0 - vUV.y, 0.0, 1.0), 1.45);
+      // Subtle vertical stained-glass streak bands + slow drifting incense haze
+      float streaks = 0.65 + 0.35 * sin(vUV.x * 31.4159) * sin(vUV.x * 12.566 + 1.1);
+      float drift = 0.80 + 0.20 * sin(vUV.y * 9.0 - uTime * 0.45 + vUV.x * 6.0);
+      // Fade right at the camera so walking inside the beam is seamless
+      float camFade = smoothstep(0.65, 2.8, length(vWorldPos - uCameraPos));
+
+      // Subtle stained-glass tint modulation (sapphire -> pale violet -> silver-cyan)
+      vec3 tint = uColor * mix(vec3(0.86, 0.94, 1.08), vec3(1.06, 0.90, 1.10), 0.5 + 0.5 * sin(vUV.x * 18.85));
+      float alpha = clamp(edge * along * streaks * drift * camFade * uIntensity, 0.0, 0.42);
+      gl_FragColor = vec4(tint, alpha);
+    }
+  `;
+
+  // ---------------------------------------------------------------------------
+  // 6. ANIMATED FLAME (candles & roaring gothic hearth tongues)
+  // ---------------------------------------------------------------------------
+  Effect.ShadersStore.flameVertexShader = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec3 normal; // normal.y stores local flame height in meters
+    attribute vec2 uv;
+    attribute vec4 color;  // color.r = phase seed
+    uniform mat4 world;
+    uniform mat4 viewProjection;
+    uniform float uTime;
+    uniform float uFlutter;
+    varying vec2 vUV;
+    varying float vPhase;
+    void main() {
+      vec3 p = position;
+      float fh = max(normal.y, 0.12);
+      float ph = color.r * 62.83 + floor(p.x * 2.0) * 1.7 + floor(p.z * 2.0) * 2.3;
+      vPhase = ph;
+      float h = clamp(uv.y, 0.0, 1.0);
+      float swayScale = (fh / 0.22) * uFlutter;
+      float swayX = (sin(uTime * 7.8 + ph) + 0.5 * sin(uTime * 15.3 + ph * 1.7)) * 0.024 * h * h * swayScale;
+      float swayZ = (cos(uTime * 6.9 + ph * 1.3) + 0.4 * sin(uTime * 13.7 + ph)) * 0.020 * h * h * swayScale;
+      float stretch = (sin(uTime * 10.5 + ph * 2.1) * 0.15 + sin(uTime * 21.0 + ph) * 0.07) * uFlutter;
+      p.x += swayX;
+      p.z += swayZ;
+      p.y += h * fh * stretch;
+      vUV = uv;
+      gl_Position = viewProjection * world * vec4(p, 1.0);
+    }
+  `;
+
+  Effect.ShadersStore.flameFragmentShader = `
+    precision highp float;
+    uniform float uTime;
+    varying vec2 vUV;
+    varying float vPhase;
+    void main() {
+      float h = clamp(vUV.y, 0.0, 1.0);
+      float r = abs(vUV.x - 0.5) * 2.0;
+      float pulse = 0.92 + 0.08 * sin(uTime * 14.0 + vPhase);
+      // Teardrop silhouette mask
+      float width = sin(pow(h, 0.62) * 3.14159);
+      float mask = smoothstep(width, width * 0.16, r);
+      if (mask < 0.03) discard;
+      vec3 core = vec3(1.0, 0.98, 0.88) * 1.95;
+      vec3 mid = vec3(1.0, 0.64, 0.20) * 1.55;
+      vec3 tip = vec3(0.88, 0.22, 0.05) * 1.1;
+      vec3 baseBlue = vec3(0.32, 0.48, 0.95) * 0.9;
+      vec3 col = mix(core, mid, smoothstep(0.18, 0.62, h + r * 0.35));
+      col = mix(col, tip, smoothstep(0.58, 0.95, h));
+      col = mix(baseBlue, col, smoothstep(0.0, 0.14, h));
+      float alpha = mask * (1.0 - smoothstep(0.82, 1.0, h)) * 0.94;
+      gl_FragColor = vec4(col * pulse, alpha);
+    }
+  `;
+
+  // ---------------------------------------------------------------------------
+  // 7. PULSING HEARTH EMBERS (glowing charred oak logs & coal bed)
+  // ---------------------------------------------------------------------------
+  Effect.ShadersStore.emberVertexShader = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec3 normal;
+    attribute vec2 uv;
+    uniform mat4 world;
+    uniform mat4 viewProjection;
+    varying vec2 vUV;
+    varying vec3 vWorldPos;
+    void main() {
+      vec4 wp = world * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      vUV = uv;
+      gl_Position = viewProjection * wp;
+    }
+  `;
+
+  Effect.ShadersStore.emberFragmentShader = `
+    precision highp float;
+    uniform float uTime;
+    uniform sampler2D uDiffuseTex;
+    varying vec2 vUV;
+    varying vec3 vWorldPos;
+    void main() {
+      vec3 tex = texture2D(uDiffuseTex, vUV * 2.0).rgb;
+      float crack = 1.0 - smoothstep(0.12, 0.36, dot(tex, vec3(0.333)));
+      float breath = 0.65 + 0.35 * sin(uTime * 2.6 + vWorldPos.z * 5.0 + vWorldPos.y * 7.0)
+                   + 0.18 * sin(uTime * 6.3 + vWorldPos.x * 9.0);
+      float heat = clamp(crack * breath * (1.15 - vWorldPos.y * 0.7), 0.0, 1.0);
+      vec3 charCol = vec3(0.05, 0.04, 0.045);
+      vec3 emberRed = vec3(1.1, 0.18, 0.02);
+      vec3 emberGold = vec3(1.8, 0.72, 0.14);
+      vec3 col = mix(charCol, emberRed, smoothstep(0.18, 0.55, heat));
+      col = mix(col, emberGold, smoothstep(0.55, 0.92, heat));
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  // ---------------------------------------------------------------------------
+  // 8. ADDITIVE SOFT HALO CORONA SPRITES (billboarded in vertex shader!)
+  // ---------------------------------------------------------------------------
+  Effect.ShadersStore.haloVertexShader = `
+    precision highp float;
+    attribute vec3 position; // center of sprite
+    attribute vec2 uv;       // [-1..1] quad offset packed in [0..1]
+    attribute vec3 normal;   // (size, phase, flickerAmt)
+    attribute vec4 color;    // tint rgb + alpha
+    uniform mat4 world;
+    uniform mat4 view;
+    uniform mat4 projection;
+    uniform float uTime;
+    varying vec2 vUV;
+    varying vec4 vColor;
+    void main() {
+      vec3 center = (world * vec4(position, 1.0)).xyz;
+      float size = normal.x;
+      float ph = normal.y;
+      float fl = normal.z;
+      float pulse = 1.0 + fl * (0.14 * sin(uTime * 8.4 + ph) + 0.08 * cos(uTime * 17.2 + ph * 1.9));
+      vec2 off = (uv - 0.5) * 2.0 * size * pulse;
+      vec3 camRight = vec3(view[0][0], view[1][0], view[2][0]);
+      vec3 camUp = vec3(view[0][1], view[1][1], view[2][1]);
+      vec3 wp = center + camRight * off.x + camUp * off.y;
+      vUV = uv;
+      vColor = vec4(color.rgb * (0.88 + 0.12 * pulse), color.a);
+      gl_Position = projection * view * vec4(wp, 1.0);
+    }
+  `;
+
+  Effect.ShadersStore.haloFragmentShader = `
+    precision highp float;
+    varying vec2 vUV;
+    varying vec4 vColor;
+    void main() {
+      // Pure analytic radial falloff — zero hard disc rim, zero texture stair-stepping, zero quad border!
+      vec2 p = vUV * 2.0 - 1.0;
+      float d2 = dot(p, p);
+      if (d2 >= 1.0) discard;
+      float d = sqrt(d2);
+      float env = 1.0 - d;
+      float outer = env * env * env * env; // C3-smooth drop to exact 0.0 at rim
+      float core = exp(-d2 * 26.0) * env;  // tight warm bloom immediately around the wick
+      float g = core * 0.68 + outer * 0.30;
+      float a = clamp(g * vColor.a, 0.0, 0.78);
+      if (a < 0.002) discard;
+      vec3 col = mix(vColor.rgb, vec3(1.0, 0.96, 0.86), core * 0.55);
+      gl_FragColor = vec4(col, a);
+    }
+  `;
+
+  // ---------------------------------------------------------------------------
+  // 9. ARCANE STAR / RUNE RING / SCRYING WATER
+  // ---------------------------------------------------------------------------
+  Effect.ShadersStore.arcaneVertexShader = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec3 normal;
+    attribute vec2 uv;
+    uniform mat4 world;
+    uniform mat4 viewProjection;
+    varying vec3 vWorldPos;
+    varying vec3 vNormal;
+    varying vec2 vUV;
+    void main() {
+      vec4 wp = world * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      vNormal = normalize(mat3(world) * normal);
+      vUV = uv;
+      gl_Position = viewProjection * wp;
+    }
+  `;
+
+  Effect.ShadersStore.arcaneFragmentShader = `
+    precision highp float;
+    uniform float uTime;
+    uniform float uMode; // 0 = sealed star core, 1 = scrying starry water, 2 = rune ring
+    uniform vec3 uCameraPos;
+    uniform float uPulseBoost;
+    uniform sampler2D uDiffuseTex;
+    varying vec3 vWorldPos;
+    varying vec3 vNormal;
+    varying vec2 vUV;
+
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+    }
+
+    void main() {
+      vec3 V = normalize(uCameraPos - vWorldPos);
+      if (uMode < 0.5) {
+        // Radiant sealed star heart
+        float fres = pow(1.0 - max(dot(normalize(vNormal), V), 0.0), 1.8);
+        float pulse = 1.0 + 0.16 * sin(uTime * 2.4) + uPulseBoost * 0.9;
+        vec3 inner = vec3(1.0, 0.95, 0.76) * 1.9;
+        vec3 outer = vec3(0.45, 0.78, 1.0) * 1.5;
+        vec3 col = mix(inner, outer, fres) * pulse;
+        gl_FragColor = vec4(col, 1.0);
+      } else if (uMode < 1.5) {
+        // Mystical scrying basin starry water
+        vec2 p = vUV - 0.5;
+        float r = length(p);
+        if (r > 0.5) discard;
+        float ripple = sin(r * 38.0 - uTime * 2.2) * 0.012;
+        vec2 swirl = vec2(
+          p.x * cos(uTime * 0.12) - p.y * sin(uTime * 0.12),
+          p.x * sin(uTime * 0.12) + p.y * cos(uTime * 0.12)
+        ) + ripple;
+        vec3 water = mix(vec3(0.03, 0.07, 0.18), vec3(0.11, 0.24, 0.44), 0.5 + 0.5 * sin(swirl.x * 16.0 + swirl.y * 12.0));
+        // Tiny suspended drifting stars inside the dark water
+        vec2 sid = floor((swirl + 0.5) * 28.0);
+        vec2 sgv = fract((swirl + 0.5) * 28.0) - 0.5;
+        float h = hash(sid);
+        float star = step(0.84, h) * smoothstep(0.24, 0.04, length(sgv)) * (0.6 + 0.4 * sin(uTime * 3.0 + h * 40.0));
+        float ring = smoothstep(0.49, 0.43, r) * (0.6 + 0.4 * sin(r * 24.0 - uTime * 1.6));
+        water += vec3(0.75, 0.92, 1.0) * star * 1.45;
+        water += vec3(0.28, 0.56, 0.85) * (1.0 - ring) * 0.25;
+        gl_FragColor = vec4(water * (0.9 + 0.6 * uPulseBoost), 0.95);
+      } else if (uMode < 2.5) {
+        // Rotating translucent golden zodiac rune halo ring
+        vec4 tex = texture2D(uDiffuseTex, vUV);
+        if (tex.a < 0.06) discard;
+        float pulse = 0.55 + 0.25 * sin(uTime * 1.8) + uPulseBoost * 0.7;
+        gl_FragColor = vec4(tex.rgb * pulse, tex.a * pulse * 0.72);
+      } else {
+        // Faceted luminous Moon-Droplet crystal (deep teal core refraction + crisp aqua-silver Fresnel rim)
+        vec3 N = normalize(vNormal);
+        float ndv = abs(dot(N, V));
+        float fres = pow(1.0 - ndv, 2.2);
+        float facet = 0.72 + 0.28 * max(N.y * 0.6 + N.x * 0.5 - N.z * 0.4, 0.0);
+        float pulse = 0.92 + 0.14 * sin(uTime * 2.1 + vWorldPos.y * 6.0) + uPulseBoost * 0.65;
+        vec3 deep = vec3(0.08, 0.42, 0.48) * facet;
+        vec3 core = vec3(0.55, 0.96, 0.94) * pow(ndv, 1.6) * 0.95;
+        vec3 rim = vec3(0.76, 1.0, 0.98) * fres * 1.45;
+        gl_FragColor = vec4((deep + core + rim) * pulse, clamp(0.74 + 0.24 * fres, 0.72, 0.98));
+      }
+    }
+  `;
+
+  // ---------------------------------------------------------------------------
+  // 10. GPU-ANIMATED DUST MOTES & RISING HEARTH SPARKS
+  // ---------------------------------------------------------------------------
+  Effect.ShadersStore.dustVertexShader = `
+    precision highp float;
+    attribute vec3 position; // base anchor
+    attribute vec2 uv;       // quad corner
+    attribute vec3 normal;   // (size, speed, isSpark)
+    attribute vec4 color;    // rgb + phase in a
+    uniform mat4 view;
+    uniform mat4 projection;
+    uniform float uTime;
+    varying vec2 vUV;
+    varying vec4 vColor;
+    void main() {
+      float size = normal.x;
+      float speed = normal.y;
+      float isSpark = normal.z;
+      float ph = color.a * 62.83;
+      vec3 p = position;
+      float alpha = 1.0;
+      if (isSpark > 0.5) {
+        float life = fract(uTime * speed + color.a);
+        p.y += life * 1.85;
+        p.x += sin(uTime * 5.0 + ph + life * 6.0) * 0.14 * life + 0.12 * life;
+        p.z += cos(uTime * 4.3 + ph + life * 5.0) * 0.22 * life;
+        alpha = sin(life * 3.14159) * (1.0 - life * 0.4);
+      } else {
+        p.x += sin(uTime * speed * 0.7 + ph) * 0.42;
+        p.y += sin(uTime * speed * 0.5 + ph * 1.3) * 0.34;
+        p.z += cos(uTime * speed * 0.6 + ph * 0.8) * 0.42;
+        alpha = 0.38 + 0.45 * (0.5 + 0.5 * sin(uTime * 1.4 + ph));
+      }
+      vec2 off = (uv - 0.5) * 2.0 * size;
+      vec3 camRight = vec3(view[0][0], view[1][0], view[2][0]);
+      vec3 camUp = vec3(view[0][1], view[1][1], view[2][1]);
+      vec3 wp = p + camRight * off.x + camUp * off.y;
+      vUV = uv;
+      vColor = vec4(color.rgb, alpha);
+      gl_Position = projection * view * vec4(wp, 1.0);
+    }
+  `;
+
+  Effect.ShadersStore.dustFragmentShader = `
+    precision highp float;
+    varying vec2 vUV;
+    varying vec4 vColor;
+    void main() {
+      float d = length(vUV - 0.5) * 2.0;
+      float a = smoothstep(1.0, 0.15, d) * vColor.a;
+      if (a < 0.02) discard;
+      gl_FragColor = vec4(vColor.rgb * 0.85, a);
+    }
+  `;
+
+  // ---------------------------------------------------------------------------
+  // 11. DISTANT SILHOUETTE (exterior castle spires & mountain crags with fog haze)
+  // ---------------------------------------------------------------------------
+  Effect.ShadersStore.silhouetteVertexShader = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec3 normal;
+    attribute vec4 color;
+    uniform mat4 world;
+    uniform mat4 viewProjection;
+    varying vec3 vWorldPos;
+    varying vec3 vNormal;
+    varying vec4 vColor;
+    void main() {
+      vec4 wp = world * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      vNormal = normalize(mat3(world) * normal);
+      vColor = color;
+      gl_Position = viewProjection * wp;
+    }
+  `;
+
+  Effect.ShadersStore.silhouetteFragmentShader = `
+    precision highp float;
+    uniform vec3 uMoonSkyDir;
+    uniform float uClipY;
+    varying vec3 vWorldPos;
+    varying vec3 vNormal;
+    varying vec4 vColor;
+    void main() {
+      if (uClipY > 0.5 && vWorldPos.y < -0.5) discard;
+      // Glowing tiny distant amber window pinprick flag stored in alpha < 0.5
+      if (vColor.a < 0.5) {
+        gl_FragColor = vec4(vec3(1.65, 1.02, 0.36), 1.0);
+        return;
+      }
+      float dist = length(vWorldPos.xz);
+      float haze = smoothstep(22.0, 145.0, dist);
+      float rim = pow(max(dot(normalize(vNormal), normalize(uMoonSkyDir)), 0.0), 2.5);
+      vec3 base = mix(vec3(0.032, 0.048, 0.095), vec3(0.11, 0.17, 0.30), haze) * vColor.rgb;
+      base += vec3(0.18, 0.27, 0.44) * rim * (1.0 - haze * 0.6);
+      gl_FragColor = vec4(base, 1.0);
+    }
+  `;
+
+  // ---------------------------------------------------------------------------
+  // 12. ANIMATED FOUNTAIN WATER (concentric jet ripples, caustics, Fresnel & foam)
+  // ---------------------------------------------------------------------------
+  Effect.ShadersStore.fountainWaterVertexShader = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec2 uv;
+    uniform mat4 world;
+    uniform mat4 viewProjection;
+    varying vec3 vWorldPos;
+    varying vec2 vUV;
+    void main() {
+      vec4 wp = world * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      vUV = uv;
+      gl_Position = viewProjection * wp;
+    }
+  `;
+
+  Effect.ShadersStore.fountainWaterFragmentShader = `
+    precision highp float;
+    uniform float uTime;
+    uniform vec3 uCameraPos;
+    uniform float uPulseBoost;
+    uniform float uSplashRadius; // normalized UV radius (0..0.5) where pouring jets strike
+    uniform float uSplashCount;  // 0, 4, or 8
+    varying vec3 vWorldPos;
+    varying vec2 vUV;
+
+    float caustic(vec2 p, float t) {
+      vec2 a = p * 4.8 + vec2(t * 0.55, -t * 0.42);
+      vec2 b = p * 6.3 + vec2(-t * 0.48, t * 0.61);
+      float w1 = sin(a.x + sin(a.y * 1.3 + t * 0.8));
+      float w2 = sin(b.y + cos(b.x * 1.2 - t * 0.9));
+      float v = 1.0 - abs(w1 + w2) * 0.5;
+      return pow(clamp(v, 0.0, 1.0), 4.0);
+    }
+
+    void main() {
+      vec2 p = vUV - 0.5;
+      float r = length(p);
+      if (r > 0.502) discard;
+
+      // Subtle concentric basin wave + splash impact rings at exact jet landing points!
+      float h = sin(r * 44.0 - uTime * 3.1) * 0.025 + cos(r * 22.0 + uTime * 1.7) * 0.014;
+      vec2 grad = normalize(p + vec2(1e-5)) * cos(r * 44.0 - uTime * 3.1) * 0.14;
+      float foam = 0.0;
+
+      if (uSplashCount > 0.5) {
+        for (int i = 0; i < 8; i++) {
+          float fi = float(i);
+          if (fi >= uSplashCount) break;
+          float ang = (fi / uSplashCount) * 6.2831853 + (uSplashCount < 5.0 ? 0.785398 : 0.0);
+          vec2 sp = vec2(cos(ang), sin(ang)) * uSplashRadius;
+          vec2 dp = p - sp;
+          float sd = length(dp);
+          float env = exp(-sd * 14.0);
+          float w = sin(sd * 96.0 - uTime * 7.4 + fi * 1.3) * env;
+          h += w * 0.06;
+          grad += (dp / (sd + 0.008)) * cos(sd * 96.0 - uTime * 7.4 + fi * 1.3) * env * 0.42;
+          // Crisp frothy splash ring right where each water jet plunges into the pool
+          float ring = smoothstep(0.042, 0.014, abs(sd - 0.018 - 0.006 * sin(uTime * 8.0 + fi)));
+          foam += ring * 0.65 + smoothstep(0.026, 0.0, sd) * 0.78;
+        }
+      }
+
+      // Gentle foam meniscus hugging the outer stone basin rim & central pedestal
+      foam += smoothstep(0.455, 0.498, r) * (0.28 + 0.12 * sin(atan(p.y, p.x) * 14.0 + uTime * 2.0));
+      if (uSplashCount > 5.0) {
+        foam += smoothstep(0.18, 0.12, r) * 0.25;
+      }
+
+      vec3 N = normalize(vec3(-grad.x, 1.0, -grad.y));
+      vec3 V = normalize(uCameraPos - vWorldPos);
+      float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+
+      // Rich nocturnal emerald-indigo depth shading (darker abyssal center, mossy-teal shallows near rim)
+      float edgeShallow = smoothstep(0.18, 0.48, r);
+      vec3 deepCol = vec3(0.018, 0.075, 0.105);
+      vec3 shallowCol = vec3(0.055, 0.195, 0.205);
+      vec3 col = mix(deepCol, shallowCol, edgeShallow);
+
+      // Dual-layer animated underwater caustics + subtle moonlit teal glow
+      float ca = caustic(vWorldPos.xz * 0.85, uTime) * (0.55 + 0.45 * edgeShallow);
+      col += vec3(0.16, 0.56, 0.54) * ca * (0.48 + 0.35 * uPulseBoost);
+
+      // Physical Fresnel reflection of moonlit glasshouse dome & twinkling stars
+      vec3 reflCol = vec3(0.18, 0.36, 0.48);
+      col = mix(col, reflCol, clamp(fres * 0.78 + 0.08, 0.0, 0.85));
+
+      // Crisp specular moon glint + warm golden specular reflection from hanging lanterns
+      vec3 Lmoon = normalize(vec3(0.12, 0.92, -0.35));
+      vec3 Lwarm = normalize(vec3(0.35, 0.72, 0.58));
+      float spM = pow(max(dot(N, normalize(Lmoon + V)), 0.0), 64.0);
+      float spW = pow(max(dot(N, normalize(Lwarm + V)), 0.0), 36.0);
+      col += vec3(0.76, 0.96, 1.0) * spM * 0.95;
+      col += vec3(1.0, 0.78, 0.46) * spW * 0.28;
+
+      // Soft airy silver-aqua froth on splash rings
+      col = mix(col, vec3(0.74, 0.95, 0.96), clamp(foam, 0.0, 0.78));
+
+      float alpha = clamp(0.84 + fres * 0.12 + foam * 0.14, 0.80, 0.96);
+      gl_FragColor = vec4(col, alpha);
+    }
+  `;
+
+  // ---------------------------------------------------------------------------
+  // 13. SCROLLING PARABOLIC FOUNTAIN WATER JETS (glistening translucent streams)
+  // ---------------------------------------------------------------------------
+  Effect.ShadersStore.waterJetVertexShader = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec3 normal;
+    attribute vec2 uv;
+    uniform mat4 world;
+    uniform mat4 viewProjection;
+    varying vec3 vWorldPos;
+    varying vec3 vNormal;
+    varying vec2 vUV;
+    void main() {
+      vec4 wp = world * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      vNormal = normalize(mat3(world) * normal);
+      vUV = uv;
+      gl_Position = viewProjection * wp;
+    }
+  `;
+
+  Effect.ShadersStore.waterJetFragmentShader = `
+    precision highp float;
+    uniform float uTime;
+    uniform vec3 uCameraPos;
+    varying vec3 vWorldPos;
+    varying vec3 vNormal;
+    varying vec2 vUV;
+    void main() {
+      vec3 N = normalize(vNormal);
+      vec3 V = normalize(uCameraPos - vWorldPos);
+      float fres = pow(1.0 - abs(dot(N, V)), 1.6);
+      float s1 = 0.5 + 0.5 * sin(vUV.y * 28.0 - uTime * 11.5 + sin(vUV.x * 12.566));
+      float s2 = 0.5 + 0.5 * sin(vUV.y * 46.0 - uTime * 16.0 - vUV.x * 18.85);
+      float streak = smoothstep(0.25, 0.92, s1 * 0.65 + s2 * 0.35);
+      vec3 base = mix(vec3(0.32, 0.72, 0.78), vec3(0.84, 0.98, 1.0), streak * 0.72 + fres * 0.45);
+      float alpha = clamp(0.28 + streak * 0.38 + fres * 0.30, 0.22, 0.82);
+      gl_FragColor = vec4(base, alpha);
+    }
+  `;
+}

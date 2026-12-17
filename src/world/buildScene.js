@@ -1,0 +1,242 @@
+import { ARCH, LORE_ENTRIES } from '../config.js';
+import { createMaterialLibrary } from '../rendering/materials.js';
+import { GeoBuilder } from '../utils/geoBuilder.js';
+import { createRng } from '../utils/rng.js';
+import { buildConservatory } from './buildConservatory.js';
+import { buildCorridor } from './buildCorridor.js';
+import { buildExterior } from './buildExterior.js';
+import { buildFurniture } from './buildFurniture.js';
+import { buildHall } from './buildHall.js';
+import { buildLightingProps } from './buildLightingProps.js';
+
+/**
+ * Assemble the entire Nocturnal Chancel (Ночной придел) scene into batched draw calls,
+ * wire the real-time planar floor MirrorTexture, collect colliders & inspectables,
+ * and return an update(time, dt, cameraPos, pulseBoost) handle + geometry stats.
+ */
+export function buildCastleScene(scene) {
+  const rng = createRng(1489);
+  const matLib = createMaterialLibrary(scene);
+  const { mats, mirror } = matLib;
+
+  // One batched GeoBuilder per static material -> ~20 draw calls for the entire cathedral!
+  const keys = [
+    'ashlar', 'dressed', 'statue', 'frieze', 'vault', 'vaultPlain', 'soot', 'floor',
+    'wood', 'balustrade', 'bookshelf', 'brass', 'iron', 'pewter', 'velvet',
+    'leather', 'pages', 'wax', 'rug', 'banner', 'tapestry', 'compass', 'grimoire',
+    'starmap', 'clock', 'painting', 'potionGreen', 'potionViolet', 'ember', 'glass', 'glassRose',
+    // Hall 2: Moondew Conservatory unique static material buckets
+    'consStone', 'consCobble', 'consMosaic', 'consVerdigris', 'consVerdigrisPanel',
+    'consMarble', 'consFountainRelief', 'consTerracotta', 'consSoil', 'consBark',
+    'consLilyPad', 'consLotus', 'consFern', 'consNightrose', 'consIvy', 'consGlass',
+    // Grand East-West Connecting Corridor (Галерея Сводов)
+    'corrStone', 'corrFloor', 'corrRug', 'corrPainting1', 'corrPainting2',
+    // Shared specialty transparent static buckets
+    'clearGlass', 'waterJet',
+  ];
+  const builders = {};
+  for (const k of keys) builders[k] = new GeoBuilder(`batch_${k}`);
+  // Banners, glass, foliage cutouts, and embers don't need corner-floor AO clamping
+  builders.glass.defaultAoFn = null;
+  builders.glassRose.defaultAoFn = null;
+  builders.consGlass.defaultAoFn = null;
+  builders.clearGlass.defaultAoFn = null;
+  builders.waterJet.defaultAoFn = null;
+  builders.consLotus.defaultAoFn = null;
+  builders.consFern.defaultAoFn = null;
+  builders.consNightrose.defaultAoFn = null;
+  builders.consIvy.defaultAoFn = null;
+  builders.ember.defaultAoFn = null;
+
+  const colliders = [];
+
+  // 1. Build Gothic architecture shell (Hall 1)
+  const { windows } = buildHall(builders, colliders);
+
+  // 2. Build Hall 1 furniture, hearth, bookcases, armillary sphere, tabernacles, organ, banners & rugs
+  const { animated, candleSpots, lanternAnchors } = buildFurniture(scene, builders, mats, colliders, rng);
+
+  // 2a. Build Grand East-West Connecting Corridor («Галерея Сводов», x in [-14.8, 14.8], z in [-14.2, -10.2])
+  buildCorridor(builders, colliders, candleSpots, lanternAnchors, rng);
+
+  // 2b. Build Hall 2: Moondew Conservatory & Cloister connected South of the corridor at z = -15.40!
+  const conservatory = buildConservatory(scene, builders, mats, colliders, candleSpots, lanternAnchors, rng);
+
+  // 3. Build exterior starry sky dome, distant silhouetted castle spires, mountains & ravens
+  const exterior = buildExterior(scene, mats);
+
+  // 4. Build chandeliers, floating candles, flames, halos, god rays, dust motes & 12-light rig
+  const lighting = buildLightingProps(scene, builders, mats, windows, candleSpots, lanternAnchors, rng);
+
+  // 5. Compile batched meshes and populate the planar floor MirrorTexture renderList!
+  const meshes = {};
+  let totalTris = 0;
+  let totalVerts = 0;
+  const reflectedKeys = new Set([
+    'ashlar', 'dressed', 'statue', 'frieze', 'vault', 'vaultPlain', 'wood', 'balustrade',
+    'bookshelf', 'brass', 'iron', 'pewter', 'banner', 'clock', 'painting',
+    'ember', 'glass', 'glassRose', 'wax',
+  ]);
+
+  for (const k of keys) {
+    const m = builders[k].toMesh(scene, mats[k]);
+    if (!m) continue;
+    // Strict deterministic alphaIndex ordering: water=1, leaded glass=2, clear glass/jets/crystal=3,
+    // runeRing=4, godRays=5, candle/hearth flames=6, halos=7, dust=8 (prevents flames vanishing over water!)
+    if (k === 'glass') m.alphaIndex = 2;
+    if (k === 'glassRose') m.alphaIndex = 2;
+    if (k === 'consGlass') m.alphaIndex = 2;
+    if (k === 'clearGlass') m.alphaIndex = 3;
+    if (k === 'waterJet') m.alphaIndex = 3;
+    meshes[k] = m;
+    totalTris += builders[k].triangleCount;
+    totalVerts += builders[k].vertexCount;
+    if (reflectedKeys.has(k)) mirror.renderList.push(m);
+  }
+  // Include sky, exterior spires, chandeliers, flames, halos, floating candles & armillary in floor reflection!
+  if (exterior.skyDome) mirror.renderList.push(exterior.skyDome);
+  if (exterior.silMesh) mirror.renderList.push(exterior.silMesh);
+  for (const ch of lighting.chandeliers) {
+    for (const m of ch.meshes) mirror.renderList.push(m);
+  }
+  for (const fc of lighting.floatingCandles) {
+    for (const m of fc.meshes) mirror.renderList.push(m);
+  }
+  if (lighting.flameHearthMesh) mirror.renderList.push(lighting.flameHearthMesh);
+  if (lighting.flameCandleMesh) mirror.renderList.push(lighting.flameCandleMesh);
+  if (lighting.haloMesh) mirror.renderList.push(lighting.haloMesh);
+  for (const r of animated.armillaryRings) mirror.renderList.push(r.mesh);
+  if (animated.starCore) mirror.renderList.push(animated.starCore);
+  if (animated.runeRing) {
+    animated.runeRing.alphaIndex = 4;
+    mirror.renderList.push(animated.runeRing);
+  }
+
+  // 6. Inspectable landmark anchors (matching LORE_ENTRIES by id across Hall 1, Corridor & Conservatory)
+  const anchorMap = {
+    grimoire: { x: 0.0, y: ARCH.DAIS_Y + 1.35, z: 7.65, radius: 2.35 },
+    telescope: { x: 2.95, y: 1.55, z: -0.15, radius: 2.25 },
+    hearth: { x: -2.28, y: 0.85, z: -0.78, radius: 2.15 },
+    alchemy: { x: -2.35, y: 1.05, z: 4.55, radius: 2.25 },
+    basin: { x: 3.45, y: 1.15, z: -6.45, radius: 2.25 },
+    fountain: { x: 0.0, y: 1.25, z: -22.20, radius: 3.10 },
+    moontree: { x: 0.0, y: 1.65, z: -27.15, radius: 2.75 },
+    herbarium: { x: 6.25, y: 1.10, z: -22.20, radius: 2.55 },
+    gate_west: { x: -13.90, y: 1.55, z: -12.20, radius: 2.65 },
+    gate_east: { x: 13.90, y: 1.55, z: -12.20, radius: 2.65 },
+  };
+  const interactables = LORE_ENTRIES.map((entry) => ({
+    ...entry,
+    ...anchorMap[entry.id],
+    discovered: false,
+  }));
+
+  // 7. Per-frame animation & flickering light update
+  function update(time, dt, cameraPos, pulseBoost = 0) {
+    // Counter-rotating armillary sphere rings (accelerate gently when pulsing after inspecting lore!)
+    const speedMul = 1.0 + pulseBoost * 2.4;
+    for (const r of animated.armillaryRings) {
+      r.mesh.rotation.x += r.speed[0] * dt * speedMul;
+      r.mesh.rotation.y += r.speed[1] * dt * speedMul;
+      r.mesh.rotation.z += r.speed[2] * dt * speedMul;
+    }
+    if (animated.moonOrbit) animated.moonOrbit.rotation.y += 0.36 * dt * speedMul;
+    if (animated.runeRing) animated.runeRing.rotation.y -= 0.18 * dt * speedMul;
+    if (animated.starCore) {
+      const s = 1.0 + 0.08 * Math.sin(time * 2.8) + pulseBoost * 0.35;
+      animated.starCore.scaling.set(s, s, s);
+    }
+
+    // Slow ticking astronomical clock on South choir gallery (midnight approach!)
+    if (animated.clockHandMin) animated.clockHandMin.rotation.z = -0.04 * time + 0.18;
+    if (animated.clockHandHour) animated.clockHandHour.rotation.z = -0.0033 * time + 0.08;
+
+    // Floating glowing crystalline Moon-Droplet above the Conservatory fountain
+    if (conservatory.animated.moonDrop) {
+      const md = conservatory.animated.moonDrop;
+      md.node.position.y = md.baseY + Math.sin(time * 1.45) * 0.09;
+      md.node.rotation.y += 0.42 * dt * speedMul;
+    }
+
+    // Imperceptibly slow atmospheric pendulum sway on hanging chandeliers
+    for (const ch of lighting.chandeliers) {
+      ch.pivot.rotation.z = Math.sin(time * 0.42 + ch.phase) * 0.011;
+      ch.pivot.rotation.x = Math.cos(time * 0.34 + ch.phase * 1.3) * 0.007;
+    }
+
+    // Enchanted floating votive tapers gently bobbing beneath the ribbed vaults
+    for (const fc of lighting.floatingCandles) {
+      fc.node.position.y = fc.baseY + Math.sin(time * fc.speed + fc.phase) * 0.16;
+      fc.node.position.x = fc.baseX + Math.cos(time * fc.speed * 0.6 + fc.phase) * 0.06;
+    }
+
+    // Distant nocturnal ravens silently circling the moonlit spire
+    for (const rv of exterior.ravens) {
+      rv.angle += rv.speed * dt;
+      rv.node.position.set(
+        Math.cos(rv.angle) * rv.radius,
+        rv.height + Math.sin(time * 1.1 + rv.flapPhase) * 0.45,
+        Math.sin(rv.angle) * rv.radius
+      );
+      rv.node.rotation.y = -rv.angle;
+      rv.node.rotation.z = Math.sin(time * 5.2 + rv.flapPhase) * 0.28;
+    }
+
+    // Organic flickering for all 12 dynamic point lights
+    for (const l of lighting.lightDefs) {
+      const n = Math.sin(time * l.sp + l.phase) * 0.55
+        + Math.cos(time * l.sp * 1.93 + l.phase * 1.4) * 0.30
+        + Math.sin(time * l.sp * 3.17 + l.phase * 0.7) * 0.15;
+      l.intensity = l.base * (1.0 + l.fl * n);
+    }
+    // Arcane star, scrying basin & conservatory fountain swell softly on lore discovery
+    lighting.lightDefs[5].intensity *= (1.0 + pulseBoost * 0.75);
+    lighting.lightDefs[11].intensity *= (1.0 + pulseBoost * 0.55);
+    if (lighting.lightDefs[17]) lighting.lightDefs[17].intensity *= (1.0 + pulseBoost * 0.65);
+
+    matLib.updateFrame(time, cameraPos, lighting.lightDefs, pulseBoost);
+  }
+
+  return {
+    matLib,
+    meshes,
+    colliders,
+    interactables,
+    update,
+    stats: {
+      drawCalls: Object.keys(meshes).length + lighting.chandeliers.length * 6 + 12,
+      staticTriangles: totalTris,
+      staticVertices: totalVerts,
+      candles: candleSpots.length + 18 + 8 + 8 + lighting.floatingCandles.length,
+    },
+  };
+}
+
+/**
+ * Determine evocative Russian room-zone label for HUD based on player position.
+ */
+export function getZoneName(x, z) {
+  if (z < -15.35) {
+    if (Math.hypot(x, z + 22.2) < 3.4) return 'ФОНТАН ЛУННОЙ РОСЫ';
+    if (z < -24.8 && Math.abs(x) < 2.8) return 'АЛТАРЬ СЕРЕБРЯНОЙ ИВЫ';
+    if (x > 3.2 && Math.abs(z + 22.2) < 3.2) return 'СТОЛ ТРАВНИКА';
+    if (x < -3.2 && Math.abs(z + 22.2) < 3.2) return 'ЗАПАДНАЯ БЕСЕДКА';
+    return 'ОРАНЖЕРЕЯ ЛУННОЙ РОСЫ';
+  }
+  if (z < -14.15) return 'ЮЖНЫЙ ПОРТАЛ · ОРАНЖЕРЕЯ';
+  if (z < -10.15) {
+    if (x < -10.2) return 'ЗАПАДНАЯ РЕШЁТКА · БАШНЯ ЧАСОВ';
+    if (x > 10.2) return 'ВОСТОЧНАЯ РЕШЁТКА · СТАРЫЙ ВИАДУК';
+    if (Math.abs(x) < 2.4) return 'ПЕРЕКРЁСТОК ГАЛЕРЕИ';
+    return 'ГАЛЕРЕЯ СВОДОВ';
+  }
+  if (z < -8.05) return 'СЕВЕРНЫЙ ПОРТАЛ · ПРИДЕЛ';
+  if (z > ARCH.DAIS_Z0) return 'ЗВЁЗДНАЯ АПСИДА · ЗОДИЙ';
+  if (x < -1.1 && Math.abs(z) < 2.4) return 'ЗАПАДНЫЙ ОЧАГ';
+  if (x < -1.2 && z >= 2.4) return 'СКРИПТОРИЙ АЛХИМИКА';
+  if (x < -1.2 && z <= -2.4) return 'ЗАПАДНАЯ БИБЛИОТЕКА';
+  if (x > 1.2 && Math.abs(z) < 2.3) return 'ВОСТОЧНАЯ АРКАДА';
+  if (x > 1.5 && z < -4.2) return 'УГОЛ КУПЕЛИ';
+  if (z < -5.2) return 'ЮЖНЫЙ ПОРТАЛ И ХОРЫ';
+  return 'НЕФ ОБСЕРВАТОРИИ';
+}

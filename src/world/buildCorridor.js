@@ -1,0 +1,700 @@
+import { ARCH } from '../config.js';
+import { pointedArchY, samplePointedArch } from '../utils/archMath.js';
+
+// Shared Grand East-West Connecting Corridor («Галерея Сводов») dimensions
+export const CORR = {
+  X_MIN: -14.80,
+  X_MAX: 14.80,
+  Z_N: -10.20,
+  Z_S: -14.20,
+  Z_MID: -12.20,
+  HALF_D: 2.00,
+  SPRING_Y: 5.05,
+  VAULT_RISE: 1.95, // apex = 7.00 m
+  BAYS: [-14.80, -10.60, -6.40, -2.20, 2.20, 6.40, 10.60, 14.80],
+  // North vestibule (connects Hall 1 portal z=-8.78 -> corridor z=-10.20; clears swung-open oak doors!)
+  NVEST_Z0: -8.78,
+  NVEST_HW: 1.56,
+  // South portal throat (connects corridor z=-14.20 -> Conservatory z=-15.40)
+  STHROAT_Z1: -15.40,
+  STHROAT_HW: 1.52,
+  PORTAL_SPRING: 3.88,
+  PORTAL_RISE: 0.95, // apex = 4.83 m (fits cleanly beneath CORR.SPRING_Y = 5.05!)
+  // Interior arched viewing windows bridging corridor z=-14.20 <-> Conservatory z=-15.40
+  VIEW_WIN_XS: [-4.30, 4.30],
+  VIEW_WIN_HW: 1.18,
+  VIEW_WIN_YBOT: 1.46,
+  VIEW_WIN_SPRING: 3.55,
+  VIEW_WIN_RISE: 1.12, // apex = 4.67 m
+};
+
+export function corrVaultY(z) {
+  const u = Math.min(1, Math.abs(z - CORR.Z_MID) / CORR.HALF_D);
+  return CORR.SPRING_Y + CORR.VAULT_RISE * pointedArchY(u, 0.86);
+}
+
+export function portalArchY(x, hw) {
+  const u = Math.min(1, Math.abs(x) / hw);
+  return CORR.PORTAL_SPRING + CORR.PORTAL_RISE * pointedArchY(u, 0.78);
+}
+
+/**
+ * Helper: suspended Gothic forged-iron & brass octagonal gallery lantern.
+ */
+function addGalleryLantern(b, x, topY, z, rodLen, lanternAnchors, scale = 1.0) {
+  const lTop = topY - rodLen;
+  const lBot = lTop - 0.40 * scale;
+  const lR = 0.145 * scale;
+  if (rodLen > 0.02) {
+    b.iron.addStrut([x, topY, z], [x, lTop + 0.12 * scale, z], 0.013 * scale, 0.013 * scale, 6);
+  }
+  b.iron.addLathe(x, lBot - 0.06 * scale, z, [
+    [0.012 * scale, 0], [0.06 * scale, 0.04 * scale], [lR, 0.06 * scale], [lR * 0.88, 0.09 * scale],
+  ], 8, { smooth: false, capTop: true });
+  b.iron.addLathe(x, lTop, z, [
+    [lR * 1.28, 0], [lR * 0.78, 0.09 * scale], [0.026 * scale, 0.15 * scale],
+  ], 8, { smooth: false, capTop: true });
+  b.brass.addLathe(x, lTop - 0.015 * scale, z, [
+    [lR * 1.18, 0], [lR * 1.28, 0.015 * scale], [lR * 1.18, 0.03 * scale],
+  ], 8, { smooth: false, capTop: false, capBottom: false });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    b.brass.addStrut(
+      [x + Math.cos(a) * lR * 0.88, lBot + 0.015 * scale, z + Math.sin(a) * lR * 0.88],
+      [x + Math.cos(a) * lR * 1.06, lTop + 0.01 * scale, z + Math.sin(a) * lR * 1.06],
+      0.008 * scale, 0.008 * scale, 5
+    );
+  }
+  b.wax.addLathe(x, lBot + 0.03 * scale, z, [
+    [0.034 * scale, 0], [0.036 * scale, 0.11 * scale], [0.028 * scale, 0.15 * scale],
+  ], 8, { smooth: true });
+  lanternAnchors.push([x, lBot + 0.26 * scale, z]);
+}
+
+/**
+ * Helper: twin aligned triple-lancet Gothic tracery inside a pointed window opening (ZERO floating arches!).
+ * Vertical mullions sit at exact sub-arch spring points u = ±hw/3 and run straight from yBot up to the main arch!
+ */
+export function addAlignedLancetTracery(b, at, hw, yBot, springY, rise, glassDepth, isClear = false) {
+  const glassBuilder = isClear ? b.clearGlass : b.glass;
+  const frameBuilder = isClear ? b.consVerdigris : b.iron;
+  const steps = 14;
+  const archPts = samplePointedArch(hw, springY, rise, steps, 0.88);
+  const archYAt = (u) => springY + rise * pointedArchY(Math.min(1, Math.abs(u) / hw), 0.88);
+
+  // Fill pointed arch window opening cleanly with glass quads (no overflow into masonry!)
+  const nIn = [
+    at(0, yBot, 1)[0] - at(0, yBot, 0)[0],
+    0,
+    at(0, yBot, 1)[2] - at(0, yBot, 0)[2],
+  ];
+  for (let i = 0; i < archPts.length - 1; i++) {
+    const [ua, ya] = archPts[i];
+    const [ub, yb] = archPts[i + 1];
+    const u0 = (ua + hw) / (hw * 2), u1 = (ub + hw) / (hw * 2);
+    const v0 = (ya - yBot) / (springY + rise - yBot);
+    const v1 = (yb - yBot) / (springY + rise - yBot);
+    glassBuilder.addQuad(
+      at(ua, yBot, glassDepth), at(ub, yBot, glassDepth),
+      at(ub, yb, glassDepth), at(ua, ya, glassDepth),
+      nIn, [[u0, 0], [u1, 0], [u1, v1], [u0, v0]]
+    );
+  }
+
+  // Outer perimeter iron/verdigris frame & two horizontal transoms (mid + exact spring line!)
+  const midY = yBot + (springY - yBot) * 0.50;
+  frameBuilder.addStrut(at(-hw, yBot + 0.02, glassDepth), at(hw, yBot + 0.02, glassDepth), 0.032, 0.032, 6);
+  frameBuilder.addStrut(at(-hw, midY, glassDepth), at(hw, midY, glassDepth), 0.026, 0.026, 6);
+  frameBuilder.addStrut(at(-hw, springY, glassDepth), at(hw, springY, glassDepth), 0.028, 0.028, 6);
+  for (const s of [-1, 1]) {
+    frameBuilder.addStrut(at(s * hw, yBot, glassDepth), at(s * hw, springY, glassDepth), 0.034, 0.034, 6);
+  }
+
+  // Two primary vertical mullions at EXACT ±hw/3 — meeting the 3 sub-arch spring cusps with zero gap!
+  const third = (hw * 2) / 3;
+  for (const mu of [-hw + third, hw - third]) {
+    frameBuilder.addStrut(at(mu, yBot, glassDepth), at(mu, archYAt(mu) - 0.02, glassDepth), 0.028, 0.028, 6);
+  }
+  // Three equal sub-lancet pointed arches whose ends rest squarely on [-hw, -hw/3, +hw/3, +hw] at y = springY!
+  const subHW = third * 0.5;
+  const subRise = Math.min(rise * 0.52, archYAt(hw - third) - springY - 0.02);
+  if (subRise > 0.14) {
+    for (const sc of [-hw + subHW, 0, hw - subHW]) {
+      const subA = samplePointedArch(subHW, springY, subRise, 8, 0.90)
+        .map(([u, y]) => at(sc + u, Math.min(y, archYAt(sc + u) - 0.02), glassDepth));
+      b.iron.addSweptTube(subA, 0.020, { sides: 6 });
+    }
+  }
+  // Main outer pointed archivolt sash
+  const outerTube = archPts.map(([u, y]) => at(u, y, glassDepth));
+  frameBuilder.addSweptTube(outerTube, 0.038, { sides: 8, smooth: true });
+  // Upper tracery oculus ring centered cleanly above the middle sub-arch and touching the main arch!
+  const ocuR = Math.min(subHW * 0.68, (rise - subRise) * 0.44);
+  if (ocuR > 0.10) {
+    const ocuY = springY + subRise + ocuR + 0.01;
+    const ocuPts = Array.from({ length: 20 }, (_, i) => {
+      const a = (i / 20) * Math.PI * 2;
+      return at(Math.cos(a) * ocuR, ocuY + Math.sin(a) * ocuR, glassDepth);
+    });
+    frameBuilder.addSweptTube(ocuPts, 0.022, { sides: 6, closed: true, smooth: true });
+  }
+}
+
+/**
+ * Helper: build a corridor bay wall along Z = zWall spanning [x0, x1] with an optional pointed-arch window opening,
+ * full solid dressed-stone reveal cheeks, sill, and arched soffit!
+ * `inZ` is +1 for South wall (faces North +Z into corridor), -1 for North wall (faces South -Z into corridor).
+ */
+function buildWallBayWithWindow(b, x0, x1, zWall, inZ, topY, win = null) {
+  const uvS = 2.6;
+  const addSolidStrip = (xa, xb, ya, yb) => {
+    if (xb - xa < 1e-4 || yb - ya < 1e-4) return;
+    b.corrStone.addQuad(
+      [xa, ya, zWall], [xb, ya, zWall], [xb, yb, zWall], [xa, yb, zWall],
+      [0, 0, inZ], [[xa / uvS, ya / uvS], [xb / uvS, ya / uvS], [xb / uvS, yb / uvS], [xa / uvS, yb / uvS]]
+    );
+  };
+
+  if (!win) {
+    addSolidStrip(x0, x1, 0, topY);
+    b.dressed.addBox((x0 + x1) * 0.5, 0.10, zWall + inZ * 0.05, x1 - x0, 0.20, 0.14, 0, 2.0, 0.018);
+    b.dressed.addBox((x0 + x1) * 0.5, 1.30, zWall + inZ * 0.05, x1 - x0, 0.12, 0.14, 0, 2.0, 0.015);
+    return;
+  }
+
+  const { xc, hw, yBot, springY, rise, depth, isClear } = win;
+  const wx0 = xc - hw, wx1 = xc + hw;
+  // Left & right full-height wall piers + solid sill apron below window
+  addSolidStrip(x0, wx0, 0, topY);
+  addSolidStrip(wx1, x1, 0, topY);
+  addSolidStrip(wx0, wx1, 0, yBot);
+
+  // Continuous plinth & sill dado across bay
+  b.dressed.addBox((x0 + x1) * 0.5, 0.10, zWall + inZ * 0.05, x1 - x0, 0.20, 0.14, 0, 2.0, 0.018);
+  b.dressed.addBox((x0 + wx0) * 0.5, 1.30, zWall + inZ * 0.05, wx0 - x0, 0.12, 0.14, 0, 2.0, 0.015);
+  b.dressed.addBox((wx1 + x1) * 0.5, 1.30, zWall + inZ * 0.05, x1 - wx1, 0.12, 0.14, 0, 2.0, 0.015);
+
+  // Spandrel masonry above pointed arch up to topY + recessed stone arch soffit
+  const outZ = -inZ;
+  const zBack = zWall + outZ * depth;
+  const archPts = samplePointedArch(hw, springY, rise, 14, 0.88);
+  for (let i = 0; i < archPts.length - 1; i++) {
+    const [ua, ya] = archPts[i], [ub, yb] = archPts[i + 1];
+    const xa = xc + ua, xb = xc + ub;
+    b.corrStone.addQuad(
+      [xa, ya, zWall], [xb, yb, zWall], [xb, topY, zWall], [xa, topY, zWall],
+      [0, 0, inZ], [[xa / uvS, ya / uvS], [xb / uvS, yb / uvS], [xb / uvS, topY / uvS], [xa / uvS, topY / uvS]]
+    );
+    const xm = (ua + ub) * 0.5;
+    b.dressed.addQuad(
+      [xa, ya, zWall], [xa, ya, zBack], [xb, yb, zBack], [xb, yb, zWall],
+      [-xm * 0.5, -1, 0], [[i * 0.2, 0], [i * 0.2, depth / 1.4], [(i + 1) * 0.2, depth / 1.4], [(i + 1) * 0.2, 0]]
+    );
+    // Exterior wall spandrel backing for exterior windows (so thickness never shows paper-thin from outside!)
+    if (!isClear) {
+      b.corrStone.addQuad(
+        [xb, yb, zBack], [xa, ya, zBack], [xa, topY, zBack], [xb, topY, zBack],
+        [0, 0, outZ], [[xb / uvS, yb / uvS], [xa / uvS, yb / uvS], [xa / uvS, topY / uvS], [xb / uvS, topY / uvS]]
+      );
+    }
+  }
+  // Vertical reveal cheeks & carved overhanging sill slab
+  for (const s of [-1, 1]) {
+    const jx = xc + s * hw;
+    b.dressed.addQuad(
+      [jx, yBot, zWall], [jx, yBot, zBack], [jx, springY, zBack], [jx, springY, zWall],
+      [-s, 0, 0], [[0, 0], [depth / 1.4, 0], [depth / 1.4, (springY - yBot) / 1.4], [0, (springY - yBot) / 1.4]]
+    );
+    // Flanking aligned slender Gothic colonnette jamb shafts supporting the molded stone archivolt!
+    b.dressed.addLathe(jx + s * 0.06, yBot, zWall + inZ * 0.06, [
+      [0.10, 0], [0.10, 0.12], [0.068, 0.18], [0.068, springY - yBot - 0.10], [0.11, springY - yBot], [0.115, springY - yBot + 0.04],
+    ], 12, { smooth: true, capTop: true });
+  }
+  b.dressed.addBox(xc, yBot - 0.05, (zWall + zBack) * 0.5, hw * 2 + 0.26, 0.14, depth + 0.22, 0, 1.8, 0.02);
+  // Molded dressed-stone inner archivolt resting squarely on the ±(hw + 0.06) colonnette capitals!
+  const hoodPts = samplePointedArch(hw + 0.06, springY + 0.02, rise + 0.08, 16, 0.88)
+    .map(([u, y]) => [xc + u, y, zWall + inZ * 0.06]);
+  b.dressed.addSweptTube(hoodPts, 0.075, { sides: 10, smooth: true });
+
+  // Glaze the opening with aligned 3-lancet tracery (centered inside deep reveal for interior viewing windows)
+  const gOff = isClear ? depth * 0.50 : depth * 0.72;
+  const at = (u, y, d = 0) => [xc + u * inZ, y, zWall + outZ * d];
+  addAlignedLancetTracery(b, at, hw - 0.01, yBot + 0.02, springY, rise - 0.01, gOff, isClear);
+}
+
+/**
+ * Helper: build a monumentally framed antique oil painting on the corridor's North wall with twin candle sconces.
+ */
+function buildFramedPainting(b, matKey, cx, cy, zWall, w, h, candleSpots) {
+  const hw = w * 0.5, hh = h * 0.5;
+  const zFace = zWall - 0.055; // wall faces -Z into corridor
+  // Dark-oak recessed backing board
+  b.wood.addBox(cx, cy, zWall - 0.025, w + 0.24, h + 0.24, 0.05, 0, 1.5, 0.01);
+  // Canvas quad facing -Z (u=0 right, u=1 left -> viewed from South looking North, left-to-right is -X -> +X!)
+  b[matKey].addQuad(
+    [cx - hw, cy - hh, zFace], [cx + hw, cy - hh, zFace],
+    [cx + hw, cy + hh, zFace], [cx - hw, cy + hh, zFace],
+    [0, 0, -1], [[0, 0], [1, 0], [1, 1], [0, 1]]
+  );
+  // Deep molded carved oak outer frame + slim antique-brass inner fillet
+  const fw = 0.11, fd = 0.075;
+  b.wood.addBox(cx, cy - hh - fw * 0.5, zWall - fd * 0.5, w + fw * 2, fw, fd, 0, 1.4, 0.018);
+  b.wood.addBox(cx, cy + hh + fw * 0.5, zWall - fd * 0.5, w + fw * 2, fw, fd, 0, 1.4, 0.018);
+  b.wood.addBox(cx - hw - fw * 0.5, cy, zWall - fd * 0.5, fw, h, fd, 0, 1.4, 0.018);
+  b.wood.addBox(cx + hw + fw * 0.5, cy, zWall - fd * 0.5, fw, h, fd, 0, 1.4, 0.018);
+  const bw = 0.024, bd = 0.068;
+  b.brass.addBox(cx, cy - hh - bw * 0.5, zWall - bd * 0.5, w + bw * 2, bw, bd, 0, 1.0, 0.005);
+  b.brass.addBox(cx, cy + hh + bw * 0.5, zWall - bd * 0.5, w + bw * 2, bw, bd, 0, 1.0, 0.005);
+  b.brass.addBox(cx - hw - bw * 0.5, cy, zWall - bd * 0.5, bw, h, bd, 0, 1.0, 0.005);
+  b.brass.addBox(cx + hw + bw * 0.5, cy, zWall - bd * 0.5, bw, h, bd, 0, 1.0, 0.005);
+  // Brass museum plaque centered below frame
+  b.brass.addBox(cx, cy - hh - 0.19, zWall - 0.014, 0.34, 0.055, 0.018, 0, 1.0, 0.004);
+  // Twin flanking wrought-iron Gothic candle sconces softly illuminating the painting
+  for (const s of [-1, 1]) {
+    const sx = cx + s * (hw + 0.30);
+    const sy = cy - 0.10;
+    b.iron.addBox(sx, sy, zWall - 0.018, 0.08, 0.24, 0.024, 0, 1.0, 0.006);
+    b.iron.addSweptTube([
+      [sx, sy - 0.02, zWall - 0.03],
+      [sx, sy - 0.10, zWall - 0.14],
+      [sx, sy - 0.04, zWall - 0.22],
+    ], 0.014, { sides: 6 });
+    b.brass.addLathe(sx, sy - 0.04, zWall - 0.22, [[0.018, 0], [0.058, 0.016], [0.052, 0.028]], 12, { smooth: true });
+    candleSpots.push({ x: sx, y: sy - 0.012, z: zWall - 0.22, h: 0.17, r: 0.022, halo: 0.26 });
+  }
+}
+
+/**
+ * Helper: sculpted carved-oak Gothic gallery bench against the North wall (zWall faces -Z).
+ */
+function buildOakGalleryBench(b, cx, zWall, colliders) {
+  const bz = zWall - 0.36;
+  const w = 1.92, d = 0.56, h = 0.48;
+  b.wood.addBox(cx, h - 0.03, bz, w, 0.06, d, 0, 1.6, 0.014);
+  // Low carved backrest wainscot board hugging the wall dado
+  b.wood.addBox(cx, h + 0.22, bz + d * 0.5 - 0.04, w - 0.08, 0.44, 0.06, 0, 1.6, 0.012);
+  b.wood.addBox(cx, h + 0.46, bz + d * 0.5 - 0.04, w + 0.02, 0.055, 0.09, 0, 1.6, 0.012);
+  // Twin shaped Gothic trestle end-legs & stretcher rail
+  for (const s of [-1, 1]) {
+    const lx = cx + s * (w * 0.5 - 0.14);
+    b.wood.addBox(lx, h * 0.5 - 0.02, bz, 0.09, h - 0.04, d - 0.08, 0, 1.4, 0.012);
+    b.wood.addBox(lx, 0.04, bz, 0.13, 0.08, d + 0.04, 0, 1.4, 0.014);
+    b.wood.addBox(lx, h + 0.18, bz, 0.075, 0.34, d - 0.04, 0, 1.4, 0.014);
+    b.brass.addLathe(lx, h + 0.36, bz - d * 0.5 + 0.05, [[0.028, 0], [0.038, 0.025], [0.012, 0.06]], 12, { smooth: true });
+  }
+  b.wood.addBox(cx, 0.18, bz, w - 0.28, 0.07, 0.07, 0, 1.4, 0.01);
+  // Deep crimson velvet seat cushion resting softly on the oak bench
+  b.velvet.addBox(cx, h + 0.028, bz - 0.02, w - 0.32, 0.052, d - 0.14, 0, 1.2, 0.018);
+  colliders.push({ type: 'box', minX: cx - w * 0.5 - 0.06, maxX: cx + w * 0.5 + 0.06, minZ: bz - d * 0.5 - 0.06, maxZ: zWall });
+}
+
+/**
+ * Helper: monumental sealed wrought-iron portcullis gate at corridor end (xEnd = ±14.80)
+ * + deep 4.8 m vaulted vista extension glimpsing the next unbuilt castle wing!
+ */
+function buildSealedWingGate(b, xEnd, side, lanternAnchors) {
+  // `side` = -1 for West end (inward normal +X, extension goes -X), +1 for East end (inward -X, extension +X)
+  const inX = -side;
+  const outX = side;
+  const zc = CORR.Z_MID;
+  const hw = 1.46;
+  const springY = 3.32;
+  const rise = 1.42; // apex = 4.74 m
+  const depth = 0.62;
+  const xBack = xEnd + outX * depth;
+  const uvS = 2.6;
+
+  // Flanking solid wall cheeks between z in [Z_S, zc-hw] and [zc+hw, Z_N] up to vault curve
+  for (const zs of [-1, 1]) {
+    const za = zs < 0 ? CORR.Z_S : zc + hw;
+    const zb = zs < 0 ? zc - hw : CORR.Z_N;
+    const sub = 4;
+    for (let i = 0; i < sub; i++) {
+      const z0 = za + (i / sub) * (zb - za), z1 = za + ((i + 1) / sub) * (zb - za);
+      b.corrStone.addQuad(
+        [xEnd, 0, z0], [xEnd, 0, z1], [xEnd, corrVaultY(z1), z1], [xEnd, corrVaultY(z0), z0],
+        [inX, 0, 0], [[z0 / uvS, 0], [z1 / uvS, 0], [z1 / uvS, corrVaultY(z1) / uvS], [z0 / uvS, corrVaultY(z0) / uvS]]
+      );
+    }
+    // Deep jamb reveal + aligned jamb column supporting the gate archivolt
+    const jz = zc + zs * hw;
+    b.dressed.addQuad(
+      [xEnd, 0, jz], [xBack, 0, jz], [xBack, springY, jz], [xEnd, springY, jz],
+      [0, 0, -zs]
+    );
+    b.dressed.addLathe(xEnd + inX * 0.08, 0, jz + zs * 0.10, [
+      [0.22, 0], [0.22, 0.24], [0.16, 0.36], [0.16, springY - 0.18], [0.23, springY], [0.24, springY + 0.06],
+    ], 14, { smooth: true, capTop: true });
+    b.brass.addLathe(xEnd + inX * 0.08, 1.95, jz + zs * 0.10, [[0.15, 0], [0.19, 0.025], [0.15, 0.05]], 14, { smooth: true, capTop: false, capBottom: false });
+  }
+  // Spandrel tympanum above pointed gate arch -> corridor barrel vault
+  const archPts = samplePointedArch(hw, springY, rise, 16, 0.86);
+  for (let i = 0; i < archPts.length - 1; i++) {
+    const [ua, ya] = archPts[i], [ub, yb] = archPts[i + 1];
+    const za = zc + ua, zb = zc + ub;
+    b.corrStone.addQuad(
+      [xEnd, ya, za], [xEnd, yb, zb], [xEnd, corrVaultY(zb), zb], [xEnd, corrVaultY(za), za],
+      [inX, 0, 0], [[za / uvS, ya / uvS], [zb / uvS, yb / uvS], [zb / uvS, corrVaultY(zb) / uvS], [za / uvS, corrVaultY(za) / uvS]]
+    );
+    b.dressed.addQuad([xEnd, ya, za], [xBack, ya, za], [xBack, yb, zb], [xEnd, yb, zb], [0, -1, 0]);
+  }
+  // Aligned double-order molded gate archivolts resting squarely on the ±(hw+0.10) column capitals!
+  b.dressed.addSweptTube(
+    samplePointedArch(hw + 0.10, springY + 0.02, rise + 0.10, 18, 0.86).map(([u, y]) => [xEnd + inX * 0.08, y, zc + u]),
+    0.13, { sides: 10, smooth: true }
+  );
+  b.iron.addSweptTube(
+    samplePointedArch(hw + 0.24, springY, rise + 0.22, 18, 0.86).map(([u, y]) => [xEnd + inX * 0.14, y, zc + u]),
+    0.042, { sides: 8, smooth: true }
+  );
+  b.dressed.addBox(xEnd + outX * (depth * 0.5), 0.015, zc, depth + 0.24, 0.03, hw * 2 + 0.24, 0, 1.8, 0.008);
+
+  // Heavy forged wrought-iron portcullis grille (9 vertical bars + 4 riveted crossbars + brass plaque!)
+  const xg = xEnd + outX * 0.18;
+  const archYAt = (u) => springY + rise * pointedArchY(Math.min(1, Math.abs(u) / hw), 0.86);
+  for (let i = -4; i <= 4; i++) {
+    const u = (i / 4.5) * hw;
+    const yt = archYAt(u) - 0.02;
+    b.iron.addStrut([xg, 0.04, zc + u], [xg, yt, zc + u], 0.028, 0.028, 8);
+    // Forged spear-finial spike at bottom
+    b.iron.addLathe(xg, 0.01, zc + u, [[0.006, 0], [0.034, 0.12], [0.024, 0.16]], 6, { smooth: false });
+  }
+  for (const hy of [0.52, 1.38, 2.24, 3.12, 3.78]) {
+    let uMax = hw - 0.02;
+    if (hy > springY) {
+      // Narrow bar cleanly inside pointed arch profile
+      while (uMax > 0.1 && archYAt(uMax) < hy + 0.04) uMax -= 0.04;
+    }
+    b.iron.addBox(xg, hy, zc, 0.048, 0.065, uMax * 2, 0, 1.2, 0.006);
+  }
+  // Tarnished brass heraldic name-plate mounted centrally on the iron portcullis at eye level
+  b.brass.addBox(xg + inX * 0.035, 1.48, zc, 0.024, 0.22, 0.56, 0, 1.0, 0.006);
+  b.brass.addBox(xg + inX * 0.042, 1.48, zc - 0.24, 0.028, 0.028, 0.028, 0, 1.0, 0.004);
+  b.brass.addBox(xg + inX * 0.042, 1.48, zc + 0.24, 0.028, 0.028, 0.028, 0, 1.0, 0.004);
+  // Draped heavy iron padlock & chain hint
+  b.iron.addBox(xg + inX * 0.04, 1.18, zc, 0.065, 0.14, 0.10, 0, 1.0, 0.012);
+
+  // Deep 4.8 m recessed vaulted stone vista extension beyond the portcullis (gives real castle depth!)
+  const extLen = 4.8;
+  const xFar = xBack + outX * extLen;
+  const eHW = hw + 0.08;
+  const xLo = Math.min(xBack, xFar), xHi = Math.max(xBack, xFar);
+  b.corrFloor.addQuad(
+    [xLo, 0, zc - eHW], [xHi, 0, zc - eHW], [xHi, 0, zc + eHW], [xLo, 0, zc + eHW],
+    [0, 1, 0], [[0, 0], [extLen / 2.4, 0], [extLen / 2.4, (eHW * 2) / 1.2], [0, (eHW * 2) / 1.2]]
+  );
+  for (const zs of [-1, 1]) {
+    const wz = zc + zs * eHW;
+    b.corrStone.addQuad([xLo, 0, wz], [xHi, 0, wz], [xHi, springY, wz], [xLo, springY, wz], [0, 0, -zs], [[0, 0], [2, 0], [2, 1.5], [0, 1.5]]);
+  }
+  const eArch = samplePointedArch(eHW, springY, rise + 0.05, 12, 0.86);
+  for (let i = 0; i < eArch.length - 1; i++) {
+    const [ua, ya] = eArch[i], [ub, yb] = eArch[i + 1];
+    b.corrStone.addQuad([xLo, ya, zc + ua], [xHi, ya, zc + ua], [xHi, yb, zc + ub], [xLo, yb, zc + ub], [0, -1, 0]);
+  }
+  // One transverse rib & hanging atmospheric lantern inside the vista extension
+  const xMidExt = xBack + outX * 2.4;
+  b.dressed.addSweptTube(eArch.map(([u, y]) => [xMidExt, y, zc + u]), 0.09, { sides: 8, smooth: true });
+  addGalleryLantern(b, xMidExt, springY + rise - 0.04, zc, 1.25, lanternAnchors, 0.96);
+
+  // Far end wall of extension + unique wing silhouette hint!
+  if (side < 0) {
+    // West: ascending grand stone staircase climbing toward the Clock Tower & Upper Library!
+    for (let st = 0; st < 11; st++) {
+      const sx = xBack + outX * (1.15 + st * 0.32);
+      const sh = (st + 1) * 0.19;
+      b.dressed.addBox(sx, sh * 0.5, zc, 0.34, sh, eHW * 2 - 0.08, 0, 1.6, 0.012);
+    }
+    b.corrStone.addQuad([xFar, 0, zc - eHW], [xFar, 0, zc + eHW], [xFar, springY + rise + 0.1, zc + eHW], [xFar, springY + rise + 0.1, zc - eHW], [inX, 0, 0]);
+    // Distant closed arched oak library door at the top of the stairs (bottom flush on top step y=2.09)
+    b.wood.addBox(xFar + inX * 0.06, 3.12, zc, 0.08, 2.06, 1.56, 0, 1.4, 0.015);
+    b.dressed.addSweptTube(samplePointedArch(0.84, 3.35, 0.88, 12, 0.85).map(([u, y]) => [xFar + inX * 0.10, y, zc + u]), 0.08, { sides: 8, smooth: true });
+  } else {
+    // East: tall glowing moonlit stained-glass lancet window at far end beckoning toward the Old Viaduct!
+    const fhw = 0.88, fy0 = 1.05, fs = 3.10, fr = 1.15;
+    b.corrStone.addQuad([xFar, 0, zc - eHW], [xFar, 0, zc - fhw], [xFar, springY + rise + 0.1, zc - fhw], [xFar, springY + rise + 0.1, zc - eHW], [inX, 0, 0]);
+    b.corrStone.addQuad([xFar, 0, zc + fhw], [xFar, 0, zc + eHW], [xFar, springY + rise + 0.1, zc + eHW], [xFar, springY + rise + 0.1, zc + fhw], [inX, 0, 0]);
+    b.corrStone.addQuad([xFar, 0, zc - fhw], [xFar, 0, zc + fhw], [xFar, fy0, zc + fhw], [xFar, fy0, zc - fhw], [inX, 0, 0]);
+    const fa = samplePointedArch(fhw, fs, fr, 10, 0.88);
+    for (let i = 0; i < fa.length - 1; i++) {
+      b.corrStone.addQuad([xFar, fa[i][1], zc + fa[i][0]], [xFar, fa[i + 1][1], zc + fa[i + 1][0]], [xFar, springY + rise + 0.1, zc + fa[i + 1][0]], [xFar, springY + rise + 0.1, zc + fa[i][0]], [inX, 0, 0]);
+    }
+    const atFar = (u, y, d = 0) => [xFar + outX * d, y, zc + u];
+    addAlignedLancetTracery(b, atFar, fhw, fy0, fs, fr, 0.08, false);
+    b.dressed.addSweptTube(fa.map(([u, y]) => [xFar + inX * 0.06, y, zc + u]), 0.08, { sides: 8 });
+  }
+}
+
+/**
+ * Helper: build a short connecting portal throat (zA -> zB, zA > zB) with side walls, pointed vault,
+ * and transverse stone ribs.
+ */
+function buildPortalThroat(b, zNorth, zSouth, hw, stoneMatKey, floorMatKey) {
+  const uvS = 2.6;
+  const len = zNorth - zSouth;
+  const zm = (zNorth + zSouth) * 0.5;
+  b[floorMatKey].addQuad(
+    [-hw, 0, zNorth], [hw, 0, zNorth], [hw, 0, zSouth], [-hw, 0, zSouth],
+    [0, 1, 0], [[0, 0], [(hw * 2) / 2.6, 0], [(hw * 2) / 2.6, len / 1.3], [0, len / 1.3]]
+  );
+  for (const s of [-1, 1]) {
+    b[stoneMatKey].addQuad(
+      [s * hw, 0, zNorth], [s * hw, 0, zSouth], [s * hw, CORR.PORTAL_SPRING, zSouth], [s * hw, CORR.PORTAL_SPRING, zNorth],
+      [-s, 0, 0], [[0, 0], [len / uvS, 0], [len / uvS, CORR.PORTAL_SPRING / uvS], [0, CORR.PORTAL_SPRING / uvS]]
+    );
+    b.dressed.addBox(s * (hw - 0.05), 0.09, zm, 0.12, 0.18, len, 0, 1.6, 0.015);
+    b.dressed.addBox(s * (hw - 0.05), CORR.PORTAL_SPRING - 0.04, zm, 0.14, 0.12, len, 0, 1.6, 0.015);
+  }
+  const steps = 16;
+  for (let i = 0; i < steps; i++) {
+    const xa = -hw + (i / steps) * (hw * 2), xb = -hw + ((i + 1) / steps) * (hw * 2);
+    const ya = portalArchY(xa, hw), yb = portalArchY(xb, hw);
+    b[stoneMatKey].addQuad(
+      [xa, ya, zNorth], [xa, ya, zSouth], [xb, yb, zSouth], [xb, yb, zNorth],
+      [-(xa + xb) * 0.25, -1, 0], [[i * 0.22, 0], [i * 0.22, len / 1.8], [(i + 1) * 0.22, len / 1.8], [(i + 1) * 0.22, 0]]
+    );
+  }
+  const midRib = samplePointedArch(hw - 0.02, CORR.PORTAL_SPRING, CORR.PORTAL_RISE, 16, 0.78).map(([x, y]) => [x, y, zm]);
+  b.dressed.addSweptTube(midRib, 0.08, { sides: 8, smooth: true });
+}
+
+/**
+ * Helper: build the corridor center-bay portal surround (North or South) with aligned jamb shafts & impost blocks!
+ */
+function buildCenterPortalWall(b, zWall, inZ, hw) {
+  const uvS = 2.6;
+  const x0 = -2.20, x1 = 2.20;
+  for (const s of [-1, 1]) {
+    const xa = s < 0 ? x0 : hw, xb = s < 0 ? -hw : x1;
+    b.corrStone.addQuad(
+      [xa, 0, zWall], [xb, 0, zWall], [xb, CORR.SPRING_Y, zWall], [xa, CORR.SPRING_Y, zWall],
+      [0, 0, inZ], [[xa / uvS, 0], [xb / uvS, 0], [xb / uvS, CORR.SPRING_Y / uvS], [xa / uvS, CORR.SPRING_Y / uvS]]
+    );
+    // Aligned jamb shaft seated directly at ±hw (impost capital supports the archivolt springing at ±hw!)
+    const cx = s * hw;
+    b.dressed.addLathe(cx, 0, zWall + inZ * 0.08, [
+      [0.21, 0], [0.21, 0.24], [0.155, 0.36], [0.155, CORR.PORTAL_SPRING - 0.16], [0.22, CORR.PORTAL_SPRING], [0.23, CORR.PORTAL_SPRING + 0.05],
+    ], 14, { smooth: true, capTop: true });
+    // Sculpted square impost block crowning the capital
+    b.dressed.addBox(cx, CORR.PORTAL_SPRING + 0.06, zWall + inZ * 0.08, 0.44, 0.12, 0.30, 0, 1.4, 0.015);
+    b.brass.addLathe(cx, 2.08, zWall + inZ * 0.08, [[0.145, 0], [0.185, 0.025], [0.145, 0.05]], 14, { smooth: true, capTop: false, capBottom: false });
+  }
+  const steps = 16;
+  for (let i = 0; i < steps; i++) {
+    const xa = -hw + (i / steps) * (hw * 2), xb = -hw + ((i + 1) / steps) * (hw * 2);
+    const ya = portalArchY(xa, hw), yb = portalArchY(xb, hw);
+    b.corrStone.addQuad(
+      [xa, ya, zWall], [xb, yb, zWall], [xb, CORR.SPRING_Y, zWall], [xa, CORR.SPRING_Y, zWall],
+      [0, 0, inZ], [[xa / uvS, ya / uvS], [xb / uvS, yb / uvS], [xb / uvS, CORR.SPRING_Y / uvS], [xa / uvS, CORR.SPRING_Y / uvS]]
+    );
+  }
+  // Inner dressed-stone archivolt centered squarely on ±hw capital shafts!
+  const innerArch = samplePointedArch(hw, CORR.PORTAL_SPRING + 0.06, CORR.PORTAL_RISE + 0.04, 18, 0.78)
+    .map(([x, y]) => [x, y, zWall + inZ * 0.08]);
+  b.dressed.addSweptTube(innerArch, 0.13, { sides: 10, smooth: true });
+  b.brass.addSweptTube(
+    samplePointedArch(hw + 0.19, CORR.PORTAL_SPRING + 0.04, CORR.PORTAL_RISE + 0.18, 18, 0.78).map(([x, y]) => [x, y, zWall + inZ * 0.13]),
+    0.032, { sides: 8, smooth: true }
+  );
+  b.dressed.addBox(0, 0.014, zWall, hw * 2 + 0.20, 0.028, 0.36, 0, 1.8, 0.008);
+}
+
+/**
+ * Build the entire 29.6 m monumental Grand East-West Connecting Corridor («Галерея Сводов»).
+ */
+export function buildCorridor(b, colliders, candleSpots, lanternAnchors) {
+  const { X_MIN, X_MAX, Z_N, Z_S, Z_MID, SPRING_Y, BAYS, NVEST_Z0, NVEST_HW, STHROAT_Z1, STHROAT_HW } = CORR;
+
+  // 1. Diagonal checkerboard slate & warm limestone floor (full 29.6 × 4.0 m corridor)
+  b.corrFloor.addQuad(
+    [X_MIN, 0, Z_S], [X_MAX, 0, Z_S], [X_MAX, 0, Z_N], [X_MIN, 0, Z_N],
+    [0, 1, 0], [[0, 0], [(X_MAX - X_MIN) / 3.2, 0], [(X_MAX - X_MIN) / 3.2, (Z_N - Z_S) / 1.6], [0, (Z_N - Z_S) / 1.6]]
+  );
+  // Subtle perimeter dressed-stone floor curb
+  b.dressed.addBox(0, 0.01, Z_N - 0.08, X_MAX - X_MIN, 0.02, 0.16, 0, 2.0, 0.006);
+  b.dressed.addBox(0, 0.01, Z_S + 0.08, X_MAX - X_MIN, 0.02, 0.16, 0, 2.0, 0.006);
+
+  // Heraldic burgundy-emerald-gold runner carpet along corridor centerline (y = 0.008, no Z-fighting!)
+  const rugHW = 0.72, rugX0 = -13.95, rugX1 = 13.95;
+  b.corrRug.addQuad(
+    [rugX0, 0.008, Z_MID - rugHW], [rugX1, 0.008, Z_MID - rugHW],
+    [rugX1, 0.008, Z_MID + rugHW], [rugX0, 0.008, Z_MID + rugHW],
+    [0, 1, 0], [[0, 0], [(rugX1 - rugX0) / 2.8, 0], [(rugX1 - rugX0) / 2.8, 1], [0, 1]]
+  );
+  for (const rx of [rugX0, rugX1]) {
+    b.brass.addStrut([rx, 0.016, Z_MID - rugHW - 0.05], [rx, 0.016, Z_MID + rugHW + 0.05], 0.014, 0.014, 8);
+  }
+  // Short north-south crossing runner spurs linking Hall 1 & Conservatory cleanly to the main runner edge
+  b.corrRug.addQuad(
+    [-0.68, 0.008, Z_MID + rugHW], [0.68, 0.008, Z_MID + rugHW],
+    [0.68, 0.008, -8.82], [-0.68, 0.008, -8.82],
+    [0, 1, 0], [[0, 0], [0, 1], [0.9, 1], [0.9, 0]]
+  );
+  b.corrRug.addQuad(
+    [-0.68, 0.008, -15.32], [0.68, 0.008, -15.32],
+    [0.68, 0.008, Z_MID - rugHW], [-0.68, 0.008, Z_MID - rugHW],
+    [0, 1, 0], [[0, 0], [0, 1], [0.9, 1], [0.9, 0]]
+  );
+  b.brass.addStrut([-0.72, 0.016, -8.82], [0.72, 0.016, -8.82], 0.014, 0.014, 8);
+  b.brass.addStrut([-0.72, 0.016, -15.32], [0.72, 0.016, -15.32], 0.014, 0.014, 8);
+
+  // 2. North Portal Vestibule (z = -8.78 .. -10.20, + floor pad under Hall 1 threshold to -8.10)
+  b.corrFloor.addQuad(
+    [-NVEST_HW, 0, ARCH.SOUTH_Z], [NVEST_HW, 0, ARCH.SOUTH_Z],
+    [NVEST_HW, 0, NVEST_Z0], [-NVEST_HW, 0, NVEST_Z0], [0, 1, 0]
+  );
+  buildPortalThroat(b, NVEST_Z0, Z_N, NVEST_HW, 'corrStone', 'corrFloor');
+  // Seal North vestibule return step from Hall 1 doorway (±1.28) to vestibule (±1.56) at z = -8.78
+  const doorHW = 1.28, doorSpring = 2.45, doorRise = 1.38;
+  const doorArchAt = (x) => (Math.abs(x) >= doorHW ? doorSpring : doorSpring + doorRise * pointedArchY(Math.abs(x) / doorHW, 0.9));
+  for (const s of [-1, 1]) {
+    const xa = Math.min(s * doorHW, s * NVEST_HW), xb = Math.max(s * doorHW, s * NVEST_HW);
+    b.corrStone.addQuad([xa, 0, NVEST_Z0], [xb, 0, NVEST_Z0], [xb, CORR.PORTAL_SPRING, NVEST_Z0], [xa, CORR.PORTAL_SPRING, NVEST_Z0], [0, 0, -1]);
+  }
+  const vXs = [-NVEST_HW];
+  for (let i = 0; i <= 14; i++) vXs.push(-doorHW + (i / 14) * (doorHW * 2));
+  vXs.push(NVEST_HW);
+  for (let i = 0; i < vXs.length - 1; i++) {
+    const xa = vXs[i], xb = vXs[i + 1], xm = (xa + xb) * 0.5;
+    const inDoor = Math.abs(xm) < doorHW;
+    const yaB = inDoor ? doorArchAt(xa) : CORR.PORTAL_SPRING;
+    const ybB = inDoor ? doorArchAt(xb) : CORR.PORTAL_SPRING;
+    const yaT = portalArchY(xa, NVEST_HW), ybT = portalArchY(xb, NVEST_HW);
+    if (yaT - yaB > 1e-3 && ybT - ybB > 1e-3) {
+      b.corrStone.addQuad([xb, ybB, NVEST_Z0], [xa, yaB, NVEST_Z0], [xa, yaT, NVEST_Z0], [xb, ybT, NVEST_Z0], [0, 0, -1]);
+    } else if (ybT - ybB > 1e-3) {
+      b.corrStone.addTri([xb, ybB, NVEST_Z0], [xa, yaB, NVEST_Z0], [xb, ybT, NVEST_Z0], [0, 0, -1]);
+    } else if (yaT - yaB > 1e-3) {
+      b.corrStone.addTri([xb, ybB, NVEST_Z0], [xa, yaB, NVEST_Z0], [xa, yaT, NVEST_Z0], [0, 0, -1]);
+    }
+  }
+  b.dressed.addSweptTube(
+    samplePointedArch(doorHW + 0.04, doorSpring, doorRise + 0.04, 16, 0.9).map(([x, y]) => [x, y, NVEST_Z0 - 0.04]),
+    0.09, { sides: 8, smooth: true }
+  );
+
+  // 3. South Portal Throat (z = -14.20 .. -15.40, stepping smoothly into Conservatory)
+  buildPortalThroat(b, Z_S, STHROAT_Z1, STHROAT_HW, 'consStone', 'consCobble');
+
+  // 4. North & South Corridor Walls (7 symmetric Gothic bays!)
+  buildCenterPortalWall(b, Z_N, -1, NVEST_HW);
+  buildCenterPortalWall(b, Z_S, 1, STHROAT_HW);
+
+  // Bays 2 & 4 ([-6.4, -2.2] & [2.2, 6.4]): North solid painting wall + South clear interior Conservatory window!
+  for (const [s, x0, x1, xc, paintKey] of [[-1, -6.40, -2.20, -4.30, 'corrPainting1'], [1, 2.20, 6.40, 4.30, 'corrPainting2']]) {
+    buildWallBayWithWindow(b, x0, x1, Z_N, -1, SPRING_Y, null);
+    buildFramedPainting(b, paintKey, xc, 2.75, Z_N, 2.22, 1.18, candleSpots);
+    buildOakGalleryBench(b, xc, Z_N, colliders);
+    buildWallBayWithWindow(b, x0, x1, Z_S, 1, SPRING_Y, {
+      xc, hw: CORR.VIEW_WIN_HW, yBot: CORR.VIEW_WIN_YBOT,
+      springY: CORR.VIEW_WIN_SPRING, rise: CORR.VIEW_WIN_RISE,
+      depth: Z_S - STHROAT_Z1, isClear: true,
+    });
+    // Subtle decorative brass banner finials on the inner flank pier
+    b.brass.addLathe(s * 2.20, 3.05, Z_N - 0.08, [[0.14, 0], [0.18, 0.025], [0.14, 0.05]], 12, { smooth: true, capTop: false, capBottom: false });
+  }
+
+  // Bays 1 & 5 ([-10.6, -6.4] & [6.4, 10.6]): North centered exterior lancet + South exterior lancet strictly clear of Conservatory |x|=7.4!
+  for (const [x0, x1, s] of [[-10.60, -6.40, -1], [6.40, 10.60, 1]]) {
+    buildWallBayWithWindow(b, x0, x1, Z_N, -1, SPRING_Y, {
+      xc: s * 8.50, hw: 1.24, yBot: 1.38, springY: 3.55, rise: 1.20, depth: 0.56, isClear: false,
+    });
+    buildWallBayWithWindow(b, x0, x1, Z_S, 1, SPRING_Y, {
+      xc: s * 9.08, hw: 1.06, yBot: 1.38, springY: 3.55, rise: 1.18, depth: 0.56, isClear: false,
+    });
+    // Hanging crimson heraldic banner on the solid stone pier cheek facing inside corridor (|x| = 7.12, flush off stone!)
+    const bx = s * 7.12;
+    b.iron.addStrut([bx - 0.42, 4.18, Z_S + 0.14], [bx + 0.42, 4.18, Z_S + 0.14], 0.018, 0.018, 6);
+    b.banner.addQuad(
+      [bx - 0.36, 1.95, Z_S + 0.14], [bx + 0.36, 1.95, Z_S + 0.14],
+      [bx + 0.36, 4.15, Z_S + 0.14], [bx - 0.36, 4.15, Z_S + 0.14],
+      [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]
+    );
+    // Solid exterior stone return block capping the 1.2 m Conservatory North wall corner cheek at |x| = 7.40
+    b.corrStone.addBox(s * 7.46, 3.0, (Z_S + STHROAT_Z1) * 0.5, 0.24, 6.0, Z_S - STHROAT_Z1 + 0.16, 0, 2.0, 0.01);
+  }
+
+  // Bays 0 & 6 ([-14.8, -10.6] & [10.6, 14.8]): Twin exterior moonlit lancet windows on both North & South walls!
+  for (const [x0, x1, s] of [[-14.80, -10.60, -1], [10.60, 14.80, 1]]) {
+    buildWallBayWithWindow(b, x0, x1, Z_N, -1, SPRING_Y, {
+      xc: s * 12.70, hw: 1.22, yBot: 1.38, springY: 3.55, rise: 1.20, depth: 0.56, isClear: false,
+    });
+    buildWallBayWithWindow(b, x0, x1, Z_S, 1, SPRING_Y, {
+      xc: s * 12.70, hw: 1.22, yBot: 1.38, springY: 3.55, rise: 1.20, depth: 0.56, isClear: false,
+    });
+  }
+
+  // 5. Soaring Pointed Barrel Vault, Transverse Gothic Ribs, Wall Piers & Horizontal Cornice Stringcourse
+  for (const [zw, inZ] of [[Z_N, -1], [Z_S, 1]]) {
+    b.dressed.addBox(0, SPRING_Y - 0.06, zw + inZ * 0.07, X_MAX - X_MIN, 0.16, 0.18, 0, 2.0, 0.02);
+  }
+  const vSegs = 16;
+  for (let i = 0; i < BAYS.length - 1; i++) {
+    const xa = BAYS[i], xb = BAYS[i + 1];
+    for (let k = 0; k < vSegs; k++) {
+      const za = Z_S + (k / vSegs) * (Z_N - Z_S);
+      const zb = Z_S + ((k + 1) / vSegs) * (Z_N - Z_S);
+      const ya = corrVaultY(za), yb = corrVaultY(zb);
+      const zm = (za + zb) * 0.5;
+      b.vaultPlain.addQuad(
+        [xa, ya, za], [xb, ya, za], [xb, yb, zb], [xa, yb, zb],
+        [0, -1, (Z_MID - zm) * 0.35],
+        [[xa / 2.8, k * 0.32], [xb / 2.8, k * 0.32], [xb / 2.8, (k + 1) * 0.32], [xa / 2.8, (k + 1) * 0.32]]
+      );
+    }
+    // Hang warm octagonal Gothic gallery lantern at exact center of every bay!
+    const xc = (xa + xb) * 0.5;
+    addGalleryLantern(b, xc, SPRING_Y + CORR.VAULT_RISE - 0.04, Z_MID, 2.55, lanternAnchors, i === 3 ? 1.18 : 1.0);
+  }
+  // Longitudinal ridge rib running the entire 29.6 m vault apex + 8 transverse ribs + engaged piers
+  const apexY = SPRING_Y + CORR.VAULT_RISE;
+  b.dressed.addStrut([X_MIN, apexY - 0.04, Z_MID], [X_MAX, apexY - 0.04, Z_MID], 0.075, 0.075, 8);
+  for (const bx of BAYS) {
+    const ribPts = Array.from({ length: 17 }, (_, k) => {
+      const z = Z_S + (k / 16) * (Z_N - Z_S);
+      return [bx, corrVaultY(z) - 0.04, z];
+    });
+    b.dressed.addSweptTube(ribPts, 0.11, { sides: 10, smooth: true });
+    b.brass.addSweptTube([[bx, apexY - 0.08, Z_MID - 0.12], [bx, apexY - 0.08, Z_MID + 0.12]], 0.05, { sides: 8 });
+    for (const [zw, inZ] of [[Z_N, -1], [Z_S, 1]]) {
+      b.dressed.addLathe(bx, 0, zw + inZ * 0.08, [
+        [0.24, 0], [0.24, 0.28], [0.17, 0.42], [0.17, SPRING_Y - 0.22], [0.26, SPRING_Y - 0.04], [0.28, SPRING_Y + 0.04],
+      ], 14, { smooth: true, capTop: true });
+    }
+  }
+
+  // 6. Solid Exterior Masonry Casing (Hall 1 South keep gable & corridor pitched roof parapet visible from Conservatory!)
+  // Replaces the old thin flat floating rectangle above the Conservatory's North glass dome!
+  // Solid corridor pitched stone roof shell (outer face facing South & upward toward the night sky)
+  b.corrStone.addQuad(
+    [X_MIN - 0.4, SPRING_Y + 0.1, STHROAT_Z1 + 0.06], [X_MAX + 0.4, SPRING_Y + 0.1, STHROAT_Z1 + 0.06],
+    [X_MAX + 0.4, apexY + 0.35, Z_MID], [X_MIN - 0.4, apexY + 0.35, Z_MID],
+    [0, 0.72, -0.68], [[0, 0], [10, 0], [10, 2.2], [0, 2.2]]
+  );
+  b.corrStone.addQuad(
+    [X_MAX + 0.4, SPRING_Y + 0.1, Z_N + 0.56], [X_MIN - 0.4, SPRING_Y + 0.1, Z_N + 0.56],
+    [X_MIN - 0.4, apexY + 0.35, Z_MID], [X_MAX + 0.4, apexY + 0.35, Z_MID],
+    [0, 0.72, 0.68], [[0, 0], [10, 0], [10, 2.2], [0, 2.2]]
+  );
+  // Solid triangular gable caps at East & West corridor ends (x = ±15.2) + exterior side masonry cheeks
+  for (const s of [-1, 1]) {
+    const gx = s * (X_MAX + 0.38);
+    b.corrStone.addTri([gx, SPRING_Y + 0.1, STHROAT_Z1 + 0.06], [gx, SPRING_Y + 0.1, Z_N + 0.56], [gx, apexY + 0.35, Z_MID], [s, 0, 0]);
+  }
+  // Solid Hall 1 South keep stone facade rising behind the corridor (z = -8.10, with thick side walls & pitched gable peak!)
+  const keepX = 5.35, keepZ = ARCH.SOUTH_Z - 0.10, keepEave = 7.45, keepApex = 12.10;
+  b.corrStone.addBox(0, (keepEave + 5.2) * 0.5, keepZ - 0.32, keepX * 2, keepEave - 5.2, 0.65, 0, 2.6, 0.02);
+  // Pointed triangular gable peak + crenellated corner stone turrets so Hall 1 looks like a real medieval cathedral keep!
+  b.corrStone.addTri([-keepX, keepEave, keepZ - 0.64], [keepX, keepEave, keepZ - 0.64], [0, keepApex, keepZ - 0.64], [0, 0, -1], [[0, 0], [4, 0], [2, 2]]);
+  b.corrStone.addQuad([-keepX, keepEave, keepZ], [0, keepApex, keepZ], [0, keepApex, keepZ - 0.64], [-keepX, keepEave, keepZ - 0.64], [-0.7, 0.7, 0]);
+  b.corrStone.addQuad([0, keepApex, keepZ], [keepX, keepEave, keepZ], [keepX, keepEave, keepZ - 0.64], [0, keepApex, keepZ - 0.64], [0.7, 0.7, 0]);
+  for (const s of [-1, 1]) {
+    b.corrStone.addLathe(s * (keepX - 0.15), 5.2, keepZ - 0.25, [
+      [0.62, 0], [0.62, 4.4], [0.72, 4.65], [0.72, 5.1], [0.58, 5.1], [0.05, 6.8],
+    ], 12, { smooth: true, capTop: true });
+  }
+
+  // 7. West & East Monumental Sealed Wrought-Iron Portcullis Wing Gates + 4.8 m vista extensions!
+  buildSealedWingGate(b, X_MIN, -1, lanternAnchors);
+  buildSealedWingGate(b, X_MAX, 1, lanternAnchors);
+}

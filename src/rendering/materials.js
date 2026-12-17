@@ -1,0 +1,559 @@
+import { Color3, Constants, MirrorTexture, Plane, ShaderMaterial, Texture, Vector2, Vector3 } from '@babylonjs/core';
+import { MOON_DIR, MOON_SKY_DIR } from '../config.js';
+import { MAX_LIGHTS, registerShaders } from './shaders.js';
+import {
+  createBrassTexture,
+  createCarvedStoneTexture,
+  createClockFaceTexture,
+  createCompassFloorTexture,
+  createConservatoryGlassTexture,
+  createGothicTraceryCutout,
+  createGrimoireTexture,
+  createHaloTexture,
+  createIronTexture,
+  createLeatherTexture,
+  createLilyPadTexture,
+  createMoonCookieTexture,
+  createParchmentEdgesTexture,
+  createRuneRingTexture,
+  createVelvetTexture,
+  createWaxTexture,
+} from './proceduralTextures.js';
+
+const WORLD_UNIFORMS = [
+  'world', 'viewProjection', 'uSnapRes', 'uSnapStrength', 'uTime', 'uSway',
+  'uTint', 'uAffine', 'uAlphaCutoff', 'uUvScale',
+  'uCameraPos', 'uBumpStrength', 'uSpecStrength', 'uSpecPower', 'uRoughMix',
+  'uEmissiveGain', 'uEmissiveTint', 'uClipY', 'uReceiveCookie',
+  'uFogColor', 'uMistColor', 'uFogDensity', 'uAmbientSky', 'uAmbientGround',
+  'uMoonDir', 'uMoonColor', 'uLightPosRange', 'uLightColorInt',
+];
+
+function loadTex(scene, url, { repeat = true, mipNearest = true, bilinear = false } = {}) {
+  const sampling = bilinear
+    ? Texture.BILINEAR_SAMPLINGMODE
+    : (mipNearest ? Texture.NEAREST_NEAREST_MIPNEAREST : Texture.NEAREST_SAMPLINGMODE);
+  const tex = new Texture(url, scene, !(mipNearest && !bilinear), true, sampling);
+  tex.wrapU = tex.wrapV = repeat ? Texture.WRAP_ADDRESSMODE : Texture.CLAMP_ADDRESSMODE;
+  return tex;
+}
+
+export function createMaterialLibrary(scene) {
+  registerShaders();
+
+  // Load curated PS1 PNG textures from public/textures/
+  const tex = {
+    ashlar: loadTex(scene, './textures/stone_ashlar.png'),
+    dressed: loadTex(scene, './textures/stone_dressed.png'),
+    frieze: loadTex(scene, './textures/stone_frieze.png'),
+    vault: loadTex(scene, './textures/stone_vault.png'),
+    vaultPlain: loadTex(scene, './textures/stone_vault_plain.png'),
+    soot: loadTex(scene, './textures/stone_soot.png'),
+    floor: loadTex(scene, './textures/stone_floor.png'),
+    floorPolish: loadTex(scene, './textures/stone_floor_polish.png'),
+    wood: loadTex(scene, './textures/wood_oak.png'),
+    bookshelf: loadTex(scene, './textures/bookshelf.png'),
+    rug: loadTex(scene, './textures/rug.png', { repeat: false }),
+    banner: loadTex(scene, './textures/banner.png', { repeat: false }),
+    tapestry: loadTex(scene, './textures/tapestry.png', { repeat: false }),
+    stainedGlass: loadTex(scene, './textures/stained_glass.png', { repeat: false, mipNearest: false }),
+    stainedRose: loadTex(scene, './textures/stained_glass_rose.png', { repeat: false, mipNearest: false }),
+    // Antique oil painting replacing procedural placeholder over Hall 1 hearth
+    painting: loadTex(scene, './textures/painting_spire.png', { repeat: false, bilinear: true }),
+    // Unique textures for Hall 2: Moondew Conservatory (Оранжерея Лунной Росы)
+    consStone: loadTex(scene, './textures/cons_stone_moss.png'),
+    consCobble: loadTex(scene, './textures/cons_cobble.png'),
+    consMosaic: loadTex(scene, './textures/cons_mosaic.png'),
+    consVerdigris: loadTex(scene, './textures/cons_verdigris.png'),
+    consVerdigrisPanel: loadTex(scene, './textures/cons_verdigris_panel.png', { repeat: false }),
+    consMarble: loadTex(scene, './textures/cons_marble.png'),
+    consFountainRelief: loadTex(scene, './textures/cons_fountain_relief.png'),
+    consTerracotta: loadTex(scene, './textures/cons_terracotta.png'),
+    consSoil: loadTex(scene, './textures/cons_soil.png'),
+    consFern: loadTex(scene, './textures/cons_foliage_fern.png', { repeat: false, mipNearest: false }),
+    consIvy: loadTex(scene, './textures/cons_ivy_vine.png', { repeat: false, mipNearest: false }),
+    consNightrose: loadTex(scene, './textures/cons_nightrose.png', { repeat: false, mipNearest: false }),
+    consGlass: createConservatoryGlassTexture(scene),
+    consLilyPad: createLilyPadTexture(scene),
+    // Unique textures for the Grand East-West Connecting Corridor (Галерея Сводов)
+    corrStone: loadTex(scene, './textures/corr_stone.png'),
+    corrFloor: loadTex(scene, './textures/corr_floor.png'),
+    corrRug: loadTex(scene, './textures/corr_rug.png', { repeat: true }),
+    corrPainting1: loadTex(scene, './textures/corr_painting_1.png', { repeat: false, bilinear: true }),
+    corrPainting2: loadTex(scene, './textures/corr_painting_2.png', { repeat: false, bilinear: true }),
+    // Procedural companion textures
+    brass: createBrassTexture(scene),
+    iron: createIronTexture(scene),
+    velvet: createVelvetTexture(scene),
+    leather: createLeatherTexture(scene),
+    pages: createParchmentEdgesTexture(scene),
+    statue: createCarvedStoneTexture(scene),
+    wax: createWaxTexture(scene),
+    halo: createHaloTexture(scene),
+    cookie: createMoonCookieTexture(scene),
+    balustrade: createGothicTraceryCutout(scene),
+    compass: createCompassFloorTexture(scene),
+    runes: createRuneRingTexture(scene),
+    grimoire: createGrimoireTexture(scene, false),
+    starmap: createGrimoireTexture(scene, true),
+    clock: createClockFaceTexture(scene),
+  };
+
+  // Real-time planar MirrorTexture for worn dark slate floor reflections
+  const mirror = new MirrorTexture('floorMirror', { width: 512, height: 512 }, scene, false);
+  mirror.mirrorPlane = new Plane(0, -1, 0, 0.0);
+  mirror.updateSamplingMode(Texture.BILINEAR_SAMPLINGMODE);
+  mirror.refreshRate = 1;
+  mirror.clearColor = scene.clearColor;
+  scene.customRenderTargets.push(mirror);
+
+  const worldMats = [];
+  const allSnapMats = [];
+
+  const fogColor = Color3.FromHexString('#0c1322');
+  const mistColor = Color3.FromHexString('#172940');
+  const ambientSky = Color3.FromHexString('#253658');
+  const ambientGround = Color3.FromHexString('#171420');
+  const moonDir = new Vector3(...MOON_DIR);
+  const moonSkyDir = new Vector3(...MOON_SKY_DIR);
+  const moonColor = Color3.FromHexString('#88b4ee');
+
+  function makeWorldMat(name, diffuseTex, opts = {}) {
+    const m = new ShaderMaterial(name, scene, { vertex: 'psxWorld', fragment: 'psxWorld' }, {
+      attributes: ['position', 'normal', 'uv', 'color'],
+      uniforms: WORLD_UNIFORMS,
+      samplers: ['uDiffuseTex', 'uCookieTex'],
+      needAlphaBlending: false,
+      needAlphaTesting: (opts.alphaCutoff || 0) > 0.01,
+    });
+    m.setTexture('uDiffuseTex', diffuseTex);
+    m.setTexture('uCookieTex', tex.cookie);
+    m.setColor3('uTint', Color3.FromHexString(opts.tint || '#ffffff'));
+    m.setFloat('uBumpStrength', opts.bump ?? 0.35);
+    m.setFloat('uSpecStrength', opts.spec ?? 0.16);
+    m.setFloat('uSpecPower', opts.specPower ?? 20.0);
+    m.setFloat('uRoughMix', opts.roughMix ?? 0.65);
+    m.setFloat('uEmissiveGain', opts.emissiveGain ?? 0.0);
+    m.setColor3('uEmissiveTint', Color3.FromHexString(opts.emissiveTint || '#ffffff'));
+    m.setFloat('uAlphaCutoff', opts.alphaCutoff ?? 0.0);
+    m.setFloat('uSway', opts.sway ?? 0.0);
+    m.setFloat('uReceiveCookie', opts.receiveCookie === false ? 0.0 : 1.0);
+    m.setVector2('uUvScale', new Vector2(opts.uvScaleU ?? 1.0, opts.uvScaleV ?? 1.0));
+    m.setFloat('uClipY', 0.0);
+    m.setVector2('uSnapRes', new Vector2(640, 360));
+    m.setFloat('uSnapStrength', 0.48);
+    m.setFloat('uAffine', 0.08);
+    m.setColor3('uFogColor', fogColor);
+    m.setColor3('uMistColor', mistColor);
+    m.setFloat('uFogDensity', 0.026);
+    m.setColor3('uAmbientSky', ambientSky);
+    m.setColor3('uAmbientGround', ambientGround);
+    m.setVector3('uMoonDir', moonDir);
+    m.setColor3('uMoonColor', moonColor);
+    m.backFaceCulling = opts.doubleSided ? false : true;
+    worldMats.push(m);
+    allSnapMats.push(m);
+    return m;
+  }
+
+  // Reflective slate floor shader material
+  const floorMat = new ShaderMaterial('mat_floor', scene, { vertex: 'psxFloor', fragment: 'psxFloor' }, {
+    attributes: ['position', 'normal', 'uv', 'color'],
+    uniforms: [...WORLD_UNIFORMS, 'uReflectStrength'],
+    samplers: ['uDiffuseTex', 'uPolishTex', 'uMirrorTex', 'uCookieTex'],
+  });
+  floorMat.setTexture('uDiffuseTex', tex.floor);
+  floorMat.setTexture('uPolishTex', tex.floorPolish);
+  floorMat.setTexture('uMirrorTex', mirror);
+  floorMat.setTexture('uCookieTex', tex.cookie);
+  floorMat.setColor3('uTint', Color3.FromHexString('#c8d0dc'));
+  floorMat.setFloat('uBumpStrength', 0.42);
+  floorMat.setFloat('uSpecStrength', 0.42);
+  floorMat.setFloat('uSpecPower', 32.0);
+  floorMat.setFloat('uRoughMix', 0.35);
+  floorMat.setFloat('uEmissiveGain', 0.0);
+  floorMat.setColor3('uEmissiveTint', Color3.White());
+  floorMat.setFloat('uClipY', 0.0);
+  floorMat.setFloat('uReceiveCookie', 1.0);
+  floorMat.setFloat('uReflectStrength', 0.62);
+  floorMat.setVector2('uSnapRes', new Vector2(640, 360));
+  floorMat.setFloat('uSnapStrength', 0.48);
+  floorMat.setColor3('uFogColor', fogColor);
+  floorMat.setColor3('uMistColor', mistColor);
+  floorMat.setFloat('uFogDensity', 0.026);
+  floorMat.setColor3('uAmbientSky', ambientSky);
+  floorMat.setColor3('uAmbientGround', ambientGround);
+  floorMat.setVector3('uMoonDir', moonDir);
+  floorMat.setColor3('uMoonColor', moonColor);
+  worldMats.push(floorMat);
+  allSnapMats.push(floorMat);
+
+  // Sky dome shader
+  const skyMat = new ShaderMaterial('mat_sky', scene, { vertex: 'skyDome', fragment: 'skyDome' }, {
+    attributes: ['position'],
+    uniforms: ['world', 'viewProjection', 'uTime', 'uMoonSkyDir', 'uClipY'],
+  });
+  skyMat.setVector3('uMoonSkyDir', moonSkyDir);
+  skyMat.setFloat('uClipY', 0.0);
+  skyMat.backFaceCulling = false;
+  skyMat.disableDepthWrite = true;
+
+  // Stained glass shader (lancets & rose)
+  function makeGlassMat(name, glassTex, isRose) {
+    const m = new ShaderMaterial(name, scene, { vertex: 'stainedGlass', fragment: 'stainedGlass' }, {
+      attributes: ['position', 'normal', 'uv'],
+      uniforms: ['world', 'viewProjection', 'uCameraPos', 'uMoonSkyDir', 'uTime', 'uIsRose', 'uClipY'],
+      samplers: ['uDiffuseTex'],
+      needAlphaBlending: true,
+    });
+    m.setTexture('uDiffuseTex', glassTex);
+    m.setVector3('uMoonSkyDir', moonSkyDir);
+    m.setFloat('uIsRose', isRose ? 1.0 : 0.0);
+    m.setFloat('uClipY', 0.0);
+    m.backFaceCulling = false;
+    m.disableDepthWrite = true;
+    return m;
+  }
+
+  // Volumetric moonlight shafts
+  const godRayMat = new ShaderMaterial('mat_godray', scene, { vertex: 'godRay', fragment: 'godRay' }, {
+    attributes: ['position', 'normal', 'uv'],
+    uniforms: ['world', 'viewProjection', 'uCameraPos', 'uTime', 'uColor', 'uIntensity'],
+    needAlphaBlending: true,
+  });
+  godRayMat.setColor3('uColor', Color3.FromHexString('#7eaef0'));
+  godRayMat.setFloat('uIntensity', 0.16);
+  godRayMat.backFaceCulling = false;
+  godRayMat.disableDepthWrite = true;
+  godRayMat.alphaMode = Constants.ALPHA_ADD;
+
+  // Candle & hearth flames
+  function makeFlameMat(name, flutter) {
+    const m = new ShaderMaterial(name, scene, { vertex: 'flame', fragment: 'flame' }, {
+      attributes: ['position', 'normal', 'uv', 'color'],
+      uniforms: ['world', 'viewProjection', 'uTime', 'uFlutter'],
+      needAlphaBlending: true,
+    });
+    m.setFloat('uFlutter', flutter);
+    m.backFaceCulling = false;
+    m.disableDepthWrite = true;
+    m.alphaMode = Constants.ALPHA_ADD;
+    return m;
+  }
+
+  // Pulsing hearth embers
+  const emberMat = new ShaderMaterial('mat_ember', scene, { vertex: 'ember', fragment: 'ember' }, {
+    attributes: ['position', 'normal', 'uv'],
+    uniforms: ['world', 'viewProjection', 'uTime'],
+    samplers: ['uDiffuseTex'],
+  });
+  emberMat.setTexture('uDiffuseTex', tex.wood);
+
+  // Additive halo coronas (pure analytic falloff in fragment shader — no texture disc edges)
+  const haloMat = new ShaderMaterial('mat_halo', scene, { vertex: 'halo', fragment: 'halo' }, {
+    attributes: ['position', 'uv', 'normal', 'color'],
+    uniforms: ['world', 'view', 'projection', 'uTime'],
+    needAlphaBlending: true,
+  });
+  haloMat.backFaceCulling = false;
+  haloMat.disableDepthWrite = true;
+  haloMat.alphaMode = Constants.ALPHA_ADD;
+
+  // Arcane shaders (star core, scrying water, rune ring)
+  function makeArcaneMat(name, mode, additive = false) {
+    const m = new ShaderMaterial(name, scene, { vertex: 'arcane', fragment: 'arcane' }, {
+      attributes: ['position', 'normal', 'uv'],
+      uniforms: ['world', 'viewProjection', 'uTime', 'uMode', 'uCameraPos', 'uPulseBoost'],
+      samplers: ['uDiffuseTex'],
+      needAlphaBlending: mode >= 1,
+    });
+    m.setFloat('uMode', mode);
+    m.setFloat('uPulseBoost', 0.0);
+    m.setTexture('uDiffuseTex', tex.runes);
+    m.backFaceCulling = false;
+    if (additive) {
+      m.disableDepthWrite = true;
+      m.alphaMode = Constants.ALPHA_ADD;
+    } else if (mode >= 0.5 && mode < 1.5) {
+      // Scrying water draws at alphaIndex=1 with depth write disabled so candle flames (alphaIndex=6) never vanish!
+      m.disableDepthWrite = true;
+    }
+    return m;
+  }
+
+  // Dust motes & rising sparks
+  const dustMat = new ShaderMaterial('mat_dust', scene, { vertex: 'dust', fragment: 'dust' }, {
+    attributes: ['position', 'uv', 'normal', 'color'],
+    uniforms: ['view', 'projection', 'uTime'],
+    needAlphaBlending: true,
+  });
+  dustMat.backFaceCulling = false;
+  dustMat.disableDepthWrite = true;
+  dustMat.alphaMode = Constants.ALPHA_ADD;
+
+  // Exterior distant castle spires & mountains
+  const silMat = new ShaderMaterial('mat_silhouette', scene, { vertex: 'silhouette', fragment: 'silhouette' }, {
+    attributes: ['position', 'normal', 'color'],
+    uniforms: ['world', 'viewProjection', 'uMoonSkyDir', 'uClipY'],
+  });
+  silMat.setVector3('uMoonSkyDir', moonSkyDir);
+  silMat.setFloat('uClipY', 0.0);
+  silMat.backFaceCulling = false;
+
+  const mats = {
+    ashlar: makeWorldMat('mat_ashlar', tex.ashlar, { tint: '#cbd0d8', bump: 0.55, spec: 0.14, specPower: 18 }),
+    dressed: makeWorldMat('mat_dressed', tex.dressed, { tint: '#d8dbe2', bump: 0.42, spec: 0.22, specPower: 24 }),
+    frieze: makeWorldMat('mat_frieze', tex.frieze, { tint: '#dadce2', bump: 0.62, spec: 0.24, specPower: 26 }),
+    vault: makeWorldMat('mat_vault', tex.vault, { tint: '#c5ccd6', bump: 0.48, spec: 0.12, specPower: 16, receiveCookie: false }),
+    vaultPlain: makeWorldMat('mat_vaultPlain', tex.vaultPlain, { tint: '#c6cdd8', bump: 0.36, spec: 0.10, specPower: 16, receiveCookie: false }),
+    soot: makeWorldMat('mat_soot', tex.soot, { tint: '#7b7472', bump: 0.35, spec: 0.04, specPower: 8, receiveCookie: false }),
+    floor: floorMat,
+    wood: makeWorldMat('mat_wood', tex.wood, { tint: '#e0c6ae', bump: 0.45, spec: 0.26, specPower: 26 }),
+    balustrade: makeWorldMat('mat_balustrade', tex.balustrade, { tint: '#e2c4a8', bump: 0.38, spec: 0.22, alphaCutoff: 0.45, doubleSided: true }),
+    ironTracery: makeWorldMat('mat_ironTracery', tex.balustrade, { tint: '#5d6370', bump: 0.32, spec: 0.55, specPower: 36, alphaCutoff: 0.45, doubleSided: true }),
+    bookshelf: makeWorldMat('mat_bookshelf', tex.bookshelf, { tint: '#f0e2d0', bump: 0.52, spec: 0.22, specPower: 22 }),
+    brass: makeWorldMat('mat_brass', tex.brass, { tint: '#f6d89c', bump: 0.28, spec: 0.95, specPower: 42, roughMix: 0.25, emissiveGain: 0.12, emissiveTint: '#c98e3a' }),
+    iron: makeWorldMat('mat_iron', tex.iron, { tint: '#b5becf', bump: 0.35, spec: 0.65, specPower: 34, roughMix: 0.3 }),
+    pewter: makeWorldMat('mat_pewter', tex.iron, { tint: '#d4dbe8', bump: 0.20, spec: 0.88, specPower: 44, roughMix: 0.2, emissiveGain: 0.06, emissiveTint: '#8da2c4' }),
+    velvet: makeWorldMat('mat_velvet', tex.velvet, { tint: '#ebccd0', bump: 0.28, spec: 0.14, specPower: 14, roughMix: 0.7 }),
+    leather: makeWorldMat('mat_leather', tex.leather, { tint: '#f4eee8', bump: 0.24, spec: 0.30, specPower: 22, roughMix: 0.52 }),
+    pages: makeWorldMat('mat_pages', tex.pages, { tint: '#f5ebd6', bump: 0.18, spec: 0.08, specPower: 10, roughMix: 0.85 }),
+    statue: makeWorldMat('mat_statue', tex.consMarble, { tint: '#b8c4d4', bump: 0.34, spec: 0.28, specPower: 26, roughMix: 0.52 }),
+    wax: makeWorldMat('mat_wax', tex.wax, { tint: '#fff0d8', bump: 0.15, spec: 0.20, specPower: 18, emissiveGain: 0.28, emissiveTint: '#ffb25c' }),
+    rug: makeWorldMat('mat_rug', tex.rug, { tint: '#f2e0d2', bump: 0.34, spec: 0.08, specPower: 10, roughMix: 0.8 }),
+    banner: makeWorldMat('mat_banner', tex.banner, { tint: '#f5e2d6', bump: 0.26, spec: 0.18, sway: 1.0, doubleSided: true }),
+    tapestry: makeWorldMat('mat_tapestry', tex.tapestry, { tint: '#f5e2d6', bump: 0.26, spec: 0.16, doubleSided: true }),
+    compass: makeWorldMat('mat_compass', tex.compass, { tint: '#f5e7ce', bump: 0.25, spec: 0.62, specPower: 34, alphaCutoff: 0.4 }),
+    grimoire: makeWorldMat('mat_grimoire', tex.grimoire, { tint: '#fff2dc', bump: 0.12, spec: 0.12, emissiveGain: 0.18, emissiveTint: '#e6c08a', doubleSided: true }),
+    starmap: makeWorldMat('mat_starmap', tex.starmap, { tint: '#fff0d8', bump: 0.12, spec: 0.18, emissiveGain: 0.14, emissiveTint: '#c9b896' }),
+    clock: makeWorldMat('mat_clock', tex.clock, { tint: '#f5e6cc', bump: 0.22, spec: 0.55, specPower: 32, alphaCutoff: 0.4, emissiveGain: 0.22, emissiveTint: '#b89458' }),
+    painting: makeWorldMat('mat_painting', tex.painting, { tint: '#f4ece2', bump: 0.14, spec: 0.20, specPower: 26, emissiveGain: 0.20, emissiveTint: '#9ab0cc', receiveCookie: false }),
+    potionGreen: makeWorldMat('mat_potionG', tex.wax, { tint: '#46c788', bump: 0.1, spec: 0.9, specPower: 48, emissiveGain: 0.85, emissiveTint: '#36d98a', receiveCookie: false }),
+    potionViolet: makeWorldMat('mat_potionV', tex.wax, { tint: '#9a5de0', bump: 0.1, spec: 0.9, specPower: 48, emissiveGain: 0.85, emissiveTint: '#a05eff', receiveCookie: false }),
+    // Unique Hall 2 (Moondew Conservatory) materials
+    consStone: makeWorldMat('mat_consStone', tex.consStone, { tint: '#cfd8ce', bump: 0.48, spec: 0.14, specPower: 18, receiveCookie: false }),
+    consCobble: makeWorldMat('mat_consCobble', tex.consCobble, { tint: '#c0cec8', bump: 0.56, spec: 0.34, specPower: 28, roughMix: 0.45, receiveCookie: false }),
+    consMosaic: makeWorldMat('mat_consMosaic', tex.consMosaic, { tint: '#d8e4dc', bump: 0.32, spec: 0.44, specPower: 34, roughMix: 0.38, receiveCookie: false }),
+    consVerdigris: makeWorldMat('mat_consVerdigris', tex.consVerdigris, { tint: '#b8dad2', bump: 0.32, spec: 0.62, specPower: 34, roughMix: 0.36, emissiveGain: 0.08, emissiveTint: '#4ca696', receiveCookie: false }),
+    consVerdigrisPanel: makeWorldMat('mat_consVerdigrisPanel', tex.consVerdigrisPanel, { tint: '#b4d6ce', bump: 0.44, spec: 0.56, specPower: 30, roughMix: 0.40, emissiveGain: 0.05, emissiveTint: '#489e8e', receiveCookie: false }),
+    consMarble: makeWorldMat('mat_consMarble', tex.consMarble, { tint: '#9cb8b2', bump: 0.40, spec: 0.30, specPower: 28, roughMix: 0.48, receiveCookie: false }),
+    consFountainRelief: makeWorldMat('mat_consFountainRelief', tex.consFountainRelief, { tint: '#b8c8c0', bump: 0.58, spec: 0.22, specPower: 22, roughMix: 0.62, receiveCookie: false }),
+    consTerracotta: makeWorldMat('mat_consTerracotta', tex.consTerracotta, { tint: '#e4c8b2', bump: 0.40, spec: 0.12, specPower: 14, roughMix: 0.78, receiveCookie: false }),
+    consSoil: makeWorldMat('mat_consSoil', tex.consSoil, { tint: '#c4ccb8', bump: 0.52, spec: 0.08, specPower: 10, roughMix: 0.88, receiveCookie: false }),
+    consBark: makeWorldMat('mat_consBark', tex.wood, { tint: '#5a5652', bump: 0.58, spec: 0.12, specPower: 14, roughMix: 0.84, receiveCookie: false }),
+    consLilyPad: makeWorldMat('mat_consLilyPad', tex.consLilyPad, { tint: '#c8e4ce', bump: 0.18, spec: 0.42, specPower: 28, roughMix: 0.34, receiveCookie: false }),
+    consLotus: makeWorldMat('mat_consLotus', tex.wax, { tint: '#f6dce4', bump: 0.08, spec: 0.25, specPower: 18, emissiveGain: 0.24, emissiveTint: '#e8a4bc', doubleSided: true, receiveCookie: false }),
+    consFern: makeWorldMat('mat_consFern', tex.consFern, { tint: '#dcf4ec', bump: 0.0, spec: 0.12, specPower: 12, emissiveGain: 0.22, emissiveTint: '#62cbb8', alphaCutoff: 0.44, sway: -0.45, doubleSided: true, receiveCookie: false }),
+    consNightrose: makeWorldMat('mat_consNightrose', tex.consNightrose, { tint: '#f0dce2', bump: 0.0, spec: 0.12, specPower: 12, emissiveGain: 0.14, emissiveTint: '#b85c78', alphaCutoff: 0.44, sway: -0.40, doubleSided: true, receiveCookie: false }),
+    consIvy: makeWorldMat('mat_consIvy', tex.consIvy, { tint: '#c8eadc', bump: 0.0, spec: 0.10, specPower: 10, emissiveGain: 0.16, emissiveTint: '#52b89a', alphaCutoff: 0.44, sway: 0.55, doubleSided: true, receiveCookie: false }),
+    consMoonDrop: makeArcaneMat('mat_consMoonDrop', 3.0, false),
+    // Unique Grand East-West Corridor materials
+    corrStone: makeWorldMat('mat_corrStone', tex.corrStone, { tint: '#c8c6c4', bump: 0.52, spec: 0.16, specPower: 20, receiveCookie: false }),
+    corrFloor: makeWorldMat('mat_corrFloor', tex.corrFloor, { tint: '#c6c2bc', bump: 0.42, spec: 0.38, specPower: 30, roughMix: 0.42, receiveCookie: false }),
+    corrRug: makeWorldMat('mat_corrRug', tex.corrRug, { tint: '#eddcd0', bump: 0.28, spec: 0.08, specPower: 10, roughMix: 0.84, receiveCookie: false }),
+    corrPainting1: makeWorldMat('mat_corrPainting1', tex.corrPainting1, { tint: '#f4ece2', bump: 0.12, spec: 0.20, specPower: 26, emissiveGain: 0.22, emissiveTint: '#9ab0cc', receiveCookie: false }),
+    corrPainting2: makeWorldMat('mat_corrPainting2', tex.corrPainting2, { tint: '#f0ece4', bump: 0.12, spec: 0.20, specPower: 26, emissiveGain: 0.22, emissiveTint: '#96beb4', receiveCookie: false }),
+    // Special FX materials
+    sky: skyMat,
+    glass: makeGlassMat('mat_glass', tex.stainedGlass, false),
+    glassRose: makeGlassMat('mat_glassRose', tex.stainedRose, true),
+    consGlass: makeGlassMat('mat_consGlass', tex.consGlass, false),
+    clearGlass: makeGlassMat('mat_clearGlass', tex.wax, false),
+    godRay: godRayMat,
+    flameCandle: makeFlameMat('mat_flameCandle', 0.85),
+    flameHearth: makeFlameMat('mat_flameHearth', 2.6),
+    ember: emberMat,
+    halo: haloMat,
+    arcaneStar: makeArcaneMat('mat_arcaneStar', 0.0, false),
+    scryingWater: makeArcaneMat('mat_scryingWater', 1.0, false),
+    runeRing: makeArcaneMat('mat_runeRing', 2.0, true),
+    dust: dustMat,
+    silhouette: silMat,
+  };
+
+  // Mark conservatory glasshouse material (uIsRose = 2.0) and crystal-clear blown glass (uIsRose = 3.0)
+  mats.consGlass.setFloat('uIsRose', 2.0);
+  mats.clearGlass.setFloat('uIsRose', 3.0);
+
+  // Dedicated animated fountain water materials (depth write off + alphaIndex = 1 so flames always draw on top!)
+  const makeFountainWaterMat = (name, splashRadius, splashCount) => {
+    const m = new ShaderMaterial(name, scene, { vertex: 'fountainWater', fragment: 'fountainWater' }, {
+      attributes: ['position', 'uv'],
+      uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos', 'uPulseBoost', 'uSplashRadius', 'uSplashCount'],
+      needAlphaBlending: true,
+    });
+    m.setFloat('uSplashRadius', splashRadius);
+    m.setFloat('uSplashCount', splashCount);
+    m.setFloat('uPulseBoost', 0.0);
+    m.backFaceCulling = false;
+    m.disableDepthWrite = true;
+    return m;
+  };
+  const fountainWaterMats = [
+    makeFountainWaterMat('mat_fountainWaterMain', 0.386, 8.0),
+    makeFountainWaterMat('mat_fountainWaterMid', 0.392, 4.0),
+    makeFountainWaterMat('mat_fountainWaterTop', 0.0, 0.0),
+  ];
+  mats.fountainWaterMain = fountainWaterMats[0];
+  mats.fountainWaterMid = fountainWaterMats[1];
+  mats.fountainWaterTop = fountainWaterMats[2];
+
+  // Dedicated scrolling translucent parabolic fountain water-jet shader (no diamond grid!)
+  const waterJetMat = new ShaderMaterial('mat_waterJet', scene, { vertex: 'waterJet', fragment: 'waterJet' }, {
+    attributes: ['position', 'normal', 'uv'],
+    uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos'],
+    needAlphaBlending: true,
+  });
+  waterJetMat.backFaceCulling = false;
+  waterJetMat.disableDepthWrite = true;
+  mats.waterJet = waterJetMat;
+  // Teal-silver volumetric moonbeam shafts for the conservatory cupola
+  const consGodRayMat = new ShaderMaterial('mat_consGodRay', scene, { vertex: 'godRay', fragment: 'godRay' }, {
+    attributes: ['position', 'normal', 'uv'],
+    uniforms: ['world', 'viewProjection', 'uCameraPos', 'uTime', 'uColor', 'uIntensity'],
+    needAlphaBlending: true,
+  });
+  consGodRayMat.setColor3('uColor', Color3.FromHexString('#6ee0cc'));
+  consGodRayMat.setFloat('uIntensity', 0.14);
+  consGodRayMat.backFaceCulling = false;
+  consGodRayMat.disableDepthWrite = true;
+  consGodRayMat.alphaMode = Constants.ALPHA_ADD;
+  mats.consGodRay = consGodRayMat;
+
+  // Flat uniform arrays for dynamic point lights
+  const posRangeBuf = new Float32Array(MAX_LIGHTS * 4);
+  const colIntBuf = new Float32Array(MAX_LIGHTS * 4);
+
+  let currentSnapStrength = 0.48;
+  let currentSnapRes = new Vector2(640, 360);
+
+  // During MirrorTexture pass, disable clip-space vertex snap & clip below y=0
+  mirror.onBeforeRenderObservable.add(() => {
+    for (const m of allSnapMats) {
+      m.setFloat('uClipY', 1.0);
+      m.setFloat('uSnapStrength', 0.0);
+    }
+    skyMat.setFloat('uClipY', 1.0);
+    mats.glass.setFloat('uClipY', 1.0);
+    mats.glassRose.setFloat('uClipY', 1.0);
+    mats.consGlass.setFloat('uClipY', 1.0);
+    silMat.setFloat('uClipY', 1.0);
+  });
+  mirror.onAfterRenderObservable.add(() => {
+    for (const m of allSnapMats) {
+      m.setFloat('uClipY', 0.0);
+      m.setFloat('uSnapStrength', currentSnapStrength);
+    }
+    skyMat.setFloat('uClipY', 0.0);
+    mats.glass.setFloat('uClipY', 0.0);
+    mats.glassRose.setFloat('uClipY', 0.0);
+    mats.consGlass.setFloat('uClipY', 0.0);
+    silMat.setFloat('uClipY', 0.0);
+  });
+
+  // Textures with mipmaps (TRILINEAR in HD, NEAREST_NEAREST_MIPNEAREST in PSX)
+  const mipTextures = [
+    tex.ashlar, tex.dressed, tex.frieze, tex.vault, tex.vaultPlain, tex.soot,
+    tex.floor, tex.floorPolish, tex.wood, tex.bookshelf, tex.rug, tex.banner, tex.tapestry,
+    tex.consStone, tex.consCobble, tex.consMosaic, tex.consVerdigris, tex.consVerdigrisPanel,
+    tex.consMarble, tex.consFountainRelief, tex.consTerracotta, tex.consSoil,
+    tex.corrStone, tex.corrFloor, tex.corrRug,
+  ];
+  // Procedural DynamicTextures without mipmaps (BILINEAR in HD, NEAREST in PSX — WebGL1 mipmap-safe!)
+  const flatTextures = [tex.brass, tex.iron, tex.velvet, tex.leather, tex.pages, tex.wax, tex.consLilyPad];
+  const baseBumps = new Map([
+    [mats.wood, 0.45],
+    [mats.consVerdigris, 0.32],
+    [mats.consVerdigrisPanel, 0.44],
+    [mats.consCobble, 0.56],
+    [mats.corrFloor, 0.42],
+  ]);
+
+  function applyRetroParams(snapW, snapH, snapStrength, affine, mirrorNearest = false, smoothHD = false) {
+    currentSnapStrength = snapStrength;
+    currentSnapRes.set(snapW, snapH);
+    for (const m of allSnapMats) {
+      m.setVector2('uSnapRes', currentSnapRes);
+      m.setFloat('uSnapStrength', snapStrength);
+      if (m !== floorMat) m.setFloat('uAffine', affine);
+    }
+    const mode = smoothHD ? Texture.TRILINEAR_SAMPLINGMODE : Texture.NEAREST_NEAREST_MIPNEAREST;
+    for (const t of mipTextures) {
+      t.updateSamplingMode(mode);
+      t.anisotropicFilteringLevel = smoothHD ? 4 : 1;
+    }
+    const flatMode = smoothHD ? Texture.BILINEAR_SAMPLINGMODE : Texture.NEAREST_SAMPLINGMODE;
+    for (const t of flatTextures) {
+      t.updateSamplingMode(flatMode);
+    }
+    // Gently soften noisy derivative-bump on wood & patinated metal in smooth HD mode
+    for (const [m, bVal] of baseBumps) {
+      m.setFloat('uBumpStrength', smoothHD ? bVal * 0.72 : bVal);
+    }
+    mirror.updateSamplingMode(mirrorNearest ? Texture.NEAREST_SAMPLINGMODE : Texture.BILINEAR_SAMPLINGMODE);
+  }
+
+  function updateFrame(time, cameraPos, lights, pulseBoost = 0) {
+    posRangeBuf.fill(0);
+    colIntBuf.fill(0);
+    const count = Math.min(MAX_LIGHTS, lights.length);
+    for (let i = 0; i < count; i++) {
+      const l = lights[i];
+      const o = i * 4;
+      posRangeBuf[o] = l.x;
+      posRangeBuf[o + 1] = l.y;
+      posRangeBuf[o + 2] = l.z;
+      posRangeBuf[o + 3] = l.range;
+      colIntBuf[o] = l.r;
+      colIntBuf[o + 1] = l.g;
+      colIntBuf[o + 2] = l.b;
+      colIntBuf[o + 3] = l.intensity;
+    }
+
+    for (const m of worldMats) {
+      m.setVector3('uCameraPos', cameraPos);
+      m.setFloat('uTime', time);
+      m.setArray4('uLightPosRange', posRangeBuf);
+      m.setArray4('uLightColorInt', colIntBuf);
+    }
+    skyMat.setFloat('uTime', time);
+    mats.glass.setVector3('uCameraPos', cameraPos);
+    mats.glass.setFloat('uTime', time);
+    mats.glassRose.setVector3('uCameraPos', cameraPos);
+    mats.glassRose.setFloat('uTime', time);
+    mats.consGlass.setVector3('uCameraPos', cameraPos);
+    mats.consGlass.setFloat('uTime', time);
+    mats.clearGlass.setVector3('uCameraPos', cameraPos);
+    mats.clearGlass.setFloat('uTime', time);
+    for (const fw of fountainWaterMats) {
+      fw.setVector3('uCameraPos', cameraPos);
+      fw.setFloat('uTime', time);
+      fw.setFloat('uPulseBoost', pulseBoost);
+    }
+    waterJetMat.setVector3('uCameraPos', cameraPos);
+    waterJetMat.setFloat('uTime', time);
+    mats.consMoonDrop.setVector3('uCameraPos', cameraPos);
+    mats.consMoonDrop.setFloat('uTime', time);
+    mats.consMoonDrop.setFloat('uPulseBoost', pulseBoost);
+    godRayMat.setVector3('uCameraPos', cameraPos);
+    godRayMat.setFloat('uTime', time);
+    consGodRayMat.setVector3('uCameraPos', cameraPos);
+    consGodRayMat.setFloat('uTime', time);
+    mats.flameCandle.setFloat('uTime', time);
+    mats.flameHearth.setFloat('uTime', time);
+    emberMat.setFloat('uTime', time);
+    haloMat.setFloat('uTime', time);
+    mats.arcaneStar.setFloat('uTime', time);
+    mats.arcaneStar.setVector3('uCameraPos', cameraPos);
+    mats.arcaneStar.setFloat('uPulseBoost', pulseBoost);
+    mats.scryingWater.setFloat('uTime', time);
+    mats.scryingWater.setVector3('uCameraPos', cameraPos);
+    mats.scryingWater.setFloat('uPulseBoost', pulseBoost);
+    mats.runeRing.setFloat('uTime', time);
+    mats.runeRing.setVector3('uCameraPos', cameraPos);
+    mats.runeRing.setFloat('uPulseBoost', pulseBoost);
+    dustMat.setFloat('uTime', time);
+  }
+
+  return { mats, tex, mirror, applyRetroParams, updateFrame };
+}

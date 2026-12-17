@@ -1,0 +1,393 @@
+import { TransformNode } from '@babylonjs/core';
+import { ARCH } from '../config.js';
+import { GeoBuilder } from '../utils/geoBuilder.js';
+
+/**
+ * Append a crossed pair of upright quad tongues for a 3D volumetric-looking candle/hearth flame.
+ */
+function addFlameCross(gb, x, y, z, w, h, phase) {
+  const hw = w * 0.5;
+  const emitQuad = (pts) => {
+    const base = gb.vertexCount;
+    const uvs = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    for (let i = 0; i < 4; i++) {
+      gb.positions.push(pts[i][0], pts[i][1], pts[i][2]);
+      gb.normals.push(0, h, 0); // pack local flame height h into normal.y
+      gb.uvs.push(uvs[i][0], uvs[i][1]);
+      gb.colors.push(phase, 0, 0, 1);
+    }
+    gb.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+  emitQuad([[x - hw, y, z], [x + hw, y, z], [x + hw, y + h, z], [x - hw, y + h, z]]);
+  emitQuad([[x, y, z - hw], [x, y, z + hw], [x, y + h, z + hw], [x, y + h, z - hw]]);
+}
+
+/**
+ * Append a vertex-shader-billboarded halo corona quad (center in pos, size/phase/flicker in normal, rgba in color).
+ */
+function addHaloSprite(gb, x, y, z, size, r, g, b, alpha, phase, flicker = 1.0) {
+  const base = gb.vertexCount;
+  const corners = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  for (const [u, v] of corners) {
+    gb.positions.push(x, y, z);
+    gb.normals.push(size, phase, flicker);
+    gb.uvs.push(u, v);
+    gb.colors.push(r, g, b, alpha);
+  }
+  gb.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+}
+
+/**
+ * Build a hanging two-tier or single-tier Gothic wrought-iron & brass chandelier under a gently swaying pivot!
+ */
+function buildChandelier(scene, mats, x, yHang, z, radius, twoTier, rng) {
+  const pivot = new TransformNode(`chandelier_${z}`, scene);
+  pivot.position.set(x, ARCH.VAULT_APEX_Y - 0.15, z);
+  const drop = ARCH.VAULT_APEX_Y - 0.15 - yHang;
+
+  const iron = new GeoBuilder(`ch_iron_${z}`, null);
+  const brass = new GeoBuilder(`ch_brass_${z}`, null);
+  const tracery = new GeoBuilder(`ch_trac_${z}`, null);
+  const wax = new GeoBuilder(`ch_wax_${z}`, null);
+  const flames = new GeoBuilder(`ch_flame_${z}`, null);
+  const halos = new GeoBuilder(`ch_halo_${z}`, null);
+
+  // Heavy suspension chain & carved central drop pendant urn
+  iron.addStrut([0, 0, 0], [0, -drop, 0], 0.028, 0.024, 6);
+  // Decorative chain link rings along drop
+  for (let ly = -0.35; ly > -drop + 0.4; ly -= 0.42) {
+    iron.addLathe(0, ly, 0, [[0.04, 0], [0.06, 0.05], [0.04, 0.10]], 5);
+  }
+  brass.addLathe(0, -drop - 0.72, 0, [
+    [0.015, 0], [0.08, 0.12], [0.22, 0.28], [0.28, 0.48], [0.16, 0.64],
+    [0.24, 0.78], [0.12, 0.96], [0.18, 1.18], [0.09, 1.48],
+  ], 10, { smooth: true });
+
+  const buildTier = (tr, ty, count, armLen) => {
+    const ringPts = Array.from({ length: 28 }, (_, i) => {
+      const a = (i / 28) * Math.PI * 2;
+      return [Math.cos(a) * tr, ty, Math.sin(a) * tr];
+    });
+    iron.addSweptTube(ringPts, 0.045, { sides: 6, closed: true });
+    brass.addSweptTube(ringPts.map((p) => [p[0], p[1] - 0.045, p[2]]), 0.018, { sides: 4, closed: true });
+    // Pierced Gothic trefoil iron crown band around wheel rim!
+    const segs = 20;
+    const bandH = twoTier ? 0.26 : 0.18;
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      const mid = (a0 + a1) * 0.5;
+      tracery.addQuad(
+        [Math.cos(a0) * tr, ty - 0.02, Math.sin(a0) * tr],
+        [Math.cos(a1) * tr, ty - 0.02, Math.sin(a1) * tr],
+        [Math.cos(a1) * tr, ty + bandH, Math.sin(a1) * tr],
+        [Math.cos(a0) * tr, ty + bandH, Math.sin(a0) * tr],
+        [Math.cos(mid), 0, Math.sin(mid)],
+        [[i, 0], [i + 1, 0], [i + 1, 1], [i, 1]]
+      );
+    }
+    // Suspension stay chains angling up from wheel rim to central chain hub
+    const stayCount = twoTier ? 6 : 4;
+    for (let i = 0; i < stayCount; i++) {
+      const a = (i / stayCount) * Math.PI * 2;
+      iron.addStrut([Math.cos(a) * tr, ty + bandH * 0.6, Math.sin(a) * tr], [0, ty + tr * 1.15, 0], 0.016, 0.016, 5);
+    }
+    // Scrolling S-curved brass arms + bobeche drip pans + candles!
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const rOut = tr + armLen;
+      iron.addSweptTube([
+        [ca * tr, ty + 0.06, sa * tr],
+        [ca * (tr + armLen * 0.55), ty - 0.14, sa * (tr + armLen * 0.55)],
+        [ca * rOut, ty - 0.02, sa * rOut],
+        [ca * rOut, ty + 0.12, sa * rOut],
+      ], 0.022, { sides: 5 });
+      brass.addLathe(ca * rOut, ty + 0.10, sa * rOut, [[0.02, 0], [0.10, 0.03], [0.09, 0.05]], 7);
+      const ch = 0.24 + rng() * 0.14;
+      wax.addLathe(ca * rOut, ty + 0.14, sa * rOut, [[0.036, 0], [0.038, ch * 0.65], [0.028, ch]], 6);
+      const ph = rng();
+      addFlameCross(flames, ca * rOut, ty + 0.14 + ch, sa * rOut, 0.11, 0.22, ph);
+      addHaloSprite(halos, ca * rOut, ty + 0.14 + ch + 0.09, sa * rOut, 0.30, 1.0, 0.70, 0.30, 0.34, ph * 62.8, 0.85);
+    }
+  };
+
+  buildTier(radius, -drop, twoTier ? 12 : 8, twoTier ? 0.38 : 0.24);
+  if (twoTier) {
+    buildTier(radius * 0.54, -drop + 1.08, 6, 0.26);
+  }
+  // Delicate warm ambient haze centered inside chandelier (zero visible rim)
+  addHaloSprite(halos, 0, -drop + 0.42, 0, radius * 0.95, 1.0, 0.64, 0.26, 0.065, rng() * 20, 0.35);
+
+  const meshes = [];
+  for (const [gb, mat] of [[iron, mats.iron], [brass, mats.brass], [tracery, mats.ironTracery], [wax, mats.wax], [flames, mats.flameCandle], [halos, mats.halo]]) {
+    const m = gb.toMesh(scene, mat);
+    if (m) {
+      m.parent = pivot;
+      if (mat === mats.flameCandle) m.alphaIndex = 6;
+      if (mat === mats.halo) m.alphaIndex = 7;
+      meshes.push(m);
+    }
+  }
+  return { pivot, meshes, phase: rng() * 10 };
+}
+
+/**
+ * Build slanting soft volumetric moonlight shafts pouring inward from each Gothic window!
+ */
+function buildVolumetricShafts(scene, mats, windows) {
+  const gb = new GeoBuilder('godRays', null);
+  for (let wi = 0; wi < windows.length; wi++) {
+    const w = windows[wi];
+    const isEast = w.inward[0] < -0.7;
+    // Match exact analytic moonlight projection vectors in shaders.js!
+    const dir = isEast ? [-0.66, -0.62, -0.24] : [w.inward[0] * 0.82 - 0.06, -0.52, w.inward[2] * 0.82];
+    const dl = Math.hypot(...dir);
+    const dn = [dir[0] / dl, dir[1] / dl, dir[2] / dl];
+    const len = isEast ? 8.8 : 9.6;
+
+    // Sculpted 10-sided soft arched elliptical cone tapering gently outward
+    const sides = 10;
+    const hw0 = w.winHalfW * 0.88;
+    const hh0 = (w.topY - w.sillY) * 0.42;
+    const hw1 = hw0 * 1.28;
+    const hh1 = hh0 * 0.92;
+    const c0 = [w.center[0] + w.inward[0] * 0.25, w.center[1] + 0.15, w.center[2] + w.inward[2] * 0.25];
+    const c1 = [c0[0] + dn[0] * len, Math.max(-0.2, c0[1] + dn[1] * len), c0[2] + dn[2] * len];
+
+    // Cross-section basis orthogonal to shaft direction
+    const rt = w.right;
+    const up = [
+      rt[1] * dn[2] - rt[2] * dn[1],
+      rt[2] * dn[0] - rt[0] * dn[2],
+      rt[0] * dn[1] - rt[1] * dn[0],
+    ];
+    const ul = Math.hypot(...up) || 1;
+    up[0] /= ul; up[1] /= ul; up[2] /= ul;
+
+    const ring0 = [], ring1 = [];
+    for (let i = 0; i <= sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      // Slight pointed-arch pinch at top
+      const pinch = sa > 0 ? 1.0 - sa * 0.36 : 1.0;
+      ring0.push([
+        c0[0] + rt[0] * ca * hw0 * pinch + up[0] * sa * hh0,
+        c0[1] + rt[1] * ca * hw0 * pinch + up[1] * sa * hh0,
+        c0[2] + rt[2] * ca * hw0 * pinch + up[2] * sa * hh0,
+      ]);
+      ring1.push([
+        c1[0] + rt[0] * ca * hw1 * pinch + up[0] * sa * hh1,
+        c1[1] + rt[1] * ca * hw1 * pinch + up[1] * sa * hh1,
+        c1[2] + rt[2] * ca * hw1 * pinch + up[2] * sa * hh1,
+      ]);
+    }
+    for (let i = 0; i < sides; i++) {
+      const a = ((i + 0.5) / sides) * Math.PI * 2;
+      const out = [rt[0] * Math.cos(a) + up[0] * Math.sin(a), rt[1] * Math.cos(a) + up[1] * Math.sin(a), rt[2] * Math.cos(a) + up[2] * Math.sin(a)];
+      gb.addQuad(ring0[i], ring0[i + 1], ring1[i + 1], ring1[i], out,
+        [[i / sides, 0], [(i + 1) / sides, 0], [(i + 1) / sides, 1], [i / sides, 1]]);
+    }
+  }
+  const mesh = gb.toMesh(scene, mats.godRay);
+  if (mesh) mesh.alphaIndex = 5;
+  return mesh;
+}
+
+/**
+ * Build chandeliers, floating enchanted votive tapers, flames, hearth fire, halo sprites,
+ * volumetric god rays, GPU dust motes & sparks, and the 12-light flickering rig!
+ */
+export function buildLightingProps(scene, b, mats, windows, candleSpots, lanternAnchors, rng) {
+  const flamesCandle = new GeoBuilder('flamesCandle', null);
+  const flamesHearth = new GeoBuilder('flamesHearth', null);
+  const halos = new GeoBuilder('halos', null);
+
+  // 1. Place all static candle wax sticks, animated flames & soft additive coronas
+  for (const cs of candleSpots) {
+    const r = cs.r || 0.032;
+    b.wax.addLathe(cs.x, cs.y, cs.z, [
+      [r * 1.08, 0], [r * 1.12, cs.h * 0.62], [r * 0.90, cs.h],
+    ], 6, { smooth: true, capTop: true, capBottom: true });
+    const ph = rng();
+    addFlameCross(flamesCandle, cs.x, cs.y + cs.h, cs.z, r * 3.1, r * 6.2, ph);
+    addHaloSprite(halos, cs.x, cs.y + cs.h + r * 2.5, cs.z, (cs.halo || 0.28) * 0.82, 1.0, 0.70, 0.28, 0.36, ph * 62.8, 0.9);
+  }
+
+  // 2. Statue lantern warm glowing cores & coronas
+  for (const [lx, ly, lz] of lanternAnchors) {
+    const ph = rng();
+    addFlameCross(flamesCandle, lx, ly - 0.05, lz, 0.09, 0.14, ph);
+    addHaloSprite(halos, lx, ly, lz, 0.38, 1.0, 0.72, 0.34, 0.42, ph * 62.8, 0.7);
+  }
+
+  // 3. Roaring layered Gothic fireplace flames & warm hearth glow corona!
+  const fx = -ARCH.NAVE_HALF_W + 0.50;
+  for (let i = 0; i < 11; i++) {
+    const t = (i / 10) * 2 - 1;
+    const fz = t * 0.44 + (rng() - 0.5) * 0.08;
+    const fxx = fx + (rng() - 0.5) * 0.18;
+    const fw = 0.22 + (1 - Math.abs(t)) * 0.22 + rng() * 0.08;
+    const fh = 0.38 + (1 - Math.abs(t)) * 0.52 + rng() * 0.18;
+    addFlameCross(flamesHearth, fxx, 0.30, fz, fw, fh, rng());
+  }
+  addHaloSprite(halos, fx + 0.18, 0.68, 0, 1.45, 1.0, 0.46, 0.14, 0.18, 1.3, 1.25);
+
+  // 4. Radiant arcane star halo around armillary sphere & subtle potion phial glints!
+  addHaloSprite(halos, 0, ARCH.DAIS_Y + 2.68, 9.75, 0.78, 0.95, 0.86, 0.62, 0.38, 0.0, 0.35);
+  addHaloSprite(halos, 0, ARCH.DAIS_Y + 2.68, 9.75, 1.35, 0.45, 0.74, 1.0, 0.14, 2.1, 0.25);
+  // Subtle eerie alchemy phial halos on NW table
+  addHaloSprite(halos, -2.83, 0.92, 4.01, 0.20, 0.25, 0.95, 0.55, 0.24, 3.4, 0.2);
+  addHaloSprite(halos, -2.67, 0.92, 3.89, 0.19, 0.68, 0.35, 1.0, 0.22, 5.1, 0.2);
+  // Subtle scrying basin mist shimmer halo
+  addHaloSprite(halos, 3.45, 1.22, -6.45, 0.65, 0.38, 0.68, 1.0, 0.14, 4.2, 0.25);
+
+  // 5. Grand central two-tier wrought-iron chandelier + two flanking single-tier crown chandeliers!
+  const chandeliers = [
+    buildChandelier(scene, mats, 0, 5.15, 0.0, 1.58, true, rng),
+    buildChandelier(scene, mats, 0, 5.75, -5.2, 0.95, false, rng),
+    buildChandelier(scene, mats, 0, 5.95, 5.2, 0.95, false, rng),
+  ];
+
+  // 6. Subtle adult Hogwarts touch: 9 enchanted floating beeswax votive tapers drifting high near apse & nave!
+  const floatingCandles = [];
+  const floatCoords = [
+    [-2.4, 6.2, 2.4], [2.2, 6.6, 2.8], [-1.9, 5.8, -2.6], [2.3, 6.1, -2.9],
+    [-2.8, 5.5, 6.9], [2.8, 5.7, 7.1], [-1.5, 6.5, 8.8], [1.6, 6.3, 8.9], [0.0, 7.1, 6.8],
+  ];
+  floatCoords.forEach(([cx, cy, cz], idx) => {
+    const node = new TransformNode(`floatCandle_${idx}`, scene);
+    node.position.set(cx, cy, cz);
+    const ch = 0.28 + rng() * 0.16;
+    const wg = new GeoBuilder(`fc_w_${idx}`, null);
+    wg.addLathe(0, -ch * 0.5, 0, [[0.032, 0], [0.036, ch * 0.7], [0.025, ch]], 6);
+    const wm = wg.toMesh(scene, mats.wax);
+    if (wm) wm.parent = node;
+    const fg = new GeoBuilder(`fc_f_${idx}`, null);
+    const ph = rng();
+    addFlameCross(fg, 0, ch * 0.5, 0, 0.11, 0.22, ph);
+    const fm = fg.toMesh(scene, mats.flameCandle);
+    if (fm) { fm.parent = node; fm.alphaIndex = 6; }
+    const hg = new GeoBuilder(`fc_h_${idx}`, null);
+    addHaloSprite(hg, 0, ch * 0.5 + 0.08, 0, 0.30, 1.0, 0.76, 0.38, 0.34, ph * 62.8, 0.7);
+    const hm = hg.toMesh(scene, mats.halo);
+    if (hm) { hm.parent = node; hm.alphaIndex = 7; }
+    floatingCandles.push({ node, baseY: cy, baseX: cx, phase: rng() * 12, speed: 0.55 + rng() * 0.35, meshes: [wm, fm, hm].filter(Boolean) });
+  });
+
+  // 7. Volumetric moonlight shafts
+  const godRayMesh = buildVolumetricShafts(scene, mats, windows);
+
+  // 8. GPU-animated dust motes (moonlit & golden) + rising hearth sparks!
+  const dustGb = new GeoBuilder('dustMotes', null);
+  const addMote = (x, y, z, size, speed, isSpark, r, g, bl, ph) => {
+    const base = dustGb.vertexCount;
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+      dustGb.positions.push(x, y, z);
+      dustGb.normals.push(size, speed, isSpark);
+      dustGb.uvs.push(u, v);
+      dustGb.colors.push(r, g, bl, ph);
+    }
+    dustGb.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+  for (let i = 0; i < 240; i++) {
+    const x = rng.range(-4.6, 4.6);
+    const y = rng.range(0.35, 9.2);
+    const z = rng.range(-7.6, 10.6);
+    const isMoonlit = x > 0.2 || z > 6.5;
+    if (isMoonlit) addMote(x, y, z, rng.range(0.014, 0.032), rng.range(0.25, 0.6), 0, 0.68, 0.84, 1.0, rng());
+    else addMote(x, y, z, rng.range(0.014, 0.030), rng.range(0.22, 0.5), 0, 1.0, 0.78, 0.44, rng());
+  }
+  // Rising fireplace embers/sparks
+  for (let i = 0; i < 38; i++) {
+    addMote(fx + rng.range(-0.1, 0.32), 0.32, rng.range(-0.48, 0.48), rng.range(0.014, 0.028), rng.range(0.28, 0.62), 1, 1.0, 0.56, 0.16, rng());
+  }
+  // 48 warm golden & cool moonlit dust motes drifting through the 30m Grand Cross-Corridor!
+  for (let i = 0; i < 48; i++) {
+    const x = rng.range(-14.2, 14.2);
+    const y = rng.range(0.55, 5.2);
+    const z = rng.range(-13.8, -10.6);
+    const isMoon = Math.abs(x) > 7.5 && rng() < 0.55;
+    if (isMoon) addMote(x, y, z, rng.range(0.015, 0.032), rng.range(0.20, 0.45), 0, 0.68, 0.84, 1.0, rng());
+    else addMote(x, y, z, rng.range(0.015, 0.032), rng.range(0.18, 0.42), 0, 1.0, 0.78, 0.46, rng());
+  }
+  // 72 bioluminescent pale-emerald & silver-cyan fireflies / moon-spores drifting inside the Conservatory!
+  for (let i = 0; i < 72; i++) {
+    const x = rng.range(-6.6, 6.6);
+    const y = rng.range(0.55, 6.8);
+    const z = rng.range(-28.4, -15.9);
+    const isGold = rng() < 0.22;
+    if (isGold) addMote(x, y, z, rng.range(0.018, 0.036), rng.range(0.22, 0.48), 0, 1.0, 0.86, 0.52, rng());
+    else addMote(x, y, z, rng.range(0.018, 0.040), rng.range(0.20, 0.52), 0, 0.46, 0.98, 0.86, rng());
+  }
+  const dustMesh = dustGb.toMesh(scene, mats.dust);
+  if (dustMesh) dustMesh.alphaIndex = 8;
+
+  const flameCandleMesh = flamesCandle.toMesh(scene, mats.flameCandle);
+  const flameHearthMesh = flamesHearth.toMesh(scene, mats.flameHearth);
+  const haloMesh = halos.toMesh(scene, mats.halo);
+  if (flameCandleMesh) flameCandleMesh.alphaIndex = 6;
+  if (flameHearthMesh) flameHearthMesh.alphaIndex = 6;
+  if (haloMesh) haloMesh.alphaIndex = 7;
+
+  // 9. 12 dynamic flickering point lights (balanced for dramatic warm-vs-cold chiaroscuro!)
+  const lightDefs = [
+    // 0: Roaring Gothic hearth (strong warm orange-amber key on West wall!)
+    { x: fx + 1.05, y: 0.95, z: 0.0, range: 11.5, r: 1.0, g: 0.48, b: 0.16, base: 4.8, fl: 0.22, sp: 9.5 },
+    // 1: Grand central two-tier chandelier (warm golden crown illuminating nave & vaults)
+    { x: 0.0, y: 5.75, z: 0.0, range: 14.5, r: 1.0, g: 0.68, b: 0.32, base: 4.6, fl: 0.08, sp: 6.2 },
+    // 2: South crown chandelier (lights entrance portal, spiral stair & organ!)
+    { x: 0.0, y: 6.15, z: -5.2, range: 11.5, r: 1.0, g: 0.64, b: 0.28, base: 3.1, fl: 0.09, sp: 7.4 },
+    // 3: North crown chandelier (frames dais arch & floating candles)
+    { x: 0.0, y: 6.35, z: 5.2, range: 11.5, r: 1.0, g: 0.66, b: 0.32, base: 3.0, fl: 0.09, sp: 5.8 },
+    // 4: Lectern & illuminated grimoire warm reading pool
+    { x: 0.0, y: 2.35, z: 7.75, range: 7.5, r: 1.0, g: 0.68, b: 0.34, base: 2.6, fl: 0.12, sp: 8.1 },
+    // 5: Armillary sealed star-heart (cool-warm mystical astral glow!)
+    { x: 0.0, y: ARCH.DAIS_Y + 2.68, z: 9.75, range: 8.5, r: 0.86, g: 0.88, b: 1.0, base: 3.0, fl: 0.10, sp: 2.6 },
+    // 6: Apse NW 7-branch candelabrum
+    { x: -2.42, y: 3.15, z: 8.92, range: 7.2, r: 1.0, g: 0.64, b: 0.26, base: 2.3, fl: 0.13, sp: 8.8 },
+    // 7: Apse NE 7-branch candelabrum
+    { x: 2.42, y: 3.15, z: 8.92, range: 7.2, r: 1.0, g: 0.64, b: 0.26, base: 2.3, fl: 0.13, sp: 9.2 },
+    // 8: NW Alchemist's table candles + subtle potion warmth
+    { x: -2.65, y: 1.65, z: 4.15, range: 7.2, r: 1.0, g: 0.68, b: 0.32, base: 2.5, fl: 0.11, sp: 7.9 },
+    // 9: East lantern tabernacle South
+    { x: 3.55, y: 2.10, z: -2.7, range: 6.5, r: 1.0, g: 0.68, b: 0.32, base: 2.1, fl: 0.10, sp: 6.9 },
+    // 10: East lantern tabernacle North
+    { x: 3.55, y: 2.10, z: 2.7, range: 6.5, r: 1.0, g: 0.68, b: 0.32, base: 2.1, fl: 0.10, sp: 7.2 },
+    // 11: SE Scrying basin mystical moon-cyan glow
+    { x: 3.45, y: 1.75, z: -6.45, range: 7.0, r: 0.42, g: 0.72, b: 1.0, base: 2.4, fl: 0.10, sp: 2.2 },
+    // --- Grand East-West Connecting Corridor (5 atmospheric lights, indices 12..16) ---
+    // 12: Central crossing vaulted hanging lantern (beckons through Hall 1's opened double doors!)
+    { x: 0.0, y: 3.85, z: -12.20, range: 11.5, r: 1.0, g: 0.72, b: 0.38, base: 3.2, fl: 0.08, sp: 6.4 },
+    // 13: West gallery bay (lights viaduct oil painting, oak bench & interior Conservatory window)
+    { x: -6.40, y: 3.65, z: -12.20, range: 10.5, r: 1.0, g: 0.68, b: 0.34, base: 2.9, fl: 0.09, sp: 7.0 },
+    // 14: West sealed portcullis gate (warm amber glow from ascending Clock Tower stairs beyond bars!)
+    { x: -13.95, y: 3.35, z: -12.20, range: 10.0, r: 1.0, g: 0.62, b: 0.28, base: 2.7, fl: 0.11, sp: 5.9 },
+    // 15: East gallery bay (lights abbey willow oil painting, oak bench & interior Conservatory window)
+    { x: 6.40, y: 3.65, z: -12.20, range: 10.5, r: 1.0, g: 0.68, b: 0.34, base: 2.9, fl: 0.09, sp: 6.7 },
+    // 16: East sealed portcullis gate (cool-silver moonlit mist + warm lantern beyond East bars!)
+    { x: 13.95, y: 3.35, z: -12.20, range: 10.0, r: 0.78, g: 0.84, b: 1.0, base: 2.6, fl: 0.09, sp: 6.1 },
+    // --- Hall 2: Moondew Conservatory (5 atmospheric lights, indices 17..21) ---
+    // 17: Moondew Lotus Fountain restrained aquamarine moon-droplet glow (preserves dark stone texture contrast!)
+    { x: 0.0, y: 2.55, z: -22.20, range: 14.0, r: 0.32, g: 0.86, b: 0.78, base: 3.1, fl: 0.08, sp: 2.1 },
+    // 18: Conservatory NW cloister hanging lantern
+    { x: -3.55, y: 3.65, z: -18.75, range: 9.5, r: 1.0, g: 0.72, b: 0.38, base: 2.5, fl: 0.09, sp: 7.1 },
+    // 19: Conservatory NE cloister hanging lantern
+    { x: 3.55, y: 3.65, z: -18.75, range: 9.5, r: 1.0, g: 0.72, b: 0.38, base: 2.5, fl: 0.09, sp: 6.8 },
+    // 20: East herbalist potting bench & SE cloister warm golden-amber glow
+    { x: 4.95, y: 2.55, z: -23.25, range: 10.5, r: 1.0, g: 0.78, b: 0.44, base: 2.8, fl: 0.10, sp: 7.6 },
+    // 21: South weeping Moon-Tree & SW cloister emerald-silver lantern shimmer
+    { x: -1.15, y: 3.05, z: -26.25, range: 12.0, r: 0.46, g: 0.88, b: 0.78, base: 3.0, fl: 0.09, sp: 3.2 },
+  ].map((l, i) => ({ ...l, intensity: l.base, phase: i * 1.93 }));
+
+  return {
+    chandeliers,
+    floatingCandles,
+    godRayMesh,
+    dustMesh,
+    flameCandleMesh,
+    flameHearthMesh,
+    haloMesh,
+    lightDefs,
+  };
+}

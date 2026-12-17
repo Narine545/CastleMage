@@ -1,1 +1,84 @@
-<!doctype html><html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ночной придел</title></head><body><canvas id="view" aria-label="Трёхмерный зал замка"></canvas><div class="veil"></div><header><span class="sigil">✦</span><div>НОЧНОЙ ПРИДЕЛ<small>АРХИВ ТИХИХ ЗВЁЗД</small></div></header><div class="chapter">ГЛАВА I <b>—</b> 01</div><main id="intro"><div class="eyebrow">✧ &nbsp; ЗАМОК ПОСЛЕ ПОЛУНОЧИ &nbsp; ✧</div><h1>Ночной<br><em>придел</em></h1><div class="rule">━━━━ &nbsp; ✦ &nbsp; ━━━━</div><p>В этом зале звёзды помнят имена,<br>которые камень давно забыл.</p><button id="enter">ВОЙТИ В ЗАЛ <span>↗</span></button></main><div id="reticle">·</div><div id="proximity" role="status"></div><div id="lore" hidden><small>ЛИСТ ИЗ АРХИВА</small><p>«Если свет погаснет, не зажигай свечу. Подожди, пока глаза вспомнят звёзды».</p><button id="close">ЗАКРЫТЬ</button></div><footer><div><kbd>W A S D</kbd> ДВИЖЕНИЕ <i></i> <kbd>↔</kbd> ОСМОТР</div><button id="audio" aria-pressed="false">♪ &nbsp; ЗВУК ВЫКЛ</button></footer><script type="module" src="/src.js"></script></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Ночной придел — Архив Тихих Звёзд</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="view" tabindex="0" aria-label="Ночной придел — трёхмерный зал замка"></canvas>
+  <div class="vignette-veil" aria-hidden="true"></div>
+
+  <header class="hud-top">
+    <div class="brand">
+      <span class="sigil" aria-hidden="true">✦</span>
+      <div class="brand-text">
+        <span class="brand-title">НОЧНОЙ ПРИДЕЛ</span>
+        <small class="brand-sub">АРХИВ ТИХИХ ЗВЁЗД · I</small>
+      </div>
+    </div>
+    <div class="hud-right">
+      <span id="zone-label" class="zone-label">НЕФ ОБСЕРВАТОРИИ</span>
+      <span id="discover-count" class="discover-count" title="Найденные записи">0 / 10</span>
+    </div>
+  </header>
+
+  <main id="intro" class="intro">
+    <div class="intro-eyebrow">✧ &nbsp; ПОЛНОЧЬ В СЕВЕРНОЙ БАШНЕ &nbsp; ✧</div>
+    <h1>Ночной<br><em>придел</em></h1>
+    <div class="intro-rule" aria-hidden="true">━━━━ &nbsp; ✦ &nbsp; ━━━━</div>
+    <p class="intro-lead">
+      Под стрельчатыми сводами, где камень помнит старые клятвы,<br>
+      свечи спорят с холодным светом далёких созвездий.
+    </p>
+    <div class="intro-actions">
+      <button id="enter-btn" class="btn-primary" type="button">ВОЙТИ В ЗАЛ <span>↗</span></button>
+    </div>
+    <p class="intro-note">Рекомендуется включить звук · <kbd>V</kbd> смена ретро-режима</p>
+  </main>
+
+  <div id="reticle" class="reticle" aria-hidden="true"></div>
+  <div id="proximity" class="proximity" role="status" aria-live="polite"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <aside id="lore-modal" class="lore-modal" role="dialog" aria-modal="true" aria-labelledby="lore-title" hidden>
+    <div class="lore-frame">
+      <div class="lore-corner tl"></div><div class="lore-corner tr"></div>
+      <div class="lore-corner bl"></div><div class="lore-corner br"></div>
+      <div id="lore-kicker" class="lore-kicker">ЛИСТ ИЗ АРХИВА</div>
+      <h2 id="lore-title" class="lore-title"></h2>
+      <div class="lore-divider" aria-hidden="true">── ✦ ──</div>
+      <div id="lore-body" class="lore-body"></div>
+      <div id="lore-meta" class="lore-meta"></div>
+      <button id="lore-close" class="btn-secondary" type="button">ЗАКРЫТЬ <kbd>ESC</kbd></button>
+    </div>
+  </aside>
+
+  <div id="touch-controls" class="touch-controls" aria-hidden="true" hidden>
+    <button id="touch-fwd" class="touch-btn" type="button" aria-label="Идти вперёд">↑</button>
+    <button id="touch-back" class="touch-btn touch-sm" type="button" aria-label="Идти назад">↓</button>
+  </div>
+
+  <footer class="hud-bottom">
+    <div class="controls-hint">
+      <kbd>WASD</kbd><span>шаг</span>
+      <kbd>SHIFT</kbd><span>быстрее</span>
+      <kbd>E</kbd><span>осмотр</span>
+      <kbd>V</kbd><span>графика</span>
+      <kbd>M</kbd><span>звук</span>
+    </div>
+    <div class="hud-buttons">
+      <button id="preset-btn" class="btn-chip" type="button" title="Переключить режим графики (V)">◈ &nbsp; ЧЁТКИЙ HD</button>
+      <button id="audio-btn" class="btn-chip" type="button" aria-pressed="false" title="Включить или выключить музыку (M)">♪ &nbsp; ЗВУК ВЫКЛ</button>
+    </div>
+  </footer>
+
+  <div id="loading" class="loading">
+    <div class="loading-sigil">✦</div>
+    <div class="loading-text">ВОЗВОДИМ СВОДЫ...</div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
