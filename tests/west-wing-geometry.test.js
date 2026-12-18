@@ -136,3 +136,43 @@ test('upper Crypt bastion closes its exterior +Z step face (y = 0.20..5.45) whil
   });
   assert.deepEqual(lowerBlocking, [], 'a stone quad still crosses the deep Crypt passage below y = 0.20 at z = 16.0');
 });
+
+test('upper landing closes its SE/NE 0.62 m exterior corner seams and subdivides the curved east cheek', () => {
+  for (const zs of [-1, 1]) {
+    const extZ = GREAT.Z_MID + zs * (GREAT.LAND_HW + 0.62);
+    const cornerCovered = quads.some((quad) => {
+      if (quad.material !== 'ghStone') return false;
+      const b = bounds(quad);
+      return near(b.minZ, extZ) && near(b.maxZ, extZ)
+        && b.minX <= GREAT.LAND_X0 + 0.05 && b.maxX >= GREAT.LAND_X0 + 0.61
+        && b.maxY >= GREAT.LAND_SPRING + 0.20;
+    });
+    assert.ok(cornerCovered, `upper landing exterior corner seam open on zs=${zs} between x=${GREAT.LAND_X0} and ${GREAT.LAND_X0 + 0.62}`);
+  }
+  const eastCurvedCheeks = quads.filter((quad) => {
+    if (quad.material !== 'ghStone') return false;
+    const b = bounds(quad);
+    return near(b.minX, GREAT.LAND_X0) && near(b.maxX, GREAT.LAND_X0)
+      && b.minZ >= GREAT.Z_MID - GREAT.LAND_HW - 0.02
+      && b.maxZ <= GREAT.Z_MID - GREAT.STAIR_HW + 0.02
+      && b.maxY > GREAT.LAND_SPRING + 0.05;
+  });
+  assert.ok(eastCurvedCheeks.length >= 10, `expected finely subdivided east landing cheek (>=10 strips), got ${eastCurvedCheeks.length}`);
+});
+
+test('deep crypt has zero candles and zero lit lanterns, while ascent/landing keep open-caged lit lanterns', () => {
+  const b = new Proxy({}, { get: (t, k) => (typeof k === 'string' ? (t[k] ??= new GeoBuilder(k, null)) : undefined) });
+  const colliders = [];
+  const candles = [];
+  const lanterns = [];
+  let seed = 1;
+  buildGreatHall(b, colliders, candles, lanterns, () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296));
+  const cryptCandles = candles.filter((c) => c.x < -30 && c.z > GREAT.CRYPT_Z0 - 0.3);
+  const cryptLanterns = lanterns.filter((l) => l[0] < -30 && l[2] > GREAT.CRYPT_Z0 - 0.3);
+  const ascentLanterns = lanterns.filter((l) => l[0] < GREAT.STAIR_X0 && l[0] > GREAT.LAND_X1);
+  assert.equal(cryptCandles.length, 0, 'deep crypt must contain zero candles');
+  assert.equal(cryptLanterns.length, 0, 'deep crypt hanging lanterns must be unlit');
+  assert.equal(ascentLanterns.length, 3, 'west ascent + upper landing should retain 3 lit hanging lanterns');
+  const gateColliders = colliders.filter((c) => c.tag === 'crypt-entrance-gate');
+  assert.equal(gateColliders.length, 2, 'crypt entrance gate leaves should register 2 colliders');
+});

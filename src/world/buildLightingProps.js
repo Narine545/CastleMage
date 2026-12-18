@@ -475,16 +475,16 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
     { x: -51.40, y: 3.65, z: -12.20, range: 18.0, r: 1.0, g: 0.66, b: 0.30, base: 5.8, fl: 0.13, sp: 7.5 },
     // 42: High Throne upper stained-glass lancet warm amber wash
     { x: -53.20, y: 10.60, z: -12.20, range: 18.0, r: 0.98, g: 0.68, b: 0.36, base: 4.8, fl: 0.06, sp: 2.2 },
-    // 43: Deep Crypt Flight 1 upper lantern & entrance descent
-    { x: -46.16, y: 0.95, z: 0.60, range: 14.0, r: 0.96, g: 0.64, b: 0.30, base: 4.0, fl: 0.14, sp: 8.4 },
-    // 44: Deep Crypt Mid-Landing brazier & arched reliquary niche (y = -3.24)
-    { x: -46.16, y: -0.65, z: 5.80, range: 14.5, r: 1.0, g: 0.60, b: 0.26, base: 4.4, fl: 0.15, sp: 7.9 },
-    // 45: Deep Crypt Flight 2 & Lower Vestibule entrance (y = -7.20)
-    { x: -46.16, y: -4.25, z: 14.80, range: 15.5, r: 0.98, g: 0.62, b: 0.28, base: 4.6, fl: 0.14, sp: 8.1 },
-    // 46: Lower Crypt Chamber central Tomb of the First Castellan (4 flanking braziers!)
-    { x: -46.16, y: -3.65, z: 27.00, range: 20.0, r: 1.0, g: 0.64, b: 0.28, base: 6.2, fl: 0.13, sp: 7.2 },
-    // 47: Lower Crypt Chamber North sealed catacomb gate & alcove torchlight
-    { x: -46.16, y: -4.65, z: 33.40, range: 14.5, r: 0.88, g: 0.68, b: 0.42, base: 4.0, fl: 0.12, sp: 6.6 },
+    // 43: Deep Crypt Flight 1 (unlit vault lanterns — faint cool stone spill from above)
+    { x: -46.16, y: 0.95, z: 0.60, range: 13.5, r: 0.72, g: 0.70, b: 0.68, base: 2.2, fl: 0.04, sp: 4.2 },
+    // 44: Deep Crypt Mid-Landing twin braziers & arched reliquary niche (y = -3.24)
+    { x: -46.16, y: -0.65, z: 5.80, range: 14.0, r: 0.96, g: 0.56, b: 0.24, base: 3.1, fl: 0.14, sp: 7.9 },
+    // 45: Deep Crypt Flight 2 & Lower Vestibule (unlit lanterns — dim cool limestone gloom)
+    { x: -46.16, y: -4.25, z: 14.80, range: 14.5, r: 0.68, g: 0.72, b: 0.76, base: 2.1, fl: 0.04, sp: 3.8 },
+    // 46: Lower Crypt Chamber central Tomb of the First Castellan (4 flanking braziers, no candles)
+    { x: -46.16, y: -3.65, z: 27.00, range: 19.5, r: 1.0, g: 0.58, b: 0.24, base: 4.5, fl: 0.14, sp: 7.2 },
+    // 47: Lower Crypt Chamber North sealed catacomb gate & alcove brazier
+    { x: -46.16, y: -4.65, z: 33.40, range: 14.0, r: 0.84, g: 0.62, b: 0.36, base: 2.6, fl: 0.12, sp: 6.6 },
   ].map((l, i) => ({ ...l, intensity: l.base, phase: i * 1.93 }));
 
   return {

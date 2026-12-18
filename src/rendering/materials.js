@@ -215,20 +215,21 @@ export function createMaterialLibrary(scene) {
   skyMat.backFaceCulling = false;
   skyMat.disableDepthWrite = true;
 
-  // Stained glass shader (lancets & rose)
-  function makeGlassMat(name, glassTex, isRose) {
+  // Stained glass shader (lancets & rose = opaque depth-writing so distant wing windows &
+  // candle flames never bleed through; conservatory/clear/cloche = transparent alpha-blended)
+  function makeGlassMat(name, glassTex, isRose, transparent = false) {
     const m = new ShaderMaterial(name, scene, { vertex: 'stainedGlass', fragment: 'stainedGlass' }, {
       attributes: ['position', 'normal', 'uv'],
       uniforms: ['world', 'viewProjection', 'uCameraPos', 'uMoonSkyDir', 'uTime', 'uIsRose', 'uClipY'],
       samplers: ['uDiffuseTex'],
-      needAlphaBlending: true,
+      needAlphaBlending: transparent,
     });
     m.setTexture('uDiffuseTex', glassTex);
     m.setVector3('uMoonSkyDir', moonSkyDir);
     m.setFloat('uIsRose', isRose ? 1.0 : 0.0);
     m.setFloat('uClipY', 0.0);
     m.backFaceCulling = false;
-    m.disableDepthWrite = true;
+    m.disableDepthWrite = transparent;
     return m;
   }
 
@@ -393,9 +394,9 @@ export function createMaterialLibrary(scene) {
     glass: makeGlassMat('mat_glass', tex.stainedGlass, false),
     glassRose: makeGlassMat('mat_glassRose', tex.stainedRose, true),
     obsClockRose: makeGlassMat('mat_obsClockRose', tex.obsClockRose, true),
-    consGlass: makeGlassMat('mat_consGlass', tex.consGlass, false),
-    clearGlass: makeGlassMat('mat_clearGlass', tex.wax, false),
-    clocheGlass: makeGlassMat('mat_clocheGlass', tex.wax, false),
+    consGlass: makeGlassMat('mat_consGlass', tex.consGlass, false, true),
+    clearGlass: makeGlassMat('mat_clearGlass', tex.wax, false, true),
+    clocheGlass: makeGlassMat('mat_clocheGlass', tex.wax, false, true),
     godRay: godRayMat,
     flameCandle: makeFlameMat('mat_flameCandle', 0.85),
     flameHearth: makeFlameMat('mat_flameHearth', 2.6),

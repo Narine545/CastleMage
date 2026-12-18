@@ -129,7 +129,12 @@ function addPiercedArchWall(b, at, inN, outN, uN, opts) {
 
   const emitBand = (ua, ub, ya, ybFn, d, n, matKey) => {
     if (ub - ua < 0.004) return;
-    const sub = Math.max(1, Math.round((ub - ua) / 1.6));
+    // Subdivide finely whenever the upper boundary is curved so flanking cheeks never
+    // leave crescent chord gaps beneath pointed barrel vaults!
+    const isCurved = typeof ybFn === 'function';
+    const sub = isCurved
+      ? Math.max(10, Math.round((ub - ua) / 0.32))
+      : Math.max(1, Math.round((ub - ua) / 1.6));
     for (let i = 0; i < sub; i++) {
       const a = ua + (i / sub) * (ub - ua);
       const c = ua + ((i + 1) / sub) * (ub - ua);
@@ -511,19 +516,76 @@ function addStandingBrazier(b, brazierSpots, x, baseY, z, scale = 1.0, colliders
 }
 
 /**
- * Helper: hanging wrought-iron vault lantern.
+ * Helper: open-caged hexagonal Gothic forged-iron & brass hanging vault lantern.
+ * Pass `lit = false` for dark, extinguished lanterns (e.g. in the Deep Crypt).
  */
-function addVaultLantern(b, lanternAnchors, x, ceilY, z, drop, scale = 1.0) {
-  const ly = ceilY - drop;
-  b.iron.addStrut([x, ceilY + 0.04, z], [x, ly + 0.24 * scale, z], 0.018, 0.016, 6);
-  b.iron.addLathe(x, ly - 0.22 * scale, z, [
-    [0.02, 0], [0.16 * scale, 0.10 * scale], [0.22 * scale, 0.28 * scale],
-    [0.24 * scale, 0.42 * scale], [0.05 * scale, 0.54 * scale],
-  ], 6, { smooth: false });
-  b.brass.addLathe(x, ly - 0.08 * scale, z, [
-    [0.14 * scale, 0], [0.16 * scale, 0.04 * scale], [0.14 * scale, 0.08 * scale],
-  ], 8, { smooth: true, capTop: false, capBottom: false });
-  lanternAnchors.push([x, ly + 0.04 * scale, z]);
+function addVaultLantern(b, lanternAnchors, x, ceilY, z, drop, scale = 1.0, lit = true) {
+  const s = scale;
+  const lTop = ceilY - drop + 0.16 * s;
+  const lBot = lTop - 0.42 * s;
+  const lR = 0.155 * s;
+
+  // Ceiling forged rosette boss + suspension rod with decorative forged chain knops
+  b.iron.addLathe(x, ceilY - 0.03, z, [
+    [0.085 * s, 0], [0.065 * s, 0.04], [0.025 * s, 0.07],
+  ], 8, { smooth: false, capTop: true });
+  const rodBot = lTop + 0.20 * s;
+  if (ceilY - rodBot > 0.04) {
+    b.iron.addStrut([x, ceilY + 0.03, z], [x, rodBot, z], 0.011 * s, 0.011 * s, 6);
+    for (let ky = rodBot + 0.18 * s; ky < ceilY - 0.12 * s; ky += 0.26 * s) {
+      b.iron.addLathe(x, ky - 0.018 * s, z, [
+        [0.011 * s, 0], [0.022 * s, 0.018 * s], [0.011 * s, 0.036 * s],
+      ], 6, { smooth: false, capTop: true });
+    }
+  }
+  // Stepped pyramidal iron hood/canopy with vented chimney cap & hanging ring loop
+  b.iron.addLathe(x, lTop, z, [
+    [lR * 1.28, 0], [lR * 1.18, 0.025 * s], [lR * 0.72, 0.11 * s],
+    [lR * 0.34, 0.14 * s], [lR * 0.34, 0.175 * s], [0.018 * s, 0.21 * s],
+  ], 6, { smooth: false, capTop: true });
+  // Brass crown collar around hood eaves & finial ring
+  b.brass.addLathe(x, lTop - 0.014 * s, z, [
+    [lR * 1.14, 0], [lR * 1.28, 0.014 * s], [lR * 1.14, 0.028 * s],
+  ], 6, { smooth: false, capTop: false, capBottom: false });
+  // Molded stepped bottom base pan + tapered brass drop finial
+  b.iron.addLathe(x, lBot - 0.10 * s, z, [
+    [0.010 * s, 0], [0.034 * s, 0.045 * s], [lR * 0.62, 0.068 * s],
+    [lR * 0.96, 0.095 * s], [lR * 0.86, 0.125 * s],
+  ], 6, { smooth: false, capTop: true });
+  b.brass.addLathe(x, lBot - 0.018 * s, z, [
+    [lR * 0.86, 0], [lR * 0.98, 0.012 * s], [lR * 0.86, 0.024 * s],
+  ], 6, { smooth: false, capTop: false, capBottom: false });
+
+  // Open 6-sided wrought-iron & brass cage: 6 slender tapered corner struts + perimeter rails
+  const cornersBot = [];
+  const cornersMid = [];
+  const cornersTop = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const cs = Math.cos(a), sn = Math.sin(a);
+    const pB = [x + cs * lR * 0.84, lBot + 0.015 * s, z + sn * lR * 0.84];
+    const pM = [x + cs * lR * 0.96, (lBot + lTop) * 0.5, z + sn * lR * 0.96];
+    const pT = [x + cs * lR * 1.08, lTop + 0.005 * s, z + sn * lR * 1.08];
+    cornersBot.push(pB); cornersMid.push(pM); cornersTop.push(pT);
+    b.iron.addStrut(pB, pT, 0.0095 * s, 0.0095 * s, 5);
+  }
+  for (let i = 0; i < 6; i++) {
+    const j = (i + 1) % 6;
+    b.brass.addStrut(cornersTop[i], cornersTop[j], 0.0065 * s, 0.0065 * s, 4);
+    b.brass.addStrut(cornersMid[i], cornersMid[j], 0.0055 * s, 0.0055 * s, 4);
+    b.iron.addStrut(cornersBot[i], cornersBot[j], 0.007 * s, 0.007 * s, 4);
+  }
+
+  // Interior socket cup: lit pillar candle + glow anchor when lit; empty dark iron pan when unlit
+  b.iron.addLathe(x, lBot + 0.025 * s, z, [
+    [0.056 * s, 0], [0.062 * s, 0.02 * s], [0.044 * s, 0.032 * s],
+  ], 8, { smooth: false, capTop: true });
+  if (lit) {
+    b.wax.addLathe(x, lBot + 0.04 * s, z, [
+      [0.034 * s, 0], [0.036 * s, 0.12 * s], [0.026 * s, 0.16 * s],
+    ], 8, { smooth: true, capTop: true });
+    lanternAnchors?.push([x, lBot + 0.25 * s, z]);
+  }
 }
 
 /**
@@ -920,7 +982,7 @@ function buildDeepCrypt(b, colliders, candleSpots, lanternAnchors, brazierSpots)
     const ry = f * G.CRYPT_MID_Y;
     b.dressed.addSweptTube(fArch.map(([u, y]) => [cxc + u, ry + springOff + y, rz]), 0.10, { sides: 6 });
   }
-  addVaultLantern(b, lanternAnchors, cxc, G.CRYPT_MID_Y * 0.5 + springOff + rise - 0.04, 0.40, 1.35, 0.96);
+  addVaultLantern(b, lanternAnchors, cxc, G.CRYPT_MID_Y * 0.5 + springOff + rise - 0.04, 0.40, 1.35, 0.96, false);
 
   // --- B. MID-LANDING (z = +4.00 -> +7.60, hw = 2.60, y = -3.24) ---
   const my = G.CRYPT_MID_Y;
@@ -968,7 +1030,7 @@ function buildDeepCrypt(b, colliders, candleSpots, lanternAnchors, brazierSpots)
     const rz = G.CRYPT_Z_MID1 + f * (G.CRYPT_Z_BOT0 - G.CRYPT_Z_MID1);
     const ry = my + f * (cy - my);
     b.dressed.addSweptTube(fArch.map(([u, y]) => [cxc + u, ry + springOff + y, rz]), 0.10, { sides: 6 });
-    if (f !== 0.50) addVaultLantern(b, lanternAnchors, cxc, ry + springOff + rise - 0.04, rz, 1.35, 0.96);
+    if (f !== 0.50) addVaultLantern(b, lanternAnchors, cxc, ry + springOff + rise - 0.04, rz, 1.35, 0.96, false);
   }
 
   // --- D. LOWER VESTIBULE (z = +16.40 -> +20.00, hw = 2.40, y = -7.20) ---
@@ -986,7 +1048,7 @@ function buildDeepCrypt(b, colliders, candleSpots, lanternAnchors, brazierSpots)
     b.ghCryptStone.addQuad([wx, cy, G.CRYPT_Z_BOT0], [wx, cy, G.CRYPT_Z_HALL0], [wx, cy + springOff, G.CRYPT_Z_HALL0], [wx, cy + springOff, G.CRYPT_Z_BOT0], [-xs, 0, 0]);
   }
   emitBarrelVaultZ('ghCryptStone', vArch, cxc, G.CRYPT_Z_BOT0, cy + springOff, G.CRYPT_Z_HALL0, cy + springOff);
-  addVaultLantern(b, lanternAnchors, cxc, cy + springOff + rise - 0.04, 18.20, 1.40, 1.05);
+  addVaultLantern(b, lanternAnchors, cxc, cy + springOff + rise - 0.04, 18.20, 1.40, 1.05, false);
 
   // --- E. SEPARATE WALKABLE LOWER CRYPT CHAMBER («Нижняя Усыпальница Кастелянов») ---
   // x in [-52.96, -39.36] (13.6 m), z in [+20.00, +34.00] (14.0 m), y = -7.20
@@ -1022,11 +1084,78 @@ function buildDeepCrypt(b, colliders, candleSpots, lanternAnchors, brazierSpots)
     openHW: vhw, openYBot: cy, openSpring: cy + springOff, openRise: rise,
     stoneMat: 'ghCryptStone', withJambs: false, withExterior: false, withTrim: true, uvS, centerOffset: 0.84,
   });
-  // Swung-open wrought-iron Crypt entrance gate leaves flanking the South archway
+  // Dressed stone archway threshold slab & flanked jamb piers anchoring the Crypt entrance gates
+  b.dressed.addBox(cxc, cy + 0.015, zH0 + 0.04, vhw * 2.04, 0.04, 0.42, 0, 2.0, 0.010);
+  // Swung-open hinged wrought-iron & oak-paneled Gothic gate leaves bolted to the jamb piers
   for (const xs of [-1, 1]) {
-    const gx = cxc + xs * (vhw - 0.14);
-    b.iron.addBox(gx, cy + 1.75, zH0 + 0.65, 0.08, 3.45, 1.22, 0, 1.2, 0.008);
-    for (let k = -2; k <= 2; k++) b.iron.addStrut([gx, cy + 0.04, zH0 + 0.65 + k * 0.24], [gx, cy + 3.45, zH0 + 0.65 + k * 0.24], 0.022, 0.022, 6);
+    const jambX = cxc + xs * (vhw + 0.06);
+    b.dressed.addBox(jambX, cy + 1.80, zH0 + 0.14, 0.24, 3.62, 0.34, 0, 1.8, 0.018);
+    b.dressed.addBox(jambX, cy + 0.14, zH0 + 0.14, 0.30, 0.28, 0.42, 0, 1.4, 0.014);
+    b.dressed.addBox(jambX, cy + 3.52, zH0 + 0.14, 0.30, 0.24, 0.42, 0, 1.4, 0.014);
+
+    const gx = cxc + xs * (vhw - 0.16);
+    const z0 = zH0 + 0.16;
+    const leafW = 1.28;
+    const z1 = z0 + leafW;
+    const zMid = (z0 + z1) * 0.5;
+    const y0 = cy + 0.05;
+    const yDado = cy + 0.96;
+    const yTop = cy + 3.38;
+    const hTot = yTop - y0;
+
+    // 3 heavy forged hinge pintles & wrap-around iron straps bolted directly into the stone jamb
+    for (const hy of [cy + 0.42, cy + 1.78, cy + 3.06]) {
+      b.iron.addStrut([jambX - xs * 0.04, hy, z0], [gx - xs * 0.02, hy, z0], 0.032, 0.032, 6);
+      b.iron.addBox(gx, hy, z0 + 0.24, 0.095, 0.085, 0.52, 0, 1.0, 0.008);
+      for (const rz of [z0 + 0.14, z0 + 0.30, z0 + 0.44]) {
+        b.brass.addStrut([gx - 0.052, hy, rz], [gx + 0.052, hy, rz], 0.012, 0.012, 6);
+      }
+    }
+    // Outer forged perimeter frame (hinge stile, meeting stile, horizontal rails)
+    b.iron.addBox(gx, y0 + hTot * 0.5, z0, 0.08, hTot, 0.08, 0, 1.2, 0.008);
+    b.iron.addBox(gx, y0 + hTot * 0.5, z1, 0.08, hTot, 0.08, 0, 1.2, 0.008);
+    for (const ry of [y0, yDado, cy + 1.78, cy + 2.58, yTop]) {
+      b.iron.addBox(gx, ry, zMid, 0.075, 0.07, leafW + 0.04, 0, 1.2, 0.008);
+    }
+    // Solid recessed dark-oak lower dado panel (cy + 0.08..0.94) with iron battens & rivets
+    b.ghTimber.addBox(gx, (y0 + yDado) * 0.5, zMid, 0.042, yDado - y0 - 0.06, leafW - 0.08, 0, 1.2, 0.006);
+    for (const frac of [0.33, 0.67]) {
+      const bz = z0 + frac * leafW;
+      b.iron.addBox(gx, (y0 + yDado) * 0.5, bz, 0.062, yDado - y0 - 0.04, 0.045, 0, 0.8, 0.004);
+      for (const ry of [y0 + 0.16, yDado - 0.16]) {
+        b.brass.addStrut([gx - 0.036, ry, bz], [gx + 0.036, ry, bz], 0.010, 0.010, 6);
+      }
+    }
+    // Open upper wrought-iron vertical bars (clearly see-through between bars!) + spear finials
+    const barCount = 5;
+    const barZs = [];
+    for (let k = 1; k <= barCount; k++) {
+      const bz = z0 + (k / (barCount + 1)) * leafW;
+      barZs.push(bz);
+      b.iron.addStrut([gx, yDado, bz], [gx, yTop + 0.14, bz], 0.020, 0.020, 6);
+      b.iron.addLathe(gx, yTop + 0.08, bz, [[0.020, 0], [0.032, 0.04], [0.006, 0.12]], 4, { smooth: false });
+      b.brass.addLathe(gx, cy + 1.75, bz, [[0.032, 0], [0.032, 0.06]], 6, { capTop: true });
+    }
+    // Decorative X-bracing in the top frieze (2.58..3.36) and middle band
+    const allZs = [z0 + 0.04, ...barZs, z1 - 0.04];
+    for (let i = 0; i < allZs.length - 1; i++) {
+      b.iron.addStrut([gx, cy + 2.60, allZs[i]], [gx, yTop - 0.02, allZs[i + 1]], 0.011, 0.011, 4);
+      b.iron.addStrut([gx, yTop - 0.02, allZs[i]], [gx, cy + 2.60, allZs[i + 1]], 0.011, 0.011, 4);
+    }
+    // Forged lockplate & hanging brass ring pull near the meeting stile on both faces
+    const ringZ = z1 - 0.22;
+    const ringY = cy + 1.38;
+    b.iron.addBox(gx, ringY + 0.06, ringZ, 0.08, 0.24, 0.12, 0, 0.8, 0.006);
+    for (const side of [-1, 1]) {
+      const rx = gx + side * 0.055;
+      b.brass.addStrut([gx, ringY + 0.09, ringZ], [rx + side * 0.015, ringY + 0.09, ringZ], 0.020, 0.020, 6);
+      const ringPts = Array.from({ length: 10 }, (_, i) => {
+        const a = (i / 10) * Math.PI * 2;
+        return [rx + side * 0.012, ringY + 0.02 + Math.sin(a) * 0.068, ringZ + Math.cos(a) * 0.068];
+      });
+      b.brass.addSweptTube(ringPts, 0.012, { sides: 5, closed: true });
+    }
+    colliders.push({ type: 'box', minX: gx - 0.09, maxX: gx + 0.09, minZ: z0 - 0.06, maxZ: z1 + 0.06, tag: 'crypt-entrance-gate' });
   }
   // Hermetic North wall (z = 34.00, pierced by sealed Catacomb Gate hw = 1.90, spring = -3.60, rise = 1.40, apex = -2.20 < -1.20!)
   const ghw = 1.90, gSpring = cy + 3.60, gRise = 1.40;
@@ -1082,9 +1211,9 @@ function buildDeepCrypt(b, colliders, candleSpots, lanternAnchors, brazierSpots)
     addWallRespond(b, px, cy, cSpring - 0.2, cSpring, zH0, 0.34);
     addWallRespond(b, px, cy, cSpring - 0.2, cSpring, zH1, 0.34);
   }
-  // 2 hanging lanterns down the central Crypt nave
-  addVaultLantern(b, lanternAnchors, cxc, cSpring + cRise - 0.04, 23.60, 1.45, 1.10);
-  addVaultLantern(b, lanternAnchors, cxc, cSpring + cRise - 0.04, 30.40, 1.45, 1.10);
+  // 2 unlit dark forged-iron hanging lanterns down the central Crypt nave
+  addVaultLantern(b, lanternAnchors, cxc, cSpring + cRise - 0.04, 23.60, 1.45, 1.10, false);
+  addVaultLantern(b, lanternAnchors, cxc, cSpring + cRise - 0.04, 30.40, 1.45, 1.10, false);
 
   // Central Grand Tomb of the First Castellan (z = 27.00, 2-step plinth + sarcophagus + sculpted greatsword + 4 braziers!)
   const tz = 27.00;
@@ -1100,19 +1229,15 @@ function buildDeepCrypt(b, colliders, candleSpots, lanternAnchors, brazierSpots)
     for (const zs of [-1, 1]) {
       addStandingBrazier(b, brazierSpots, cxc + xs * 1.42, cy + 0.36, tz + zs * 1.98, 1.05, colliders);
     }
-    candleSpots.push({ x: cxc + xs * 1.10, y: cy + 0.36, z: tz, h: 0.26, r: 0.028, halo: 0.28 });
-    candleSpots.push({ x: cxc + xs * 1.10, y: cy + 0.36, z: tz + 0.26, h: 0.19, r: 0.022, halo: 0.22 });
   }
 
-  // 4 smaller wall-tomb sarcophagi recessed along the East & West Crypt aisles
+  // 4 smaller wall-tomb sarcophagi recessed along the East & West Crypt aisles (kept bare — no candles)
   for (const xs of [-1, 1]) {
     const sx = cxc + xs * (hhw - 0.88);
     for (const sz of [24.80, 29.20]) {
       b.dressed.addBox(sx, cy + 0.12, sz, 1.38, 0.28, 2.32, 0, 1.6, 0.02);
       b.ghCryptStone.addBox(sx, cy + 0.56, sz, 1.02, 0.64, 1.98, 0, 1.6, 0.025);
       b.dressed.addBox(sx, cy + 0.94, sz, 1.14, 0.16, 2.12, 0, 1.6, 0.025);
-      candleSpots.push({ x: sx - xs * 0.36, y: cy + 1.02, z: sz - 0.68, h: 0.20, r: 0.022, halo: 0.22 });
-      candleSpots.push({ x: sx - xs * 0.36, y: cy + 1.02, z: sz + 0.68, h: 0.24, r: 0.024, halo: 0.24 });
       colliders.push({ type: 'box', minX: sx - 0.72, maxX: sx + 0.72, minZ: sz - 1.20, maxZ: sz + 1.20 });
     }
   }
@@ -1222,23 +1347,28 @@ export function buildGreatHall(b, colliders, candleSpots, lanternAnchors, rng) {
   b.brass.addStrut([G.LAND_X1 + 0.04, ly + 0.020, zc - G.CARPET_UPPER_HW - 0.05], [G.LAND_X1 + 0.04, ly + 0.020, zc + G.CARPET_UPPER_HW + 0.05], 0.016, 0.016, 6);
 
   const landArch = samplePointedArch(G.LAND_HW, G.LAND_SPRING, G.LAND_RISE, 14, 0.86);
-  const landTopFn = (u) => G.LAND_SPRING + G.LAND_RISE * pointedArchY(Math.min(1, Math.abs(u) / G.LAND_HW), 0.86);
+  const landTopFn = (u) => G.LAND_SPRING + G.LAND_RISE * pointedArchY(Math.min(1, Math.abs(u) / G.LAND_HW), 0.86) + 0.32;
+  const landExtHW = G.LAND_HW + 0.62;
+  const landEaveY = G.LAND_SPRING + 0.24;
+  const landRidgeY = G.LAND_SPRING + G.LAND_RISE + 0.65;
+  const landGableFn = (u) => landEaveY + (landRidgeY - landEaveY) * Math.max(0, 1 - Math.abs(u) / landExtHW);
   addPiercedArchWall(b, (u, y, d) => [G.LAND_X0 + d, y, zc + u], [-1, 0, 0], [1, 0, 0], [0, 0, 1], {
     uMin: -G.LAND_HW, uMax: G.LAND_HW, yBot: ly, yTopFn: landTopFn,
     openHW: G.STAIR_HW, openYBot: ly, openSpring: ly + G.STAIR_SPRING, openRise: G.STAIR_RISE,
-    wallT: 0.62, extOffset: 0.62, withTrim: true, withJambs: false,
+    wallT: 0.62, extOffset: 0.62, extTopFnOverride: landGableFn,
+    withTrim: true, withJambs: false, centerOffset: 0.86,
   });
   for (const zs of [-1, 1]) {
     const wz = zc + zs * G.LAND_HW;
     addPiercedArchWall(b, (u, y, d) => [lMid + u, y, wz + zs * d], [0, 0, -zs], [0, 0, zs], [1, 0, 0], {
       uMin: -lLen * 0.5, uMax: lLen * 0.5, yBot: ly, yTopFn: G.LAND_SPRING,
       openHW: 0.82, openYBot: ly + 1.18, openSpring: ly + 3.05, openRise: 1.05,
-      wallT: 0.62, withGlass: true, withTrim: true, withExtTrim: true,
+      wallT: 0.62, extOffsetL: 0.04, extOffsetR: 0.62, withGlass: true, withTrim: true, withExtTrim: true,
     });
     b.ghRoofSlate.addQuad(
-      [G.LAND_X1, G.LAND_SPRING + 0.24, wz + zs * 0.62], [G.LAND_X0, G.LAND_SPRING + 0.24, wz + zs * 0.62],
-      [G.LAND_X0, G.LAND_SPRING + G.LAND_RISE + 0.65, zc], [G.LAND_X1, G.LAND_SPRING + G.LAND_RISE + 0.65, zc],
-      [0, 0.72, zs * 0.68], [[0, 0], [2.0, 0], [2.0, 2.0], [0, 2.0]],
+      [G.LAND_X1 - 0.04, landEaveY, wz + zs * 0.62], [G.LAND_X0 + 0.68, landEaveY, wz + zs * 0.62],
+      [G.LAND_X0 + 0.68, landRidgeY, zc], [G.LAND_X1 - 0.04, landRidgeY, zc],
+      [0, 0.72, zs * 0.68], [[0, 0], [2.2, 0], [2.2, 2.0], [0, 2.0]],
     );
   }
   for (let i = 0; i < landArch.length - 1; i++) {

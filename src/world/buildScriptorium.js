@@ -803,27 +803,80 @@ export function buildScriptorium(scene, b, mats, colliders, candleSpots, rng) {
   colliders.push(archiveCollider);
 
   // Carved Gothic relic lectern inside the archive vault (stone plinth, oak shaft,
-  // slanted reading desk, draped crimson velvet, tilted illuminated codex & wax seal).
+  // slanted reading desk with solid front book-lip, continuous draped crimson velvet
+  // with gold trim, tilted illuminated codex, level wedge candle-stand & angled wax seal).
   const lz = 2.83;
   b.dressed.addLathe(a.x, 0, lz, [[0.38, 0], [0.36, 0.10], [0.28, 0.18], [0.24, 0.24]], 8, { smooth: false, capTop: true });
   b.wood.addLathe(a.x, 0.22, lz, [[0.18, 0], [0.13, 0.12], [0.12, 0.56], [0.22, 0.68], [0.26, 0.72]], 8, { smooth: false, capTop: true });
   b.brass.addLathe(a.x, 0.54, lz, [[0.135, 0], [0.155, 0.025], [0.135, 0.05]], 8, { capTop: true });
-  // Slanted oak reading desk facing +Z (tiltX = +0.32 rad) built via direct tilted box
+  // Slanted oak reading desk facing +Z (tiltX = +0.32 rad)
   const tilt = 0.32, ct = Math.cos(tilt), st = Math.sin(tilt);
   const deskPt = (lx, ly, lzz) => [a.x + lx, 0.99 + ly * ct - lzz * st, lz + ly * st + lzz * ct];
-  b.wood.addQuad(deskPt(-0.34, 0, -0.24), deskPt(0.34, 0, -0.24), deskPt(0.34, 0, 0.24), deskPt(-0.34, 0, 0.24), [0, ct, st], [[0, 0], [1, 0], [1, 1], [0, 1]]);
-  b.wood.addQuad(deskPt(-0.34, -0.04, 0.24), deskPt(0.34, -0.04, 0.24), deskPt(0.34, -0.04, -0.24), deskPt(-0.34, -0.04, -0.24), [0, -ct, -st]);
-  b.wood.addQuad(deskPt(-0.34, -0.04, 0.24), deskPt(0.34, -0.04, 0.24), deskPt(0.34, 0.02, 0.24), deskPt(-0.34, 0.02, 0.24), [0, -st, ct]);
-  b.wood.addQuad(deskPt(-0.34, -0.04, -0.24), deskPt(0.34, -0.04, -0.24), deskPt(0.34, 0, -0.24), deskPt(-0.34, 0, -0.24), [0, st, -ct]);
-  b.wood.addQuad(deskPt(-0.34, -0.04, -0.24), deskPt(-0.34, -0.04, 0.24), deskPt(-0.34, 0, 0.24), deskPt(-0.34, 0, -0.24), [-1, 0, 0]);
-  b.wood.addQuad(deskPt(0.34, -0.04, 0.24), deskPt(0.34, -0.04, -0.24), deskPt(0.34, 0, -0.24), deskPt(0.34, 0, 0.24), [1, 0, 0]);
-  b.velvet.addQuad(deskPt(-0.18, 0.004, -0.22), deskPt(0.18, 0.004, -0.22), deskPt(0.18, 0.004, 0.23), deskPt(-0.18, 0.004, 0.23), [0, ct, st], [[0, 0], [1, 0], [1, 1], [0, 1]]);
-  b.velvet.addQuad(deskPt(-0.17, -0.01, 0.248), deskPt(0.17, -0.01, 0.248), [a.x + 0.16, 0.62, lz + 0.26], [a.x - 0.16, 0.62, lz + 0.26], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
-  buildOpenGrimoire(b, a.x, 1.01, lz, 0, tilt, 0.58);
-  // Small round brass-and-wax seal & side sanctuary candle
-  b.velvet.addLathe(a.x + 0.22, 0.94, lz + 0.14, [[0.036, 0], [0.038, 0.012], [0.030, 0.018]], 10, { capTop: true });
-  b.brass.addLathe(a.x - 0.24, 1.00, lz - 0.12, [[0.055, 0], [0.022, 0.04], [0.018, 0.14], [0.042, 0.16]], 8, { capTop: true });
-  candleSpots.push({ x: a.x - 0.24, y: 1.16, z: lz - 0.12, h: 0.18, r: 0.022, halo: 0.24 });
+  const nUp = [0, ct, st], nDn = [0, -ct, -st], nFwd = [0, -st, ct], nBack = [0, st, -ct];
+  const addTiltedBox = (gb, x0, x1, y0, y1, z0, z1) => {
+    gb.addQuad(deskPt(x0, y1, z0), deskPt(x1, y1, z0), deskPt(x1, y1, z1), deskPt(x0, y1, z1), nUp, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    gb.addQuad(deskPt(x0, y0, z1), deskPt(x1, y0, z1), deskPt(x1, y0, z0), deskPt(x0, y0, z0), nDn);
+    gb.addQuad(deskPt(x0, y0, z1), deskPt(x1, y0, z1), deskPt(x1, y1, z1), deskPt(x0, y1, z1), nFwd);
+    gb.addQuad(deskPt(x0, y0, z0), deskPt(x1, y0, z0), deskPt(x1, y1, z0), deskPt(x0, y1, z0), nBack);
+    gb.addQuad(deskPt(x0, y0, z0), deskPt(x0, y0, z1), deskPt(x0, y1, z1), deskPt(x0, y1, z0), [-1, 0, 0]);
+    gb.addQuad(deskPt(x1, y0, z1), deskPt(x1, y0, z0), deskPt(x1, y1, z0), deskPt(x1, y1, z1), [1, 0, 0]);
+  };
+  // Main oak slab (y in [-0.04, 0]) + solid 6-sided front book-stop rail (z in [0.215, 0.245], y in [0, 0.024])
+  addTiltedBox(b.wood, -0.35, 0.35, -0.04, 0.0, -0.24, 0.245);
+  addTiltedBox(b.wood, -0.35, 0.35, 0.0, 0.024, 0.215, 0.245);
+  // Continuous crimson velvet runner draped strictly ABOVE the desk & cleanly over both edges (no clipping!)
+  const vw = 0.175;
+  const vPts = [
+    deskPt(0, -0.055, -0.254),
+    deskPt(0, 0.010, -0.252),
+    deskPt(0, 0.010, 0.208),
+    deskPt(0, 0.032, 0.214),
+    deskPt(0, 0.032, 0.254),
+    deskPt(0, -0.018, 0.258),
+    [a.x, 0.62, lz + 0.268],
+  ];
+  for (let i = 0; i < vPts.length - 1; i++) {
+    const [, y0, z0] = vPts[i], [, y1, z1] = vPts[i + 1];
+    const dy = y1 - y0, dz = z1 - z0, len = Math.hypot(dy, dz) || 1;
+    // Outward normal for cloth strip advancing in +Z / -Y
+    const ny = dz / len, nz = -dy / len;
+    b.velvet.addQuad([a.x - vw, y0, z0], [a.x + vw, y0, z0], [a.x + vw, y1, z1], [a.x - vw, y1, z1], [0, ny, nz], [[0, 0], [1, 0], [1, len * 2.5], [0, len * 2.5]]);
+    b.velvet.addQuad([a.x + vw, y0 - ny * 0.004, z0 - nz * 0.004], [a.x - vw, y0 - ny * 0.004, z0 - nz * 0.004],
+      [a.x - vw, y1 - ny * 0.004, z1 - nz * 0.004], [a.x + vw, y1 - ny * 0.004, z1 - nz * 0.004], [0, -ny, -nz]);
+  }
+  // Gold hem bar along the bottom of the velvet hanging
+  b.brass.addBox(a.x, 0.625, lz + 0.268, vw * 2.02, 0.018, 0.010, 0, 1.0, 0.002);
+  // Open illuminated codex resting strictly atop the velvet runner (cover thickness 0.014 -> rests at ly = +0.012)
+  const [gx, gy, gz] = deskPt(0, 0.026, -0.005);
+  buildOpenGrimoire(b, gx, gy, gz, 0, tilt, 0.56);
+  // Round crimson wax seal lying flush along the slanted oak desk (no awkward clipping!)
+  const sealCx = 0.255, sealCz = 0.105, sealR = 0.036, sealH = 0.014, sealSegs = 10;
+  for (let i = 0; i < sealSegs; i++) {
+    const a0 = (i / sealSegs) * Math.PI * 2, a1 = ((i + 1) / sealSegs) * Math.PI * 2;
+    const x0 = sealCx + Math.cos(a0) * sealR, z0 = sealCz + Math.sin(a0) * sealR;
+    const x1 = sealCx + Math.cos(a1) * sealR, z1 = sealCz + Math.sin(a1) * sealR;
+    const am = (a0 + a1) * 0.5;
+    const sn = [Math.cos(am), -Math.sin(am) * st, Math.sin(am) * ct];
+    const x0i = sealCx + Math.cos(a0) * (sealR * 0.35), z0i = sealCz + Math.sin(a0) * (sealR * 0.35);
+    const x1i = sealCx + Math.cos(a1) * (sealR * 0.35), z1i = sealCz + Math.sin(a1) * (sealR * 0.35);
+    b.velvet.addQuad(deskPt(x0, 0.001, z0), deskPt(x1, 0.001, z1), deskPt(x1, sealH, z1), deskPt(x0, sealH, z0), sn);
+    b.velvet.addQuad(deskPt(x0i, sealH + 0.002, z0i), deskPt(x0, sealH, z0), deskPt(x1, sealH, z1), deskPt(x1i, sealH + 0.002, z1i), nUp);
+    b.brass.addQuad(deskPt(x0i * 0.999, sealH + 0.0025, z0i * 0.999), deskPt(sealCx + Math.cos(a0) * 0.004, sealH + 0.003, sealCz + Math.sin(a0) * 0.004),
+      deskPt(sealCx + Math.cos(a1) * 0.004, sealH + 0.003, sealCz + Math.sin(a1) * 0.004), deskPt(x1i * 0.999, sealH + 0.0025, z1i * 0.999), nUp);
+  }
+  // Level wedge oak candle-stand embedded flush into the slanted upper-left corner so the candlestick sits strictly horizontal
+  const cwX0 = a.x - 0.315, cwX1 = a.x - 0.195, cwZ0 = lz - 0.20, cwZ1 = lz - 0.075;
+  const cwTopY = 1.062;
+  const deskYAtZ = (wz) => 0.99 - (wz - lz) * Math.tan(tilt);
+  const by0 = deskYAtZ(cwZ0) - 0.008, by1 = deskYAtZ(cwZ1) - 0.008;
+  b.wood.addQuad([cwX0, cwTopY, cwZ0], [cwX1, cwTopY, cwZ0], [cwX1, cwTopY, cwZ1], [cwX0, cwTopY, cwZ1], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  b.wood.addQuad([cwX0, by1, cwZ1], [cwX1, by1, cwZ1], [cwX1, cwTopY, cwZ1], [cwX0, cwTopY, cwZ1], [0, 0, 1]);
+  b.wood.addQuad([cwX1, by0, cwZ0], [cwX0, by0, cwZ0], [cwX0, cwTopY, cwZ0], [cwX1, cwTopY, cwZ0], [0, 0, -1]);
+  b.wood.addQuad([cwX0, by0, cwZ0], [cwX0, by1, cwZ1], [cwX0, cwTopY, cwZ1], [cwX0, cwTopY, cwZ0], [-1, 0, 0]);
+  b.wood.addQuad([cwX1, by1, cwZ1], [cwX1, by0, cwZ0], [cwX1, cwTopY, cwZ0], [cwX1, cwTopY, cwZ1], [1, 0, 0]);
+  const cMidX = (cwX0 + cwX1) * 0.5, cMidZ = (cwZ0 + cwZ1) * 0.5;
+  b.brass.addLathe(cMidX, cwTopY, cMidZ, [[0.048, 0], [0.020, 0.036], [0.016, 0.125], [0.038, 0.145]], 8, { capTop: true });
+  candleSpots.push({ x: cMidX, y: cwTopY + 0.145, z: cMidZ, h: 0.15, r: 0.020, halo: 0.22 });
   colliders.push({ type: 'circle', x: a.x, z: lz, r: 0.40, tag: 'scriptorium-archive-lectern' });
 
   // Small wind-blown scraps. Rejection sampling keeps every sheet out of

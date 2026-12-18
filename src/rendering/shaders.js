@@ -618,6 +618,12 @@ export function registerShaders() {
     varying vec2 vUV;
     varying vec3 vNormal;
 
+    float sgHash(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+
     void main() {
       if (uClipY > 0.5 && vWorldPos.y < -0.02) discard;
       vec2 uv = vUV;
@@ -733,17 +739,36 @@ export function registerShaders() {
       // Add subtle cool nocturnal frost sheen along pane edges
       jewel += vec3(0.14, 0.22, 0.36) * fres * (1.0 - lead);
 
-      // Leadwork stays deep charcoal-obsidian with faint warm candlelight rim
-      vec3 col = mix(jewel, vec3(0.03, 0.032, 0.045), lead);
+      // Composite stained glass over a self-contained nocturnal sky + moon glow + distant
+      // twinkling stars and emit alpha = 1.0 (with depth write ON) so cathedral leaded glass
+      // retains its starlit translucency while never letting distant wing windows or candle
+      // flames from other parts of the castle bleed through!
+      float skyH = clamp(viewDir.y * 0.85 + 0.18, 1e-4, 1.0);
+      vec3 nightSky = mix(vec3(0.055, 0.095, 0.20), vec3(0.015, 0.025, 0.065), pow(skyH, 0.72));
+      float moonGlow = pow(max(dot(viewDir, normalize(uMoonSkyDir)), 1e-4), 10.0);
+      nightSky += vec3(0.32, 0.44, 0.68) * moonGlow * 0.75;
+      // Crisp twinkling star specks viewed through pale diamond panes (horizon-faded)
+      vec2 sUv = vec2(atan(viewDir.z, viewDir.x + 1e-5) * 0.6366, asin(clamp(viewDir.y, -1.0, 1.0)) * 0.6366) * 28.0;
+      vec2 sId = floor(sUv);
+      vec2 sGv = fract(sUv) - 0.5;
+      float sh = sgHash(sId);
+      if (sh > 0.965 && viewDir.y > -0.05) {
+        vec2 sOff = vec2(sgHash(sId + 3.1), sgHash(sId + 7.9)) - 0.5;
+        float sd = length(sGv - sOff * 0.55);
+        float tw = 0.58 + 0.42 * sin(uTime * (1.5 + fract(sh * 53.0) * 2.5) + sh * 90.0);
+        float st = (1.0 - smoothstep(0.02, 0.18, sd)) * tw * smoothstep(-0.05, 0.18, viewDir.y);
+        nightSky += vec3(0.82, 0.88, 1.0) * st * 0.95;
+      }
 
-      // Pale clear diamond panes become mostly transparent so REAL stars & moon shine through!
-      // Saturated colored panes stay richer translucent jewel glass; leadwork is ~0.96 opaque.
+      // Pale clear panes show more starlit indigo sky; saturated jewel panes stay richly tinted.
       float clearPane = smoothstep(0.16, 0.04, sat) * smoothstep(0.22, 0.55, luma);
-      float glassAlpha = mix(0.62, 0.24, clearPane);
-      if (uIsRose > 0.5) glassAlpha = mix(0.76, 0.38, clearPane);
-      float alpha = mix(glassAlpha, 0.96, lead);
+      float glassMix = mix(0.78, 0.42, clearPane);
+      if (uIsRose > 0.5) glassMix = mix(0.84, 0.52, clearPane);
+      vec3 paneCol = mix(nightSky, jewel, glassMix);
+      // Leadwork stays deep charcoal-obsidian silhouette
+      vec3 col = mix(paneCol, vec3(0.028, 0.030, 0.042), lead);
 
-      gl_FragColor = vec4(col, alpha);
+      gl_FragColor = vec4(col, 1.0);
     }
   `;
 
