@@ -2,6 +2,7 @@ import { Color4, Engine, FreeCamera, Scene, Vector3 } from '@babylonjs/core';
 import { ARCH, RETRO_PRESETS } from './config.js';
 import { DungeonSynthAudio } from './audio/dungeonSynth.js';
 import { WalkController } from './gameplay/controller.js';
+import { findNearestTarget } from './gameplay/proximity.js';
 import { RetroPipeline } from './rendering/retroPost.js';
 import { buildCastleScene, getZoneName } from './world/buildScene.js';
 
@@ -62,6 +63,7 @@ function boot() {
   const proximity = $('proximity');
   const zoneLabel = $('zone-label');
   const discoverCount = $('discover-count');
+  discoverCount.textContent = `0 / ${world.interactables.length}`;
   const toast = $('toast');
   const loreModal = $('lore-modal');
   const loreKicker = $('lore-kicker');
@@ -74,7 +76,7 @@ function boot() {
 
   let playing = false;
   let activeLore = null;
-  let nearestItem = null;
+  let nearestTarget = null;
   let pulseBoost = 0;
   let toastTimer = null;
 
@@ -87,6 +89,22 @@ function boot() {
       toast.classList.remove('show');
       setTimeout(() => { toast.hidden = true; }, 350);
     }, 2400);
+  }
+
+  function activateNearest() {
+    if (!nearestTarget) return;
+    const { kind, item } = nearestTarget;
+    if (kind === 'action') {
+      item.activate?.({
+        player: { x: controller.posX, z: controller.posZ, radius: ARCH.PLAYER_R },
+        audio,
+        toast: showToast,
+      });
+      // Do not activate the same stale target twice before the next proximity update.
+      nearestTarget = null;
+    } else {
+      openLore(item);
+    }
   }
 
   function updatePreset() {
@@ -214,8 +232,8 @@ function boot() {
   loreClose.addEventListener('click', closeLore);
 
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyE' && playing && !activeLore && nearestItem) {
-      openLore(nearestItem);
+    if (e.code === 'KeyE' && !e.repeat && playing && !activeLore && nearestTarget) {
+      activateNearest();
     } else if (e.code === 'Escape' && activeLore) {
       closeLore();
     } else if (e.code === 'Escape' && !audioPanel.hidden) {
@@ -245,7 +263,7 @@ function boot() {
   bindTouch($('touch-fwd'), 1);
   bindTouch($('touch-back'), -1);
   canvas.addEventListener('dblclick', () => {
-    if (playing && !activeLore && nearestItem) openLore(nearestItem);
+    if (playing && !activeLore && nearestTarget) activateNearest();
   });
 
   // Fade out loading veil once textures & first frame are ready
@@ -272,7 +290,14 @@ function boot() {
 
     pulseBoost = Math.max(0, pulseBoost - dt * 0.45);
     controller.update(t, dt);
-    world.update(t, dt, camera.position, pulseBoost);
+    const worldEvents = world.update(t, dt, camera.position, pulseBoost) || [];
+    for (const event of worldEvents) {
+      if (event === 'press-print') audio.playScriptorium('page');
+      if (event === 'archive-open') {
+        audio.playScriptorium('archive');
+        showToast('ПРОТИВОВЕС ПОДНЯЛ РЕШЁТКУ · АРХИВ ОТКРЫТ');
+      }
+    }
     retro.update(t);
 
     if (playing && !activeLore) {
@@ -284,25 +309,22 @@ function boot() {
         zoneLabel.textContent = zone;
       }
 
-      // Find nearest inspectable landmark within radius
-      let best = null;
-      let bestD = Infinity;
-      const fwd = controller.getForward();
-      for (const item of world.interactables) {
-        const dx = item.x - px, dz = item.z - pz;
-        const d = Math.hypot(dx, dz);
-        if (d < item.radius) {
-          const dot = (dx * fwd.x + dz * fwd.z) / (d || 1);
-          if (dot > 0.15 && d < bestD) {
-            best = item;
-            bestD = d;
-          }
-        }
-      }
-      nearestItem = best;
+      // One proximity system for archive entries and physical mechanism actions.
+      nearestTarget = findNearestTarget({
+        interactables: world.interactables,
+        actions: world.actions,
+        x: px,
+        z: pz,
+        forward: controller.getForward(),
+      });
+      const best = nearestTarget?.item;
       if (best) {
-        const mark = best.discovered ? ' ✦' : '';
-        proximity.innerHTML = `<span class="prox-key">E</span> ${best.prompt}${mark}`;
+        const mark = nearestTarget.kind === 'lore' && best.discovered ? ' ✦' : '';
+        const prompt = typeof best.prompt === 'function' ? best.prompt() : best.prompt;
+        const key = document.createElement('span');
+        key.className = 'prox-key';
+        key.textContent = 'E';
+        proximity.replaceChildren(key, document.createTextNode(` ${prompt}${mark}`));
         proximity.classList.add('visible');
         document.body.classList.add('has-target');
       } else {
@@ -310,6 +332,7 @@ function boot() {
         document.body.classList.remove('has-target');
       }
     } else {
+      nearestTarget = null;
       proximity.classList.remove('visible');
       document.body.classList.remove('has-target');
     }

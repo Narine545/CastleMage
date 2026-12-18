@@ -10,6 +10,35 @@ import { buildGreatHall } from './buildGreatHall.js';
 import { buildHall } from './buildHall.js';
 import { buildLightingProps } from './buildLightingProps.js';
 import { buildObservatory } from './buildObservatory.js';
+import { buildScriptorium } from './buildScriptorium.js';
+import { isPointInScriptorium, SCRIPTORIUM } from './scriptoriumState.js';
+
+/** World-space interaction anchors shared by the scene and navigation tests. */
+export const LORE_ANCHORS = {
+  grimoire: { x: 0.0, y: ARCH.DAIS_Y + 1.35, z: 7.65, radius: 2.35 },
+  telescope: { x: 2.95, y: 1.55, z: -0.15, radius: 2.25 },
+  hearth: { x: -2.28, y: 0.85, z: -0.78, radius: 2.15 },
+  alchemy: { x: -0.55, y: 1.05, z: 4.55, radius: 2.25 },
+  basin: { x: 3.45, y: 1.15, z: -6.45, radius: 2.25 },
+  fountain: { x: 0.0, y: 1.25, z: -22.20, radius: 3.10 },
+  moontree: { x: 0.0, y: 1.65, z: -27.15, radius: 2.75 },
+  herbarium: { x: 6.25, y: 1.10, z: -22.20, radius: 2.55 },
+  gate_west: { x: -13.90, y: 1.55, z: -12.85, radius: 2.65 },
+  gate_east: { x: 14.10, y: 1.55, z: -12.85, radius: 2.55 },
+  viaduct: { x: 24.40, y: 1.35, z: -12.20, radius: 2.85 },
+  armillary: { x: 39.80, y: 2.10, z: -12.20, radius: 3.35 },
+  astrolabe_clock: { x: 44.30, y: 1.35, z: -12.20, radius: 2.55 },
+  great_stairs: { x: -27.20, y: 3.25, z: -8.20, radius: 2.85 },
+  banquet_hall: { x: -40.20, y: 1.15, z: -10.55, radius: 2.85 },
+  great_hearths: { x: -39.92, y: 1.65, z: -4.95, radius: 3.20 },
+  ash_throne: { x: -51.60, y: 2.35, z: -12.20, radius: 3.45 },
+  crypt_gate: { x: -46.16, y: -5.60, z: 33.45, radius: 2.85 },
+  first_castellan: { x: -46.16, y: -5.55, z: 27.00, radius: 3.55 },
+  scriptorium_catalog: { x: -9.0, y: 1.10, z: 5.55, radius: 2.15 },
+  scriptorium_desks: { x: -9.90, y: 1.10, z: 7.55, radius: 2.35 },
+  scriptorium_press: { x: SCRIPTORIUM.press.x, y: 1.30, z: SCRIPTORIUM.press.z, radius: 2.05 },
+  sealed_archive: { x: -8.70, y: 1.20, z: 3.20, radius: 2.10 },
+};
 
 /**
  * Assemble the entire Nocturnal Chancel (Ночной придел) scene into batched draw calls,
@@ -81,11 +110,16 @@ export function buildCastleScene(scene) {
   // 2d. Build West Wing: Ascending Stairs, Upper Landing, «Великий Зал Пепла и Клятв» & Crypt Stairwell!
   const greatHall = buildGreatHall(builders, colliders, candleSpots, lanternAnchors, rng);
 
+  // 2e. Hidden western Scriptorium & Library. Its moving props own their colliders.
+  // A separate RNG keeps this prototype from changing the established wings' random layout.
+  const scriptorium = buildScriptorium(scene, builders, mats, colliders, candleSpots, createRng(0x5c821));
+
   // 3. Build exterior starry sky dome, distant silhouetted castle spires, mountains & ravens
   const exterior = buildExterior(scene, mats);
 
   // 4. Build chandeliers, floating candles, braziers, flames, halos, god rays, dust motes & flickering light rig
   const lighting = buildLightingProps(scene, builders, mats, windows, candleSpots, lanternAnchors, rng, [...observatory.brazierSpots, ...greatHall.brazierSpots]);
+  lighting.lightDefs.push(...scriptorium.lightDefs);
 
   // 5. Compile batched meshes and populate the planar floor MirrorTexture renderList!
   const meshes = {};
@@ -116,6 +150,7 @@ export function buildCastleScene(scene) {
     if (reflectedKeys.has(k)) mirror.renderList.push(m);
   }
   // Include sky, exterior spires, chandeliers, flames, halos, floating candles & armillary in floor reflection!
+  for (const mesh of scriptorium.reflectMeshes) mirror.renderList.push(mesh);
   if (exterior.skyDome) mirror.renderList.push(exterior.skyDome);
   if (exterior.silMesh) mirror.renderList.push(exterior.silMesh);
   for (const ch of lighting.chandeliers) {
@@ -135,32 +170,14 @@ export function buildCastleScene(scene) {
   }
 
   // 6. Inspectable landmark anchors (matching LORE_ENTRIES by id across Hall 1, Corridor & Conservatory)
-  const anchorMap = {
-    grimoire: { x: 0.0, y: ARCH.DAIS_Y + 1.35, z: 7.65, radius: 2.35 },
-    telescope: { x: 2.95, y: 1.55, z: -0.15, radius: 2.25 },
-    hearth: { x: -2.28, y: 0.85, z: -0.78, radius: 2.15 },
-    alchemy: { x: -2.35, y: 1.05, z: 4.55, radius: 2.25 },
-    basin: { x: 3.45, y: 1.15, z: -6.45, radius: 2.25 },
-    fountain: { x: 0.0, y: 1.25, z: -22.20, radius: 3.10 },
-    moontree: { x: 0.0, y: 1.65, z: -27.15, radius: 2.75 },
-    herbarium: { x: 6.25, y: 1.10, z: -22.20, radius: 2.55 },
-    gate_west: { x: -13.90, y: 1.55, z: -12.85, radius: 2.65 },
-    gate_east: { x: 14.10, y: 1.55, z: -12.85, radius: 2.55 },
-    viaduct: { x: 24.40, y: 1.35, z: -12.20, radius: 2.85 },
-    armillary: { x: 39.80, y: 2.10, z: -12.20, radius: 3.35 },
-    astrolabe_clock: { x: 44.30, y: 1.35, z: -12.20, radius: 2.55 },
-    great_stairs: { x: -27.20, y: 3.25, z: -8.20, radius: 2.85 },
-    banquet_hall: { x: -40.20, y: 1.15, z: -10.55, radius: 2.85 },
-    great_hearths: { x: -39.92, y: 1.65, z: -4.95, radius: 3.20 },
-    ash_throne: { x: -51.60, y: 2.35, z: -12.20, radius: 3.45 },
-    crypt_gate: { x: -46.16, y: -5.60, z: 33.45, radius: 2.85 },
-    first_castellan: { x: -46.16, y: -5.55, z: 27.00, radius: 3.55 },
-  };
+  const anchorMap = LORE_ANCHORS;
   const interactables = LORE_ENTRIES.map((entry) => ({
     ...entry,
     ...anchorMap[entry.id],
     discovered: false,
+    hidden: false,
   }));
+  scriptorium.bindLore(interactables);
 
   // 7. Per-frame animation & flickering light update
   function update(time, dt, cameraPos, pulseBoost = 0) {
@@ -240,7 +257,9 @@ export function buildCastleScene(scene) {
     if (lighting.lightDefs[17]) lighting.lightDefs[17].intensity *= (1.0 + pulseBoost * 0.65);
     if (lighting.lightDefs[25]) lighting.lightDefs[25].intensity *= (1.0 + pulseBoost * 0.72);
 
+    const scriptoriumEvents = scriptorium.update(dt);
     matLib.updateFrame(time, cameraPos, lighting.lightDefs, pulseBoost);
+    return scriptoriumEvents;
   }
 
   return {
@@ -248,11 +267,15 @@ export function buildCastleScene(scene) {
     meshes,
     colliders,
     interactables,
+    actions: scriptorium.actions,
+    scriptorium,
     update,
     stats: {
-      drawCalls: Object.keys(meshes).length + lighting.chandeliers.length * 6 + 12,
+      drawCalls: Object.keys(meshes).length + lighting.chandeliers.length * 6 + 12 + scriptorium.stats.dynamicDrawCalls,
       staticTriangles: totalTris,
       staticVertices: totalVerts,
+      dynamicTriangles: scriptorium.stats.dynamicTriangles,
+      dynamicDrawCalls: scriptorium.stats.dynamicDrawCalls,
       candles: candleSpots.length + 18 + 8 + 8 + 72 + lighting.floatingCandles.length,
     },
   };
@@ -262,6 +285,7 @@ export function buildCastleScene(scene) {
  * Determine evocative Russian room-zone label for HUD based on player position.
  */
 export function getZoneName(x, z) {
+  if (isPointInScriptorium(x, z)) return 'ЗАБРОШЕННЫЙ СКРИПТОРИЙ · БИБЛИОТЕКА';
   if (x < -15.4) {
     if (z > -3.2 && x < -37.0 && x > -56.0) {
       if (z >= 20.0) return 'НИЖНЯЯ УСЫПАЛЬНИЦА КАСТЕЛЯНОВ';

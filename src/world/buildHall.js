@@ -1,6 +1,7 @@
 import { ARCH } from '../config.js';
 import { naveVaultY, pointedArchY, samplePointedArch, wallFrame } from '../utils/archMath.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
+import { SCRIPTORIUM } from './scriptoriumState.js';
 
 /**
  * Helper: point along a clustered pier profile [radius, y]
@@ -521,29 +522,66 @@ export function buildHall(b, colliders) {
   }
 
   // ---------------------------------------------------------------------------
-  // 6. WEST WALL — SOLID MASONRY + CARVED FRIEZE + POINTED WALL-ARCH TYMPANA
+  // 6. WEST WALL — MASONRY, CARVED FRIEZE & THE SCRIPTORIUM PORTAL
   // ---------------------------------------------------------------------------
+  const portal = SCRIPTORIUM.portal;
+  const portalMinZ = portal.centerZ - portal.halfWidth;
+  const portalMaxZ = portal.centerZ + portal.halfWidth;
   for (const zc of ARCH.BAY_CENTERS_Z) {
     const z0 = zc - ARCH.BAY_LEN * 0.5;
     const z1 = zc + ARCH.BAY_LEN * 0.5;
-    const sub = 12;
-    const step = ARCH.BAY_LEN / sub;
-    for (let i = 0; i < sub; i++) {
-      const za = z0 + i * step, zb = za + step;
-      const ya = ARCH.SPRING_Y + ARCH.WALL_ARCH_RISE * pointedArchY(Math.abs((za - zc) / (ARCH.BAY_LEN * 0.5)), 0.9) + 0.18;
-      const yb = ARCH.SPRING_Y + ARCH.WALL_ARCH_RISE * pointedArchY(Math.abs((zb - zc) / (ARCH.BAY_LEN * 0.5)), 0.9) + 0.18;
-      b.ashlar.addQuad([-hw, 0, za], [-hw, 0, zb], [-hw, yb, zb], [-hw, ya, za], [1, 0, 0],
-        [[za / 2.6, 0], [zb / 2.6, 0], [zb / 2.6, yb / 2.6], [za / 2.6, ya / 2.6]]);
+    const topAt = (z) => ARCH.SPRING_Y + ARCH.WALL_ARCH_RISE * pointedArchY(Math.abs((z - zc) / (ARCH.BAY_LEN * 0.5)), 0.9) + 0.18;
+    const emitSolid = (za, zb, reverse = false) => {
+      const sub = Math.max(1, Math.ceil((zb - za) / (ARCH.BAY_LEN / 12)));
+      const step = (zb - za) / sub;
+      for (let i = 0; i < sub; i++) {
+        const a = za + i * step, c = a + step;
+        const ya = topAt(a), yb = topAt(c);
+        const uv = [[a / 2.6, 0], [c / 2.6, 0], [c / 2.6, yb / 2.6], [a / 2.6, ya / 2.6]];
+        b.ashlar.addQuad([-hw, 0, a], [-hw, 0, c], [-hw, yb, c], [-hw, ya, a], [1, 0, 0], uv);
+        if (reverse) {
+          // The Scriptorium can see these lower jambs obliquely from the west.
+          // Offset beyond the Hall stringcourses (which reach X=-5.02) so the
+          // reverse masonry neither disappears nor z-fights with those fittings.
+          b.ashlar.addQuad([-hw - 0.04, 0, a], [-hw - 0.04, 0, c], [-hw - 0.04, yb, c], [-hw - 0.04, ya, a], [-1, 0, 0], uv);
+        }
+      }
+    };
+
+    if (Math.abs(zc - 5.4) < 0.001) {
+      // Nothing is emitted across the walkable rectangular lower opening.
+      emitSolid(z0, portalMinZ, true);
+      emitSolid(portalMaxZ, z1, true);
+      const curve = samplePointedArch(portal.halfWidth, portal.springY, portal.rise, 12, 0.9)
+        .map(([u, y]) => [portal.centerZ + u, y]);
+      for (let i = 0; i < curve.length - 1; i++) {
+        const [za, ya] = curve[i], [zb, yb] = curve[i + 1];
+        const ta = topAt(za), tb = topAt(zb);
+        b.ashlar.addQuad([-hw, ya, za], [-hw, yb, zb], [-hw, tb, zb], [-hw, ta, za], [1, 0, 0],
+          [[za / 2.6, ya / 2.6], [zb / 2.6, yb / 2.6], [zb / 2.6, tb / 2.6], [za / 2.6, ta / 2.6]]);
+        // The addition is on the other side of this originally single-sided wall.
+        // Keep a reverse face on the throat side so back-face culling cannot erase
+        // the spandrel when the visitor looks back east from the Scriptorium. The
+        // 4 cm offset also clears the gallery course at X=-5.02.
+        b.ashlar.addQuad([-hw - 0.04, ya, za], [-hw - 0.04, yb, zb], [-hw - 0.04, tb, zb], [-hw - 0.04, ta, za], [-1, 0, 0],
+          [[za / 2.6, ya / 2.6], [zb / 2.6, yb / 2.6], [zb / 2.6, tb / 2.6], [za / 2.6, ta / 2.6]]);
+      }
+    } else {
+      emitSolid(z0, z1);
     }
-    // Carved frieze dado along lower west bay (split cleanly around fireplace jambs z in [-1.56, +1.56])
-    const fSpans = Math.abs(zc) > 0.5 ? [[z0 + 0.2, z1 - 0.2]] : [[z0 + 0.2, -1.56], [1.56, z1 - 0.2]];
+
+    // Dado is split around both the hearth and the new floor-level portal.
+    const fSpans = Math.abs(zc - 5.4) < 0.001
+      ? [[z0 + 0.2, portalMinZ], [portalMaxZ, z1 - 0.2]]
+      : Math.abs(zc) > 0.5 ? [[z0 + 0.2, z1 - 0.2]] : [[z0 + 0.2, -1.56], [1.56, z1 - 0.2]];
     for (const [fa, fb] of fSpans) {
+      if (fb - fa < 0.02) continue;
       b.frieze.addQuad([-hw + 0.025, 0.16, fa], [-hw + 0.025, 0.16, fb], [-hw + 0.025, 1.04, fb], [-hw + 0.025, 1.04, fa],
         [1, 0, 0], [[0, 0], [(fb - fa) / 1.65, 0], [(fb - fa) / 1.65, 1], [0, 1]]);
     }
   }
-  // West horizontal stringcourses (lower plinth & dado split cleanly around the center fireplace hearth!)
-  for (const [za, zb] of [[ARCH.SOUTH_Z, -1.52], [1.52, ARCH.NORTH_Z]]) {
+  // Lower stringcourses also stop at the portal; the gallery course is above it.
+  for (const [za, zb] of [[ARCH.SOUTH_Z, -1.52], [1.52, portalMinZ], [portalMaxZ, ARCH.NORTH_Z]]) {
     const len = zb - za, zm = (za + zb) * 0.5;
     b.dressed.addBox(-hw + 0.06, 0.08, zm, 0.16, 0.16, len, 0, 2.0, 0.02);
     b.dressed.addBox(-hw + 0.06, 1.08, zm, 0.16, 0.10, len, 0, 2.0, 0.02);

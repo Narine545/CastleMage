@@ -1,6 +1,8 @@
+import { SampleLayer } from './sampleLayer.js';
+
 /**
  * Generative Multi-Wing Web Audio Dungeon Synth & Spatial Ambience Engine.
- * Zero external audio files — synthesizes six seamlessly crossfading zones
+ * Procedural fallback with opt-in recorded slots — seven seamlessly crossfading zones
  * anchored around a shared D tonal center with two strictly independent buses:
  *
  *  - Music bus (`musicBus`): cassette-filtered (tapeLP) organ/choir pads, harp,
@@ -9,7 +11,7 @@
  *    heavy tape low-pass!) — Moondew Fountain water stream & sparkling droplets,
  *    roaring hearth fire bed & crackles (Hall 1 + twin Great Hall fireplaces),
  *    nocturnal tower wind, howling East Viaduct chasm gale, Observatory antique
- *    clockwork tick-tock, echoing subterranean Crypt drips, 5-surface footsteps,
+ *    clockwork tick-tock, echoing subterranean Crypt drips, 6-surface footsteps,
  *    and lore discovery chimes.
  */
 export class DungeonSynthAudio {
@@ -28,6 +30,7 @@ export class DungeonSynthAudio {
     this.waterGain = null;
     this.hearthBedGain = null;
     this.cryptWindGain = null;
+    this.scriptoriumAirGain = null;
     this.padBus = null;
     this.padFilter = null;
 
@@ -45,10 +48,14 @@ export class DungeonSynthAudio {
     this.obsMix = 0.0;       // Eclipse Observatory (far East)
     this.greatMix = 0.0;     // Great Hall of Ash & Oaths (West)
     this.cryptMix = 0.0;     // Sunken Crypt stairwell (NW of Great Hall)
+    this.scriptoriumMix = 0.0; // Hidden Scriptorium & Library (west of Hall 1)
     this.hearthProx = 0.55;  // Nearest hearth proximity (Hall 1 or twin Great Hall hearths)
     this.fountainProx = 0.0; // Conservatory fountain proximity (0, -22.2)
     this._lastX = 0;
     this._lastZ = 0;
+
+    // Optional recordings are opt-in; empty/failed slots always retain synthesis.
+    this.samples = new SampleLayer(this);
   }
 
   _buildImpulse(ctx, seconds = 4.2, decay = 2.3, damp = 0.72) {
@@ -298,7 +305,23 @@ export class DungeonSynthAudio {
     cs.connect(cbp).connect(cryptWindGain).connect(sfxRev);
     cs.start();
 
-    // --- Harmonic tables across all 6 zones (shared D tonal center) ---
+    // 5b. Close, dry air and faint parchment-room resonance in the hidden Scriptorium.
+    const scriptoriumAirGain = ctx.createGain();
+    scriptoriumAirGain.gain.value = 0.0001;
+    this.scriptoriumAirGain = scriptoriumAirGain;
+    const saSrc = ctx.createBufferSource();
+    saSrc.buffer = noiseBuf;
+    saSrc.loop = true;
+    const saFilter = ctx.createBiquadFilter();
+    saFilter.type = 'bandpass';
+    saFilter.frequency.value = 610;
+    saFilter.Q.value = 0.72;
+    saSrc.connect(saFilter).connect(scriptoriumAirGain);
+    scriptoriumAirGain.connect(sfxDry);
+    scriptoriumAirGain.connect(sfxRev);
+    saSrc.start();
+
+    // --- Harmonic tables across all 7 zones (shared D tonal center) ---
     const hallA = [
       [73.42, 110.0, 174.61, 220.0],   // Dm
       [58.27, 116.54, 174.61, 233.08], // Bb
@@ -378,7 +401,8 @@ export class DungeonSynthAudio {
       const om = this.obsMix;
       const gm = this.greatMix;
       const crm = this.cryptMix;
-      const hm = Math.max(0, 1.0 - cm - vm - om - gm - crm);
+      const sm = this.scriptoriumMix;
+      const hm = Math.max(0, 1.0 - cm - vm - om - gm - crm - sm);
       const bar = Math.floor(this.step / 8) % 4;
       const useB = Math.floor(this.step / 32) % 2 === 1;
 
@@ -391,6 +415,7 @@ export class DungeonSynthAudio {
         else if (om > 0.45) { ch = (useB ? obsB : obsA)[bar]; detune = 1.0026; glide = 1.9; }
         else if (vm > 0.45) { ch = viaA[bar]; detune = 1.004; }
         else if (cm > 0.5) { ch = (useB ? consB : consA)[bar]; detune = 1.0032; }
+        else if (sm > 0.45) { ch = [73.42, 110.0, 146.83, 174.61]; detune = 1.005; glide = 2.2; }
 
         for (let i = 0; i < 4; i++) {
           this.padOscs[i][0].frequency.setTargetAtTime(ch[i], now, glide);
@@ -442,6 +467,17 @@ export class DungeonSynthAudio {
         if ((this.step % 16 === 6 || this.step % 16 === 12) && Math.random() < 0.58) {
           const f = consScale[(useB ? [4, 7, 5, 2] : [2, 5, 7, 8])[bar]];
           this._flute(f * (this.step % 16 === 12 ? 1.5 : 1.0), now, 0.021 * cm, 4.0);
+        }
+      }
+
+      // Scriptorium: sparse, old-sounding celesta and a distant copying-desk tap.
+      if (sm > 0.15 && this.samples.getRecordedWeight('scriptorium', 'music') < 0.08) {
+        if (this.step % 4 === 2 && Math.random() < 0.58) {
+          const notes = [293.66, 349.23, 440.0, 523.25, 587.33];
+          this._celesta(notes[(this.step / 2 | 0) % notes.length], now, 0.026 * sm, 3.8, false);
+        }
+        if (this.step % 16 === 11 && Math.random() < 0.42) {
+          this._pluck(146.83, now, 0.022 * sm, 1.8, true);
         }
       }
 
@@ -516,6 +552,16 @@ export class DungeonSynthAudio {
     this.greatMix = westGate * (1.0 - inCrypt);
     this.consMix = sm(-11.8, -15.6, z) * (1.0 - eastGate) * (1.0 - westGate);
 
+    const inRect = (px, pz, minX, maxX, minZ, maxZ) =>
+      sm(minX - 0.45, minX + 0.45, px) * (1 - sm(maxX - 0.45, maxX + 0.45, px)) *
+      sm(minZ - 0.45, minZ + 0.45, pz) * (1 - sm(maxZ - 0.45, maxZ + 0.45, pz));
+    const scriptoriumRoom = inRect(x, z, -13.2, -6.5, 2.1, 8.6);
+    const scriptoriumThroat = inRect(x, z, -6.5, -5.0, 4.45, 6.25);
+    this.scriptoriumMix = Math.max(scriptoriumRoom, scriptoriumThroat);
+    this.samples.setZone('scriptorium', this.scriptoriumMix);
+    const recordedMusic = this.samples.getRecordedWeight('scriptorium', 'music');
+    const recordedAmbience = this.samples.getRecordedWeight('scriptorium', 'sfx');
+
     const corrCenter = Math.max(0, 1 - Math.abs(z + 12.2) / 3.0) * Math.min(1, Math.abs(x) / 8.0) * (1.0 - eastGate) * (1.0 - westGate);
 
     // Hearth emitters: Hall 1 (-4.5, 0) + Great Hall North (-39.92, -3.6) & South (-39.92, -20.8)
@@ -538,7 +584,10 @@ export class DungeonSynthAudio {
       590 + this.consMix * 220 - corrCenter * 70 - this.viaMix * 55 + this.obsMix * 310 + this.greatMix * 95 - this.cryptMix * 280,
       now, 1.1,
     );
-    this.padBus.gain.setTargetAtTime(0.125 + this.greatMix * 0.025 - this.cryptMix * 0.03, now, 1.0);
+    this.padBus.gain.setTargetAtTime(
+      (0.125 + this.greatMix * 0.025 - this.cryptMix * 0.03) * (1 - this.scriptoriumMix * 0.45) * (1 - recordedMusic),
+      now, 1.0,
+    );
     this.windGain.gain.setTargetAtTime(
       0.082 - this.consMix * 0.028 + corrCenter * 0.018 + this.viaMix * 0.095 - this.obsMix * 0.025 - this.greatMix * 0.018 - this.cryptMix * 0.055,
       now, 0.75,
@@ -547,6 +596,7 @@ export class DungeonSynthAudio {
     this.waterGain.gain.setTargetAtTime(0.0001 + this.fountainProx * 0.175, now, 0.55);
     this.hearthBedGain.gain.setTargetAtTime(0.0001 + this.hearthProx * 0.125, now, 0.55);
     this.cryptWindGain.gain.setTargetAtTime(0.0001 + this.cryptMix * 0.11, now, 0.75);
+    this.scriptoriumAirGain.gain.setTargetAtTime(0.0001 + this.scriptoriumMix * 0.032 * (1 - recordedAmbience), now, 0.65);
   }
 
   _pluck(freq, t, vol, dur, toSfx = false) {
@@ -727,6 +777,7 @@ export class DungeonSynthAudio {
       this._init();
       this.enabled = true;
       this.ctx.resume?.().catch(() => {});
+      this.samples.unlock().catch(() => {});
       this.master.gain.setTargetAtTime(0.46, this.ctx.currentTime, 0.25);
     }
     this._applyBusGains(0.06);
@@ -738,13 +789,14 @@ export class DungeonSynthAudio {
       this._init();
       this.enabled = true;
       this.ctx.resume?.().catch(() => {});
+      this.samples.unlock().catch(() => {});
       this.master.gain.setTargetAtTime(0.46, this.ctx.currentTime, 0.25);
     }
     this._applyBusGains(0.06);
   }
 
   getState() {
-    return { enabled: this.enabled, musicVol: this.musicVol, sfxVol: this.sfxVol };
+    return { enabled: this.enabled, musicVol: this.musicVol, sfxVol: this.sfxVol, recordings: this.samples.getState() };
   }
 
   async toggle() {
@@ -758,6 +810,7 @@ export class DungeonSynthAudio {
       }
       this._applyBusGains(0.05);
       await this.ctx.resume();
+      this.samples.unlock().catch(() => {});
       this.master.gain.cancelScheduledValues(now);
       this.master.gain.setTargetAtTime(0.46, now, 0.45);
       this.setEnvironment(this._lastX, this._lastZ);
@@ -770,6 +823,11 @@ export class DungeonSynthAudio {
 
   playFootstep(fast = false, surface = 'stone') {
     if (!this.enabled || !this.ctx || this.sfxVol <= 0.001) return;
+    const normalizedSurface = surface === true ? 'damp' : surface;
+    const sampleSurface = ['stone', 'flagstone', 'damp', 'marble', 'bridge', 'crypt'].includes(normalizedSurface) ? normalizedSurface : 'stone';
+    // Each surface has its own opt-in slot; an enabled stone recording must not
+    // silently replace the crypt, marble, or bridge synthesis as well.
+    if (this.samples.play(`sfx.footstep.${sampleSurface}`, { gain: fast ? 1.15 : 0.85, rate: 0.94 + Math.random() * 0.12 })) return;
     const ctx = this.ctx;
     const t = ctx.currentTime;
     const o = ctx.createOscillator();
@@ -793,8 +851,79 @@ export class DungeonSynthAudio {
     o.stop(t + 0.13);
   }
 
+  _noiseBurst(t, duration, volume, frequency = 900, type = 'bandpass') {
+    const ctx = this.ctx;
+    const length = Math.max(1, Math.floor(ctx.sampleRate * duration));
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = frequency;
+    filter.Q.value = 0.8;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(Math.max(0.0001, volume), t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    source.connect(filter).connect(gain);
+    gain.connect(this.sfxDry);
+    gain.connect(this.sfxRev);
+    source.start(t);
+  }
+
+  _creak(t, duration = 0.8, volume = 0.035, base = 115) {
+    const ctx = this.ctx;
+    const oscillator = ctx.createOscillator();
+    oscillator.type = 'sawtooth';
+    oscillator.frequency.setValueAtTime(base, t);
+    oscillator.frequency.exponentialRampToValueAtTime(base * 0.58, t + duration);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 720;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(volume, t + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    oscillator.connect(filter).connect(gain);
+    gain.connect(this.sfxDry);
+    gain.connect(this.sfxRev);
+    oscillator.start(t);
+    oscillator.stop(t + duration + 0.03);
+  }
+
+  /** One-shot mechanism cue with an optional recorded replacement. */
+  playScriptorium(cue) {
+    if (!this.enabled || !this.ctx || this.sfxVol <= 0.001) return false;
+    const id = cue === 'page' ? 'sfx.page' : `sfx.${cue}`;
+    if (this.samples.play(id)) return true;
+    const t = this.ctx.currentTime;
+    if (cue === 'bookcase') {
+      this._creak(t, 1.25, 0.042, 92);
+      this._noiseBurst(t + 0.85, 0.18, 0.055, 180, 'lowpass');
+    } else if (cue === 'ladder') {
+      this._creak(t, 0.55, 0.026, 180);
+      this._noiseBurst(t + 0.42, 0.09, 0.065, 420);
+    } else if (cue === 'matrix') {
+      this._celesta(440, t, 0.052, 2.2, true);
+      this._celesta(659.25, t + 0.12, 0.038, 2.8, true);
+    } else if (cue === 'press') {
+      this._creak(t, 0.85, 0.038, 72);
+      this._noiseBurst(t + 0.64, 0.16, 0.11, 150, 'lowpass');
+      this._noiseBurst(t + 1.18, 0.10, 0.065, 620);
+    } else if (cue === 'page') {
+      this._noiseBurst(t, 0.32, 0.042, 1800, 'highpass');
+    } else if (cue === 'archive') {
+      this._creak(t, 1.65, 0.052, 58);
+      this._noiseBurst(t + 0.18, 1.25, 0.048, 260);
+      this._noiseBurst(t + 1.42, 0.16, 0.09, 120, 'lowpass');
+    }
+    return false;
+  }
+
   playChime() {
     if (!this.enabled || !this.ctx || this.sfxVol <= 0.001) return;
+    if (this.samples.play('sfx.chime')) return;
     const t = this.ctx.currentTime;
     if (this.obsMix > 0.45) {
       this._celesta(587.33, t, 0.068, 3.6, true);

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "note": "Recordings are opt-in. Empty/disabled slots use the procedural Web Audio fallback. Before enabling a recording, fill author, source, license, licenseUrl and checkedAt.",
+  "slots": [
+    { "id": "music.scriptorium", "kind": "music", "src": "", "enabled": false, "loop": true, "gain": 0.42, "zone": "scriptorium", "author": "", "source": "", "license": "", "licenseUrl": "", "checkedAt": "" },
+    { "id": "ambience.scriptorium", "kind": "sfx", "src": "", "enabled": false, "loop": true, "gain": 0.30, "zone": "scriptorium", "author": "", "source": "", "license": "", "licenseUrl": "", "checkedAt": "" },
+    { "id": "sfx.bookcase", "kind": "sfx", "src": "", "enabled": false, "loop": false, "gain": 0.75, "author": "", "source": "", "license": "", "licenseUrl": "", "checkedAt": "" },
+    { "id": "sfx.ladder", "kind": "sfx", "src": "", "enabled": false, "loop": false, "gain": 0.70, "author": "", "source": "", "license": "", "licenseUrl": "", "checkedAt": "" },
+    { "id": "sfx.matrix", "kind": "sfx", "src": "", "enabled": false, "loop": false, "gain": 0.65, "author": "", "source": "", "license": "", "licenseUrl": "", "checkedAt": "" },
+    { "id": "sfx.press", "kind": "sfx", "src": "", "enabled": false, "loop": false, "gain": 0.80, "author": "", "source": "", "license": "", "licenseUrl": "", "checkedAt": "" },
+    { "id": "sfx.page", "kind": "sfx", "src": "", "enabled": false, "loop": false, "gain": 0.55, "author": "", "source": "", "license": "", "licenseUrl": "", "checkedAt": "" },
+    { "id": "sfx.archive", "kind": "sfx", "src": "", "enabled": false, "loop": false, "gain": 0.80, "author": "", "source": "", "license": "", "licenseUrl": "", "checkedAt": "" },
+    { "id": "sfx.chime", "kind": "sfx", "src": "", "enabled": false, "loop": false, "gain": 0.60, "author": "", "source": "", "license": "", "licenseUrl": "", "checkedAt": "" },
+    { "id": "sfx.footstep.stone", "kind": "sfx", "src": "", "enabled": false, "loop": false, "gain": 0.55, "surface": "stone", "author": "", "source": "", "license": "", "licenseUrl": "", "checkedAt": "" },
+    { "id": "sfx.footstep.flagstone", "kind": "sfx", "src": "", "enabled": false, "loop": false, "gain": 0.55, "surface": "flagstone", "author": "", "source": "", "license": "", "licenseUrl": "", "checkedAt": "" },
+    { "id": "sfx.footstep.damp", "kind": "sfx", "src": "", "enabled": false, "loop": false, "gain": 0.55, "surface": "damp", "author": "", "source": "", "license": "", "licenseUrl": "", "checkedAt": "" },
+    { "id": "sfx.footstep.marble", "kind": "sfx", "src": "", "enabled": false, "loop": false, "gain": 0.55, "surface": "marble", "author": "", "source": "", "license": "", "licenseUrl": "", "checkedAt": "" },
+    { "id": "sfx.footstep.bridge", "kind": "sfx", "src": "", "enabled": false, "loop": false, "gain": 0.55, "surface": "bridge", "author": "", "source": "", "license": "", "licenseUrl": "", "checkedAt": "" },
+    { "id": "sfx.footstep.crypt", "kind": "sfx", "src": "", "enabled": false, "loop": false, "gain": 0.55, "surface": "crypt", "author": "", "source": "", "license": "", "licenseUrl": "", "checkedAt": "" }
+  ]
+}

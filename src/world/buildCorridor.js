@@ -1,5 +1,6 @@
 import { ARCH } from '../config.js';
-import { pointedArchY, samplePointedArch } from '../utils/archMath.js';
+import { getScriptoriumVaultY, pointedArchY, samplePointedArch } from '../utils/archMath.js';
+import { SCRIPTORIUM } from './scriptoriumState.js';
 
 // Shared Grand East-West Connecting Corridor («Галерея Сводов») dimensions
 export const CORR = {
@@ -723,7 +724,40 @@ export function buildCorridor(b, colliders, candleSpots, lanternAnchors) {
 
   // West solid exterior wall & East exterior wall (x = ±6.50, descending to y = -32.0, keeping all 3 East windows open!)
   const naveLen = keepN - keepZ;
-  b.corrStone.addQuad([-keepX, -32.0, keepZ], [-keepX, -32.0, keepN], [-keepX, keepParapet, keepN], [-keepX, keepParapet, keepZ], [-1, 0, 0], [[0, 0], [naveLen / uvExt, 0], [naveLen / uvExt, 16], [0, 16]]);
+  const westX = -keepX;
+  const emitWestBand = (za, zb, bottomZa, topZa, bottomZb, topZb) => {
+    if (zb - za < 1e-6 || Math.min(topZa, topZb) - Math.max(bottomZa, bottomZb) < 1e-6) return;
+    // Continue the original quad's UV parameterisation across every cut.
+    const uv = (z, y) => [(z - keepZ) / uvExt, ((y + 32.0) / (keepParapet + 32.0)) * 16];
+    b.corrStone.addQuad(
+      [westX, bottomZa, za], [westX, bottomZb, zb], [westX, topZb, zb], [westX, topZa, za], [-1, 0, 0],
+      [uv(za, bottomZa), uv(zb, bottomZb), uv(zb, topZb), uv(za, topZa)]
+    );
+  };
+  // The Scriptorium attaches to this exterior plane. Its own east wall supplies
+  // the room-side masonry from floor to vault, including the open portal. Keep
+  // the old exterior shell only below the floor and above that vault; leaving
+  // the original full-height quad here would visually seal the new doorway.
+  const room = SCRIPTORIUM.room;
+  const attachmentMin = Math.max(keepZ, room.minZ);
+  const attachmentMax = Math.min(keepN, room.maxZ);
+  const westStations = [...new Set([keepZ, attachmentMin, attachmentMax, keepN])].sort((a, b) => a - b);
+  for (let i = 0; i < westStations.length - 1; i++) {
+    const za = westStations[i], zb = westStations[i + 1];
+    const attached = (za + zb) * 0.5 > attachmentMin && (za + zb) * 0.5 < attachmentMax;
+    if (!attached) {
+      emitWestBand(za, zb, -32.0, keepParapet, -32.0, keepParapet);
+      continue;
+    }
+    const pieces = Math.max(1, Math.ceil((zb - za) / 0.28));
+    for (let piece = 0; piece < pieces; piece++) {
+      const a = za + (zb - za) * (piece / pieces);
+      const c = za + (zb - za) * ((piece + 1) / pieces);
+      const vaultA = getScriptoriumVaultY(a), vaultC = getScriptoriumVaultY(c);
+      emitWestBand(a, c, -32.0, 0, -32.0, 0);
+      emitWestBand(a, c, vaultA, keepParapet, vaultC, keepParapet);
+    }
+  }
   b.corrStone.addQuad([keepX, -32.0, keepZ], [keepX, -32.0, keepN], [keepX, 1.44, keepN], [keepX, 1.44, keepZ], [1, 0, 0], [[0, 0], [naveLen / uvExt, 0], [naveLen / uvExt, 13], [0, 13]]);
   for (const [za, zb] of [[keepZ, -6.72], [-4.08, -1.32], [1.32, 4.08], [6.72, keepN]]) {
     b.corrStone.addQuad([keepX, 1.44, za], [keepX, 1.44, zb], [keepX, keepParapet, zb], [keepX, keepParapet, za], [1, 0, 0], [[za / uvExt, 1.44 / uvExt], [zb / uvExt, 1.44 / uvExt], [zb / uvExt, keepParapet / uvExt], [za / uvExt, keepParapet / uvExt]]);

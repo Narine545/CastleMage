@@ -1,4 +1,5 @@
 import { ARCH } from '../config.js';
+import { isPointInScriptorium, SCRIPTORIUM } from '../world/scriptoriumState.js';
 
 /**
  * Exact two-centered pointed Gothic arch height profile normalized to [0, 1].
@@ -13,6 +14,13 @@ export function pointedArchY(t, centerOffset = 1.0) {
   const d = a + centerOffset;
   const under = Math.max(0, r * r - d * d);
   return Math.sqrt(under) / h0;
+}
+
+/** Height of the Scriptorium barrel vault at a world-space Z coordinate. */
+export function getScriptoriumVaultY(z) {
+  const room = SCRIPTORIUM.room;
+  const halfDepth = (room.maxZ - room.minZ) * 0.5;
+  return room.springY + room.vaultRise * pointedArchY(Math.abs(z - room.centerZ) / halfDepth, 0.9);
 }
 
 /**
@@ -190,6 +198,9 @@ export function isPointInPolygon(x, z, poly) {
  * Floor elevation at (x, z) including the 3 chamfered northern dais steps and flat conservatory wing.
  */
 export function getFloorHeight(x, z) {
+  // The hidden western room and its throat share Hall 1's flat floor. This early
+  // exit also prevents the northern dais heuristic from leaking into the addition.
+  if (isPointInScriptorium(x, z)) return 0.0;
   // West Wing: Ascending Stairs, Upper Landing, Overlook Terrace, Descending Staircase, Throne Dais & Crypt Stairwell
   if (x < -15.42) {
     if (z > -3.20 && x < -37.0 && x > -56.0) {
@@ -331,6 +342,15 @@ export function getRoomPolygon() {
     [2.2, 11.7],
     [-2.2, 11.7],
     [-5.0, 8.1],
+    // Hidden Scriptorium: a real concave connection through the west wall.
+    [-5.0, SCRIPTORIUM.portal.centerZ + SCRIPTORIUM.portal.halfWidth],
+    [SCRIPTORIUM.portal.outerX, SCRIPTORIUM.portal.centerZ + SCRIPTORIUM.portal.halfWidth],
+    [SCRIPTORIUM.portal.outerX, SCRIPTORIUM.room.maxZ],
+    [SCRIPTORIUM.room.minX, SCRIPTORIUM.room.maxZ],
+    [SCRIPTORIUM.room.minX, SCRIPTORIUM.room.minZ],
+    [SCRIPTORIUM.portal.outerX, SCRIPTORIUM.room.minZ],
+    [SCRIPTORIUM.portal.outerX, SCRIPTORIUM.portal.centerZ - SCRIPTORIUM.portal.halfWidth],
+    [-5.0, SCRIPTORIUM.portal.centerZ - SCRIPTORIUM.portal.halfWidth],
   ];
 }
 

@@ -198,10 +198,12 @@ export class GeoBuilder {
       xf(-rw, y, -rd), xf(rw, y, -rd), xf(rw, y, rd), xf(-rw, y, rd),
     ]);
     const normals = [nf(0, 0, -1), nf(1, 0, 0), nf(0, 0, 1), nf(-1, 0, 0)];
+    const sideMasks = [2, 4, 1, 8];
     for (let r = 0; r < 3; r++) {
       const a = ringPts[r], b = ringPts[r + 1];
       const rh = (rings[r + 1].y - rings[r].y) / uvScale;
       for (let i = 0; i < 4; i++) {
+        if (!(mask & sideMasks[i])) continue;
         const j = (i + 1) % 4;
         const sw = ((i % 2 === 0) ? w : d) / uvScale;
         const f = [normals[i][0], r === 0 ? -0.6 : r === 2 ? 0.6 : 0, normals[i][2]];
@@ -209,8 +211,8 @@ export class GeoBuilder {
       }
     }
     const top = ringPts[3], bot = ringPts[0];
-    this.addQuad(top[0], top[3], top[2], top[1], nf(0, 1, 0), [[0, 0], [d / uvScale, 0], [d / uvScale, w / uvScale], [0, w / uvScale]]);
-    this.addQuad(bot[0], bot[1], bot[2], bot[3], nf(0, -1, 0), [[0, 0], [w / uvScale, 0], [w / uvScale, d / uvScale], [0, d / uvScale]]);
+    if (mask & 16) this.addQuad(top[0], top[3], top[2], top[1], nf(0, 1, 0), [[0, 0], [d / uvScale, 0], [d / uvScale, w / uvScale], [0, w / uvScale]]);
+    if (mask & 32) this.addQuad(bot[0], bot[1], bot[2], bot[3], nf(0, -1, 0), [[0, 0], [w / uvScale, 0], [w / uvScale, d / uvScale], [0, d / uvScale]]);
   }
 
   /**

@@ -74,7 +74,7 @@ function addLeatherBook(b, cx, cy, cz, bw, bh, bd, rotY, tint, standing = false)
  * Helper: build a carved Gothic bookcase with 1:1 row-aligned bookshelf backdrop
  * and subtle scale-matched leather-bound books slightly pulled forward on the shelves.
  */
-function buildGothicBookcase(b, cx, cz, width, height, depth, rotY, yBase, rng) {
+export function buildGothicBookcase(b, cx, cz, width, height, depth, rotY, yBase, rng) {
   const cs = Math.cos(rotY), sn = Math.sin(rotY);
   const xf = (lx, ly, lz) => [cx + lx * cs + lz * sn, yBase + ly, cz - lx * sn + lz * cs];
   const fwd = [sn, 0, cs]; // local +Z in world space
@@ -101,6 +101,17 @@ function buildGothicBookcase(b, cx, cz, width, height, depth, rotY, yBase, rng) 
   const uRep = (width - 0.16) / (rowH * 3.85);
   const vRep = rows * 0.25;
   b.bookshelf.addQuad(p0, p1, p2, p3, fwd, [[0, 0], [uRep, 0], [uRep, vRep], [0, vRep]]);
+
+  // A freestanding/secret bookcase is visible from behind when its leaf opens.
+  // Close the centre with solid oak and give the rear the same recessed book
+  // rhythm as the front; a single front-only quad left the shelves see-through.
+  const core = xf(0, shelfStart + shelfH * 0.5, 0);
+  b.wood.addBox(core[0], core[1], core[2], width - 0.12, shelfH + 0.04, 0.05, rotY, 1.8, 0.006);
+  const r0 = xf(-hw + 0.08, shelfStart, -backdropZ);
+  const r1 = xf(hw - 0.08, shelfStart, -backdropZ);
+  const r2 = xf(hw - 0.08, shelfStart + shelfH, -backdropZ);
+  const r3 = xf(-hw + 0.08, shelfStart + shelfH, -backdropZ);
+  b.bookshelf.addQuad(r0, r1, r2, r3, [-sn, 0, -cs], [[0, 0], [uRep, 0], [uRep, vRep], [0, vRep]]);
 
   // Vertical side cheeks + middle fluted Gothic pilaster dividers
   const bays = width > 2.2 ? 3 : 2;
@@ -198,7 +209,7 @@ function buildGothicArmchair(b, cx, cz, rotY) {
 /**
  * Helper: heavy carved oak scholar's trestle table with Gothic shaped legs & stretcher.
  */
-function buildTrestleTable(b, cx, cz, len, wid, rotY, h = 0.78) {
+export function buildTrestleTable(b, cx, cz, len, wid, rotY, h = 0.78) {
   const cs = Math.cos(rotY), sn = Math.sin(rotY);
   const xf = (lx, ly, lz) => [cx + lx * cs + lz * sn, ly, cz - lx * sn + lz * cs];
 
@@ -237,7 +248,7 @@ function buildTrestleTable(b, cx, cz, len, wid, rotY, h = 0.78) {
 /**
  * Helper: sculpted stack of antique leather-bound books (real covers, striated pages & gold spine bands!).
  */
-function buildBookStack(b, cx, y, cz, count, rng, rotBase = 0) {
+export function buildBookStack(b, cx, y, cz, count, rng, rotBase = 0) {
   let cy = y;
   for (let i = 0; i < count; i++) {
     const bw = 0.20 + rng() * 0.07 - i * 0.014;
@@ -725,27 +736,11 @@ export function buildFurniture(scene, b, mats, colliders, rng) {
   // ---------------------------------------------------------------------------
   // 2. TWO-TIER CARVED GOTHIC BOOKCASES (West NW & SW bays + Upper Gallery!)
   // ---------------------------------------------------------------------------
-  // Ground-floor NW bay (z = 2.7..8.1, centered at 5.35, width 4.2m) facing +X (rotY = Math.PI/2)
-  buildGothicBookcase(b, -hw + 0.34, 5.35, 4.15, 3.88, 0.60, Math.PI / 2, 0.0, rng);
-  colliders.push({ type: 'box', minX: -5.2, maxX: -hw + 0.72, minZ: 3.15, maxZ: 7.55 });
+  // Ground-floor NW bookcase/door and rolling ladder are assembled in
+  // buildScriptorium.js so their geometry and colliders can move together.
   // Ground-floor SW bay (z = -2.7..-5.8, centered at -4.35, leaving space for spiral stairs at -7.05!)
   buildGothicBookcase(b, -hw + 0.34, -4.35, 2.55, 3.88, 0.60, Math.PI / 2, 0.0, rng);
   colliders.push({ type: 'box', minX: -5.2, maxX: -hw + 0.72, minZ: -5.75, maxZ: -2.95 });
-
-  // Leaning wooden rolling library ladder against NW bookcase!
-  const lRot = Math.PI / 2;
-  for (const lz of [4.25, 4.68]) {
-    b.wood.addStrut([-hw + 1.18, 0.0, lz], [-hw + 0.62, 3.68, lz], 0.028, 0.026, 6);
-  }
-  for (let i = 1; i <= 10; i++) {
-    const t = i / 11;
-    const lx = -hw + 1.18 - t * 0.56;
-    const ly = t * 3.68;
-    b.wood.addStrut([lx, ly, 4.25], [lx, ly, 4.68], 0.018, 0.018, 5);
-  }
-  // Brass rolling ladder rail across NW bookcase crown
-  b.brass.addStrut([-hw + 0.68, 3.62, 3.3], [-hw + 0.68, 3.62, 7.4], 0.018, 0.018, 5);
-  void lRot;
 
   // Upper mezzanine gallery bookcases (NW & SW bays, yBase = ARCH.GAL_Y!)
   buildGothicBookcase(b, -hw + 0.32, 5.35, 4.05, 2.95, 0.54, Math.PI / 2, ARCH.GAL_Y, rng);
@@ -758,8 +753,9 @@ export function buildFurniture(scene, b, mats, colliders, rng) {
   // ---------------------------------------------------------------------------
   // 3. SCHOLAR'S ALCHEMICAL & CARTOGRAPHY TABLES (NW & SW bays)
   // ---------------------------------------------------------------------------
-  // NW Alchemist's Table (Lore #4!)
-  const atx = -2.65, atz = 4.55;
+  // NW Alchemist's Table (Lore #4!). It sits east of the secret-bookcase
+  // swing, leaving a real safe operating area instead of blocking the door.
+  const atx = -0.85, atz = 4.55;
   buildTrestleTable(b, atx, atz, 2.25, 0.98, Math.PI / 2);
   buildAlchemyClutter(b, atx, 0.78, atz, Math.PI / 2);
   buildBookStack(b, atx - 0.22, 0.78, atz + 0.86, 4, rng, 0.3);
@@ -770,7 +766,7 @@ export function buildFurniture(scene, b, mats, colliders, rng) {
     b.brass.addSweptTube([[tcx, 0.98, tcz], [tcx, 1.06, tcz + dz], [tcx, 1.12 + (dz === 0 ? 0.06 : 0), tcz + dz]], 0.012, { sides: 5 });
     candleSpots.push({ x: tcx, y: 1.12 + (dz === 0 ? 0.06 : 0), z: tcz + dz, h: 0.18 + (dz === 0 ? 0.05 : 0), r: 0.024, halo: 0.24 });
   }
-  colliders.push({ type: 'box', minX: atx - 0.62, maxX: atx + 0.62, minZ: atz - 1.25, maxZ: atz + 1.25 });
+  colliders.push({ type: 'box', minX: atx - 0.62, maxX: atx + 0.62, minZ: atz - 1.25, maxZ: atz + 1.25, tag: 'alchemy-table' });
 
   // SW Study Table with antique celestial globe & stacked tomes (verified non-overlapping layout!)
   const wtx = -2.75, wtz = -4.25;

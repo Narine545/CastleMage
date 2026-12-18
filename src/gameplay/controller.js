@@ -189,6 +189,7 @@ export class WalkController {
     // 2. Push out of interior furniture/pier obstacles (2 passes for tight corners)
     for (let pass = 0; pass < 2; pass++) {
       for (const c of this.colliders) {
+        if (c.enabled === false) continue;
         if (c.type === 'circle') {
           const dx = x - c.x, dz = z - c.z;
           const minD = r + c.r;

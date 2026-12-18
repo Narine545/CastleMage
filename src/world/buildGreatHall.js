@@ -112,6 +112,9 @@ function addPiercedArchWall(b, at, inN, outN, uN, opts) {
     withExtTrim = false,
     withJambs = true,
     withExterior = true,
+    // Doors need an open passage below their threshold; raised windows need an apron.
+    // Allow a caller to override the automatic distinction for special architecture.
+    withExteriorApron = null,
     extOffset = 0,
     extOffsetL = null,
     extOffsetR = null,
@@ -152,7 +155,13 @@ function addPiercedArchWall(b, at, inN, outN, uN, opts) {
     const eU1 = uMax + (extOffsetR !== null ? extOffsetR : extOffset);
     emitBand(eU0, oL, extYBot, extTopFn, wallT, outN, extStoneMat);
     emitBand(oR, eU1, extYBot, extTopFn, wallT, outN, extStoneMat);
-    emitBand(oL, oR, extYBot, openYBot, wallT, outN, extStoneMat);
+    // Never fill a floor-level doorway with a full-height exterior apron.
+    // Stair flights continue through this plane; the old unconditional quad
+    // became a phantom wall visible from only one side because of culling.
+    const needsExteriorApron = withExteriorApron ?? (openYBot > yBot + 0.01);
+    if (needsExteriorApron) {
+      emitBand(oL, oR, extYBot, openYBot, wallT, outN, extStoneMat);
+    }
   }
 
   // Spandrels above pointed arch + exact-normal dressed stone arched soffit
@@ -1112,15 +1121,20 @@ function buildDeepCrypt(b, colliders, candleSpots, lanternAnchors, brazierSpots)
   // Wraps Flight 1, Mid-Landing, Flight 2, Vestibule, Crypt Chamber & Alcove completely from outside!
   const bMinX = cxc - hhw - 1.15, bMaxX = cxc + hhw + 1.15;
   const bZMid = 16.0, bZMax = G.CRYPT_Z_ALCOVE + 1.25;
-  const emitBastionBox = (x0, x1, z0, z1, topY) => {
+  const emitBastionBox = (x0, x1, z0, z1, topY, { capZ1 = true } = {}) => {
     b.ghStone.addQuad([x0, G.ABYSS_Y, z0], [x0, G.ABYSS_Y, z1], [x0, topY, z1], [x0, topY, z0], [-1, 0, 0]);
     b.ghStone.addQuad([x1, G.ABYSS_Y, z1], [x1, G.ABYSS_Y, z0], [x1, topY, z0], [x1, topY, z1], [1, 0, 0]);
-    b.ghStone.addQuad([x0, G.ABYSS_Y, z1], [x1, G.ABYSS_Y, z1], [x1, topY, z1], [x0, topY, z1], [0, 0, 1]);
+    if (capZ1) {
+      b.ghStone.addQuad([x0, G.ABYSS_Y, z1], [x1, G.ABYSS_Y, z1], [x1, topY, z1], [x0, topY, z1], [0, 0, 1]);
+    }
     b.ghRoofSlate.addQuad([x0, topY, z0], [x1, topY, z0], [x1, topY, z1], [x0, topY, z1], [0, 1, 0], [[0, 0], [4, 0], [4, 4], [0, 4]]);
     b.dressed.addBox((x0 + x1) * 0.5, topY + 0.14, z1, x1 - x0 + 0.2, 0.28, 0.36, 0, 2.0, 0.02);
   };
   // Upper sloped stair-tower bastion hugging Great Hall North wall (clears Flight 1 apex +5.10!)
-  emitBastionBox(cxc - mhw - 1.05, cxc + mhw + 1.05, G.CRYPT_Z0 + G.WALL_T, bZMid, 5.45);
+  // Its northern end meets the lower bastion inside the walkable crypt route.
+  // Do not cap that joint: the pierced vestibule wall at CRYPT_Z_BOT0 already
+  // surrounds the open arch, while a solid cap here becomes a phantom wall.
+  emitBastionBox(cxc - mhw - 1.05, cxc + mhw + 1.05, G.CRYPT_Z0 + G.WALL_T, bZMid, 5.45, { capZ1: false });
   // Lower fortified terrace bastion burying the entire y=-7.20 Crypt chamber deep under solid stone (topY = +0.20)
   emitBastionBox(bMinX, bMaxX, bZMid, bZMax, 0.20);
   // Close South-facing shoulders of lower bastion where it steps wider than stair tower
