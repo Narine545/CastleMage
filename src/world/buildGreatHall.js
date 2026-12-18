@@ -1121,20 +1121,20 @@ function buildDeepCrypt(b, colliders, candleSpots, lanternAnchors, brazierSpots)
   // Wraps Flight 1, Mid-Landing, Flight 2, Vestibule, Crypt Chamber & Alcove completely from outside!
   const bMinX = cxc - hhw - 1.15, bMaxX = cxc + hhw + 1.15;
   const bZMid = 16.0, bZMax = G.CRYPT_Z_ALCOVE + 1.25;
-  const emitBastionBox = (x0, x1, z0, z1, topY, { capZ1 = true } = {}) => {
+  const emitBastionBox = (x0, x1, z0, z1, topY, { capZ1 = true, capZ1MinY = G.ABYSS_Y } = {}) => {
     b.ghStone.addQuad([x0, G.ABYSS_Y, z0], [x0, G.ABYSS_Y, z1], [x0, topY, z1], [x0, topY, z0], [-1, 0, 0]);
     b.ghStone.addQuad([x1, G.ABYSS_Y, z1], [x1, G.ABYSS_Y, z0], [x1, topY, z0], [x1, topY, z1], [1, 0, 0]);
-    if (capZ1) {
-      b.ghStone.addQuad([x0, G.ABYSS_Y, z1], [x1, G.ABYSS_Y, z1], [x1, topY, z1], [x0, topY, z1], [0, 0, 1]);
+    if (capZ1 && capZ1MinY < topY) {
+      b.ghStone.addQuad([x0, capZ1MinY, z1], [x1, capZ1MinY, z1], [x1, topY, z1], [x0, topY, z1], [0, 0, 1]);
     }
     b.ghRoofSlate.addQuad([x0, topY, z0], [x1, topY, z0], [x1, topY, z1], [x0, topY, z1], [0, 1, 0], [[0, 0], [4, 0], [4, 4], [0, 4]]);
     b.dressed.addBox((x0 + x1) * 0.5, topY + 0.14, z1, x1 - x0 + 0.2, 0.28, 0.36, 0, 2.0, 0.02);
   };
   // Upper sloped stair-tower bastion hugging Great Hall North wall (clears Flight 1 apex +5.10!)
-  // Its northern end meets the lower bastion inside the walkable crypt route.
-  // Do not cap that joint: the pierced vestibule wall at CRYPT_Z_BOT0 already
-  // surrounds the open arch, while a solid cap here becomes a phantom wall.
-  emitBastionBox(cxc - mhw - 1.05, cxc + mhw + 1.05, G.CRYPT_Z0 + G.WALL_T, bZMid, 5.45, { capZ1: false });
+  // Keep y = -32..0.20 open where the walkable crypt route enters the lower bastion
+  // (no phantom wall inside the passage), while sealing the exterior +Z step face
+  // y = 0.20..5.45 above the lower bastion's slate roof.
+  emitBastionBox(cxc - mhw - 1.05, cxc + mhw + 1.05, G.CRYPT_Z0 + G.WALL_T, bZMid, 5.45, { capZ1MinY: 0.20 });
   // Lower fortified terrace bastion burying the entire y=-7.20 Crypt chamber deep under solid stone (topY = +0.20)
   emitBastionBox(bMinX, bMaxX, bZMid, bZMax, 0.20);
   // Close South-facing shoulders of lower bastion where it steps wider than stair tower
@@ -1348,7 +1348,7 @@ export function buildGreatHall(b, colliders, candleSpots, lanternAnchors, rng) {
         addPiercedArchWall(b, (u, y, d) => [bx + u, y, wz - d], [0, 0, 1], [0, 0, -1], [1, 0, 0], {
           uMin: -bhw, uMax: bhw, yBot: 0, yTopFn: G.EAVE_Y,
           openHW: 1.65, openYBot: 0, openSpring: 3.55, openRise: 1.45,
-          wallT: G.WALL_T, withTrim: true, withExtTrim: true,
+          wallT: G.WALL_T, withTrim: true, withExtTrim: true, withExteriorApron: true,
         });
         const dz = wz - G.WALL_T * 0.52;
         b.ghTimber.addBox(bx, 2.48, dz, 3.30, 4.98, 0.22, 0, 1.8, 0.02);

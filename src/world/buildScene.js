@@ -18,7 +18,7 @@ export const LORE_ANCHORS = {
   grimoire: { x: 0.0, y: ARCH.DAIS_Y + 1.35, z: 7.65, radius: 2.35 },
   telescope: { x: 2.95, y: 1.55, z: -0.15, radius: 2.25 },
   hearth: { x: -2.28, y: 0.85, z: -0.78, radius: 2.15 },
-  alchemy: { x: -0.55, y: 1.05, z: 4.55, radius: 2.25 },
+  alchemy: { x: 2.30, y: 1.05, z: 4.85, radius: 2.25 },
   basin: { x: 3.45, y: 1.15, z: -6.45, radius: 2.25 },
   fountain: { x: 0.0, y: 1.25, z: -22.20, radius: 3.10 },
   moontree: { x: 0.0, y: 1.65, z: -27.15, radius: 2.75 },

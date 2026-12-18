@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GeoBuilder } from '../src/utils/geoBuilder.js';
-import { getFloorHeight, getRoomPolygon, isPointInPolygon } from '../src/utils/archMath.js';
+import { getFloorHeight, getRoomPolygon, isPointInPolygon, roomVertexAO } from '../src/utils/archMath.js';
+import { LORE_ENTRIES } from '../src/config.js';
 import { buildHall } from '../src/world/buildHall.js';
 import { buildCorridor } from '../src/world/buildCorridor.js';
 import { emitScriptoriumShell } from '../src/world/buildScriptorium.js';
@@ -164,20 +165,47 @@ test('the throat has a solid roof cap above the pointed soffit', () => {
   assert.ok(cap, 'the throat can expose the sky through a roof seam');
 });
 
-test('Scriptorium barrel vault uses the continuous ashlar surface instead of the banded plain material', () => {
-  const barrelQuads = shellQuads.filter((quad) => quad.material === 'ashlar' && quad.facing?.[1] === -1
+test('Scriptorium barrel vault uses the continuous ashlar surface with analytic inward normals', () => {
+  const barrelQuads = shellQuads.filter((quad) => quad.material === 'ashlar' && quad.facing?.[1] < -0.2
     && quad.bounds.minY >= SCRIPTORIUM.room.springY - 1e-5
     && quad.bounds.minX >= SCRIPTORIUM.room.minX - 1e-5 && quad.bounds.maxX <= SCRIPTORIUM.room.maxX + 1e-5
     && quad.bounds.minZ >= SCRIPTORIUM.room.minZ - 1e-5 && quad.bounds.maxZ <= SCRIPTORIUM.room.maxZ + 1e-5);
   assert.equal(barrelQuads.length, 384);
+  const centerZ = SCRIPTORIUM.room.centerZ;
   for (const quad of barrelQuads) {
     assert.ok(quad.bounds.minY >= SCRIPTORIUM.room.springY - 1e-5);
     assert.ok(quad.bounds.minX >= SCRIPTORIUM.room.minX - 1e-5);
     assert.ok(quad.bounds.maxX <= SCRIPTORIUM.room.maxX + 1e-5);
     assert.ok(quad.bounds.minZ >= SCRIPTORIUM.room.minZ - 1e-5);
     assert.ok(quad.bounds.maxZ <= SCRIPTORIUM.room.maxZ + 1e-5);
+    // Analytic radial inward normal: south haunch leans +Z, north haunch leans -Z, never constant [0,-1,0].
+    const midZ = (quad.bounds.minZ + quad.bounds.maxZ) * 0.5;
+    if (midZ < centerZ - 0.05) assert.ok(quad.facing[2] > 0.05, `south vault quad normal lacks +Z lean: ${quad.facing}`);
+    if (midZ > centerZ + 0.05) assert.ok(quad.facing[2] < -0.05, `north vault quad normal lacks -Z lean: ${quad.facing}`);
   }
   assert.equal(shellQuads.some((quad) => quad.material === 'vaultPlain'), false);
+});
+
+test('Scriptorium has a grounded exterior shell, pitched copper roof, and recessed pierced west lancet', () => {
+  const r = SCRIPTORIUM.room;
+  const extMinX = r.minX - 0.50;
+  const extMinZ = r.minZ - 0.50;
+  const extMaxZ = r.maxZ + 0.50;
+  // Exterior walls descend to the abyss floor (y = -32) on N, S, and W.
+  assert.ok(shellQuads.some((q) => q.material === 'corrStone' && near(q.bounds.minZ, extMinZ) && near(q.bounds.maxZ, extMinZ) && q.bounds.minY <= -31.9), 'missing south exterior skirt');
+  assert.ok(shellQuads.some((q) => q.material === 'corrStone' && near(q.bounds.minZ, extMaxZ) && near(q.bounds.maxZ, extMaxZ) && q.bounds.minY <= -31.9), 'missing north exterior skirt');
+  assert.ok(shellQuads.some((q) => q.material === 'corrStone' && near(q.bounds.minX, extMinX) && near(q.bounds.maxX, extMinX) && q.bounds.minY <= -31.9), 'missing west exterior skirt');
+  // NE return closes the projection north of Hall 1's keep corner (~8.615 m).
+  assert.ok(shellQuads.some((q) => q.material === 'corrStone' && q.facing?.[0] === 1 && q.bounds.maxZ >= extMaxZ - 1e-4 && q.bounds.minY <= -31.9), 'missing NE exterior return cap');
+  // Double-pitched exterior copper roof sits strictly above the vault apex (5.8 m).
+  const roofQuads = shellQuads.filter((q) => q.material === 'obsCopper');
+  assert.ok(roofQuads.length >= 2, 'missing exterior pitched roof slopes');
+  assert.ok(Math.max(...roofQuads.map((q) => q.bounds.maxY)) > r.springY + r.vaultRise + 0.5, 'roof apex does not clear vault');
+  // Pierced west lancet: neither interior ashlar nor exterior corrStone crosses the glazing center, and glass sits mid-wall.
+  const winY = 2.4;
+  assert.equal(shellQuads.some((q) => q.material === 'ashlar' && near(q.bounds.minX, r.minX) && near(q.bounds.maxX, r.minX) && spans(q.bounds, 'Z', r.centerZ) && q.bounds.minY < winY && q.bounds.maxY > winY), false, 'interior west wall blocks the lancet opening');
+  assert.equal(shellQuads.some((q) => q.material === 'corrStone' && near(q.bounds.minX, extMinX) && near(q.bounds.maxX, extMinX) && spans(q.bounds, 'Z', r.centerZ) && q.bounds.minY < winY && q.bounds.maxY > winY), false, 'exterior west wall blocks the lancet opening');
+  assert.ok(shellQuads.some((q) => q.material === 'glass' && near(q.bounds.minX, (r.minX + extMinX) * 0.5, 0.02) && spans(q.bounds, 'Z', r.centerZ)), 'missing mid-wall recessed west lancet glass');
 });
 
 test('Scriptorium shell floors cover both sides of the connection and keep its east opening clear', () => {
@@ -195,4 +223,16 @@ test('Scriptorium shell floors cover both sides of the connection and keep its e
       && b.minY < 0.01 && b.maxY > SCRIPTORIUM.portal.springY;
   });
   assert.deepEqual(crossings, [], 'the library east wall seals its own portal');
+});
+
+test('Hall 1 west mezzanine AO does not bleed into the Scriptorium, and lore metadata has no prototype placeholders', () => {
+  const inside = roomVertexAO(-9.8, 3.9, 5.35);
+  const deeper = roomVertexAO(-11.5, 3.9, 5.35);
+  const underHallMezz = roomVertexAO(-4.5, 3.9, 5.35);
+  assert.ok(inside[0] > 0.90, `Scriptorium interior unexpectedly darkened by Hall 1 mezzanine AO: ${inside}`);
+  assert.deepEqual(inside, deeper);
+  assert.ok(underHallMezz[0] < 0.85, `Hall 1 west mezzanine AO stopped shading under the gallery: ${underHallMezz}`);
+  for (const entry of LORE_ENTRIES) {
+    assert.ok(!/прототип|внешние ассеты/i.test(entry.meta), `draft meta wording left in ${entry.id}: ${entry.meta}`);
+  }
 });

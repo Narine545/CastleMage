@@ -140,6 +140,7 @@ test('closed bookcase blocks the route; open bookcase permits both directions', 
   for (let i = 0; i < 24; i++) scriptorium.update(0.1);
   const table = colliders.find((c) => c.tag === 'alchemy-table');
   assert.ok(table, 'alchemy table collider is missing');
+  assert.ok(table.maxX < -1.22 || table.minX > 1.22, `alchemy table overlaps the central runner or meridian bars: [${table.minX}, ${table.maxX}]`);
   for (const door of colliders.filter((c) => c.tag === 'scriptorium-door')) {
     assert.ok(door.x > SCRIPTORIUM.portal.innerX, 'open leaf enters the portal throat');
     const cx = Math.max(table.minX, Math.min(table.maxX, door.x));

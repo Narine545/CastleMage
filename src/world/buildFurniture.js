@@ -751,16 +751,17 @@ export function buildFurniture(scene, b, mats, colliders, rng) {
   }
 
   // ---------------------------------------------------------------------------
-  // 3. SCHOLAR'S ALCHEMICAL & CARTOGRAPHY TABLES (NW & SW bays)
+  // 3. SCHOLAR'S ALCHEMICAL & CARTOGRAPHY TABLES (NE & SW bays)
   // ---------------------------------------------------------------------------
-  // NW Alchemist's Table (Lore #4!). It sits east of the secret-bookcase
-  // swing, leaving a real safe operating area instead of blocking the door.
-  const atx = -0.85, atz = 4.55;
-  buildTrestleTable(b, atx, atz, 2.25, 0.98, Math.PI / 2);
-  buildAlchemyClutter(b, atx, 0.78, atz, Math.PI / 2);
-  buildBookStack(b, atx - 0.22, 0.78, atz + 0.86, 4, rng, 0.3);
-  // Small brass tri-candelabrum on table corner
-  const tcx = atx - 0.20, tcz = atz - 0.82;
+  // NE Alchemist's Table (Lore #4!): placed in the clear NE bay beneath the blue
+  // stained-glass window (matching its lore!), well clear of the central red carpet
+  // runner (|x| <= 1.025), right brass meridian bar (x = 1.22), and the NW secret bookcase.
+  const atx = 2.60, atz = 4.85;
+  buildTrestleTable(b, atx, atz, 2.25, 0.98, -Math.PI / 2);
+  buildAlchemyClutter(b, atx, 0.78, atz, -Math.PI / 2);
+  buildBookStack(b, atx + 0.22, 0.78, atz - 0.86, 4, rng, 0.3);
+  // Small brass tri-candelabrum on table corner (window side)
+  const tcx = atx + 0.20, tcz = atz + 0.82;
   b.brass.addLathe(tcx, 0.78, tcz, [[0.10, 0], [0.025, 0.08], [0.02, 0.30], [0.05, 0.34]], 8);
   for (const dz of [-0.14, 0, 0.14]) {
     b.brass.addSweptTube([[tcx, 0.98, tcz], [tcx, 1.06, tcz + dz], [tcx, 1.12 + (dz === 0 ? 0.06 : 0), tcz + dz]], 0.012, { sides: 5 });

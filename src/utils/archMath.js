@@ -96,7 +96,7 @@ export function roomVertexAO(x, y, z, nx = 0, ny = 0, nz = 0) {
 
   // Under west & south mezzanine gallery soffit shadow (Hall 1 only)
   if (y < ARCH.GAL_Y + 0.05 && z > -8.15) {
-    const underWest = x < -ARCH.NAVE_HALF_W + ARCH.GAL_DEPTH + 0.2 && z > ARCH.SOUTH_Z && z < ARCH.NORTH_Z;
+    const underWest = x > -ARCH.NAVE_HALF_W - 0.1 && x < -ARCH.NAVE_HALF_W + ARCH.GAL_DEPTH + 0.2 && z > ARCH.SOUTH_Z && z < ARCH.NORTH_Z;
     const underSouth = z < ARCH.SOUTH_Z + ARCH.GAL_DEPTH + 0.2;
     if (underWest || underSouth) {
       const topProx = smoothstep(2.6, ARCH.GAL_Y, y);

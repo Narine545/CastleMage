@@ -251,9 +251,9 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
   // 4. Radiant arcane star halo around armillary sphere & subtle potion phial glints!
   addHaloSprite(halos, 0, ARCH.DAIS_Y + 2.68, 9.75, 0.78, 0.95, 0.86, 0.62, 0.38, 0.0, 0.35);
   addHaloSprite(halos, 0, ARCH.DAIS_Y + 2.68, 9.75, 1.35, 0.45, 0.74, 1.0, 0.14, 2.1, 0.25);
-  // Subtle eerie alchemy phial halos on NW table
-  addHaloSprite(halos, -2.83, 0.92, 4.01, 0.20, 0.25, 0.95, 0.55, 0.24, 3.4, 0.2);
-  addHaloSprite(halos, -2.67, 0.92, 3.89, 0.19, 0.68, 0.35, 1.0, 0.22, 5.1, 0.2);
+  // Subtle eerie alchemy phial halos on NE table (atx = 2.60, atz = 4.85, rotY = -PI/2)
+  addHaloSprite(halos, 2.78, 0.92, 5.39, 0.20, 0.25, 0.95, 0.55, 0.24, 3.4, 0.2);
+  addHaloSprite(halos, 2.62, 0.92, 5.51, 0.19, 0.68, 0.35, 1.0, 0.22, 5.1, 0.2);
   // Subtle scrying basin mist shimmer halo
   addHaloSprite(halos, 3.45, 1.22, -6.45, 0.65, 0.38, 0.68, 1.0, 0.14, 4.2, 0.25);
 
@@ -401,8 +401,8 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
     { x: -2.42, y: 3.15, z: 8.92, range: 7.2, r: 1.0, g: 0.64, b: 0.26, base: 2.3, fl: 0.13, sp: 8.8 },
     // 7: Apse NE 7-branch candelabrum
     { x: 2.42, y: 3.15, z: 8.92, range: 7.2, r: 1.0, g: 0.64, b: 0.26, base: 2.3, fl: 0.13, sp: 9.2 },
-    // 8: NW Alchemist's table candles + subtle potion warmth
-    { x: -2.65, y: 1.65, z: 4.15, range: 7.2, r: 1.0, g: 0.68, b: 0.32, base: 2.5, fl: 0.11, sp: 7.9 },
+    // 8: NE Alchemist's table candles + subtle potion warmth
+    { x: 2.60, y: 1.65, z: 5.25, range: 7.2, r: 1.0, g: 0.68, b: 0.32, base: 2.5, fl: 0.11, sp: 7.9 },
     // 9: East lantern tabernacle South
     { x: 3.55, y: 2.10, z: -2.7, range: 6.5, r: 1.0, g: 0.68, b: 0.32, base: 2.1, fl: 0.10, sp: 6.9 },
     // 10: East lantern tabernacle North

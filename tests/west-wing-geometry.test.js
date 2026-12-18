@@ -103,3 +103,36 @@ test('the legitimate sealed top riser is still emitted', () => {
   });
   assert.ok(found, 'the upper landing no longer has its sealed top riser');
 });
+
+test('SW Bay 3 sealed oak doors retain their exterior cliff apron below y = 0', () => {
+  const bayX = GREAT.CRYPT_XC;
+  const exteriorZ = GREAT.Z_S - GREAT.WALL_T;
+  const found = quads.some((quad) => {
+    if (quad.material !== 'ghStone') return false;
+    const b = bounds(quad);
+    return near(b.minZ, exteriorZ) && near(b.maxZ, exteriorZ)
+      && b.minX <= bayX && b.maxX >= bayX
+      && near(b.minY, GREAT.ABYSS_Y) && near(b.maxY, 0);
+  });
+  assert.ok(found, 'SW Bay 3 sealed double doors lost their y = -32..0 exterior cliff skirt');
+});
+
+test('upper Crypt bastion closes its exterior +Z step face (y = 0.20..5.45) while keeping the lower passage open', () => {
+  const cryptX = GREAT.CRYPT_XC;
+  const stepCap = quads.find((quad) => {
+    if (quad.material !== 'ghStone') return false;
+    const b = bounds(quad);
+    return near(b.minZ, 16.0) && near(b.maxZ, 16.0)
+      && b.minX <= cryptX && b.maxX >= cryptX
+      && near(b.minY, 0.20) && near(b.maxY, 5.45);
+  });
+  assert.ok(stepCap, 'missing exterior +Z cap for upper Crypt bastion step face (y = 0.20..5.45)');
+  const lowerBlocking = quads.filter((quad) => {
+    if (quad.material !== 'ghStone') return false;
+    const b = bounds(quad);
+    return near(b.minZ, 16.0) && near(b.maxZ, 16.0)
+      && b.minX <= cryptX && b.maxX >= cryptX
+      && b.minY < 0.19;
+  });
+  assert.deepEqual(lowerBlocking, [], 'a stone quad still crosses the deep Crypt passage below y = 0.20 at z = 16.0');
+});

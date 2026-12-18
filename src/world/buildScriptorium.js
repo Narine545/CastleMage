@@ -26,6 +26,11 @@ const PORTAL_MAX_Z = P.centerZ + P.halfWidth;
 const roomVaultY = getScriptoriumVaultY;
 const portalCurve = () => samplePointedArch(P.halfWidth, P.springY, P.rise, 12, 0.9)
   .map(([u, y]) => [P.centerZ + u, y]);
+const archInNormal = (za, ya, zb, yb) => {
+  const dz = zb - za, dy = yb - ya;
+  const len = Math.hypot(dz, dy) || 1;
+  return [0, -dz / len, dy / len];
+};
 
 function addFloorRect(b, minX, maxX, minZ, maxZ) {
   const nx = Math.max(1, Math.ceil((maxX - minX) / 1.15));
@@ -45,23 +50,61 @@ export function emitScriptoriumShell(b) {
   addFloorRect(b, R.minX, R.maxX, R.minZ, R.maxZ);
   addFloorRect(b, P.outerX, P.innerX, PORTAL_MIN_Z, PORTAL_MAX_Z);
 
-  // Low stone walls meet the springing line of the pointed barrel vault.
+  // Interior stone walls meet the springing line of the pointed barrel vault.
+  // Emitted as inward-facing ashlar quads so the separate exterior corrStone
+  // curtain walls never share a coplanar face with them.
+  const ABYSS_Y = -32.0;
   const wallH = R.springY;
   const wallT = 0.50;
   const roomW = R.maxX - R.minX;
-  const roomD = R.maxZ - R.minZ;
-  b.ashlar.addBox((R.minX + R.maxX) * 0.5, wallH * 0.5, R.maxZ + wallT * 0.5, roomW + 0.5, wallH, wallT, 0, 2.4, 0.025);
-  b.ashlar.addBox((R.minX + R.maxX) * 0.5, wallH * 0.5, R.minZ - wallT * 0.5, roomW + 0.5, wallH, wallT, 0, 2.4, 0.025);
+  const uvExt = 2.6;
+  const extMinX = R.minX - wallT;
+  const extMaxX = R.maxX;
+  const extMinZ = R.minZ - wallT;
+  const extMaxZ = R.maxZ + wallT;
+  const extHalfD = (extMaxZ - extMinZ) * 0.5;
+  const extEave = 4.65;
+  const extApex = 6.75;
+  const extRoofY = (z) => extEave + (extApex - extEave) * (1 - Math.abs(z - R.centerZ) / extHalfD);
 
-  // West end wall follows the vault rather than poking through it.
-  const endSegments = 24;
-  for (let i = 0; i < endSegments; i++) {
-    const za = R.minZ + (i / endSegments) * roomD;
-    const zb = R.minZ + ((i + 1) / endSegments) * roomD;
-    const ya = roomVaultY(za), yb = roomVaultY(zb);
-    b.ashlar.addQuad([R.minX, 0, za], [R.minX, 0, zb], [R.minX, yb, zb], [R.minX, ya, za], [1, 0, 0],
-      [[za / 2.6, 0], [zb / 2.6, 0], [zb / 2.6, yb / 2.6], [za / 2.6, ya / 2.6]]);
-  }
+  const emitSideWall = (z, facing) => {
+    const nx = 6;
+    for (let i = 0; i < nx; i++) {
+      const x0 = R.minX + (i / nx) * roomW, x1 = R.minX + ((i + 1) / nx) * roomW;
+      b.ashlar.addQuad([x0, 0, z], [x1, 0, z], [x1, wallH, z], [x0, wallH, z], facing,
+        [[x0 / 2.4, 0], [x1 / 2.4, 0], [x1 / 2.4, wallH / 2.4], [x0 / 2.4, wallH / 2.4]]);
+    }
+  };
+  emitSideWall(R.maxZ, [0, 0, -1]);
+  emitSideWall(R.minZ, [0, 0, 1]);
+
+  // West lancet dimensions (pierced through both interior ashlar and exterior corrStone).
+  const wz = R.centerZ, halfW = 0.48, sill = 1.55, spring = 3.25, rise = 0.75;
+  const wMinZ = wz - halfW, wMaxZ = wz + halfW;
+  const glassCurve = samplePointedArch(halfW, spring, rise, 10, 0.95).map(([u, y]) => [wz + u, y]);
+
+  const emitPiercedWestWall = (builder, x, facing, yBot, yTopFn, zMin, zMax, uvScale) => {
+    const emitBand = (za, zb, b0, t0, b1, t1) => {
+      if (zb - za < 1e-6 || Math.min(t0, t1) - Math.max(b0, b1) < 1e-6) return;
+      builder.addQuad([x, b0, za], [x, b1, zb], [x, t1, zb], [x, t0, za], facing,
+        [[za / uvScale, b0 / uvScale], [zb / uvScale, b1 / uvScale], [zb / uvScale, t1 / uvScale], [za / uvScale, t0 / uvScale]]);
+    };
+    const emitCheek = (a, c) => {
+      const count = Math.max(1, Math.ceil((c - a) / 0.32));
+      for (let i = 0; i < count; i++) {
+        const za = a + (i / count) * (c - a), zb = a + ((i + 1) / count) * (c - a);
+        emitBand(za, zb, yBot, yTopFn(za), yBot, yTopFn(zb));
+      }
+    };
+    emitCheek(zMin, wMinZ);
+    emitCheek(wMaxZ, zMax);
+    emitBand(wMinZ, wMaxZ, yBot, sill, yBot, sill);
+    for (let i = 0; i < glassCurve.length - 1; i++) {
+      const [za, ya] = glassCurve[i], [zb, yb] = glassCurve[i + 1];
+      emitBand(za, zb, ya, yTopFn(za), yb, yTopFn(zb));
+    }
+  };
+  emitPiercedWestWall(b.ashlar, R.minX, [1, 0, 0], 0, roomVaultY, R.minZ, R.maxZ, 2.6);
 
   // East end wall: solid side pieces and a spandrel above the open portal.
   const emitEastSolid = (minZ, maxZ) => {
@@ -107,7 +150,7 @@ export function emitScriptoriumShell(b) {
   for (let i = 0; i < curve.length - 1; i++) {
     const [za, ya] = curve[i], [zb, yb] = curve[i + 1];
     // One surface only: a second vaultPlain quad here caused material z-fighting.
-    b.dressed.addQuad([P.outerX, ya, za], [P.innerX, ya, za], [P.innerX, yb, zb], [P.outerX, yb, zb], [0, -1, 0],
+    b.dressed.addQuad([P.outerX, ya, za], [P.innerX, ya, za], [P.innerX, yb, zb], [P.outerX, yb, zb], archInNormal(za, ya, zb, yb),
       [[0, i / 12], [1.5 / 2.2, i / 12], [1.5 / 2.2, (i + 1) / 12], [0, (i + 1) / 12]]);
   }
 
@@ -129,7 +172,7 @@ export function emitScriptoriumShell(b) {
       const [za, ya] = roomCurve[i], [zb, yb] = roomCurve[i + 1];
       // Controlled captures showed a blue band from the plain-vault material on
       // the shallow springing course; the established ashlar surface stays continuous.
-      b.ashlar.addQuad([x0, ya, za], [x1, ya, za], [x1, yb, zb], [x0, yb, zb], [0, -1, 0],
+      b.ashlar.addQuad([x0, ya, za], [x1, ya, za], [x1, yb, zb], [x0, yb, zb], archInNormal(za, ya, zb, yb),
         [[ix / 4, i / 8], [(ix + 1) / 4, i / 8], [(ix + 1) / 4, (i + 1) / 8], [ix / 4, (i + 1) / 8]]);
     }
   }
@@ -137,32 +180,110 @@ export function emitScriptoriumShell(b) {
     b.dressed.addSweptTube(roomCurve.map(([z, y]) => [x, y - 0.045, z]), 0.095, { sides: 7, uvScaleV: 1.8 });
   }
   b.dressed.addSweptTube([[R.minX, R.springY + R.vaultRise - 0.05, R.centerZ], [R.maxX, R.springY + R.vaultRise - 0.05, R.centerZ]], 0.10, { sides: 7 });
-  // Molded springing cornices cover the wall/vault joint; a separate dark cap
-  // closes the throat roof so no hairline can expose the exterior sky dome.
+  // Molded springing cornices cover the wall/vault joint; sloped dark seal planes
+  // hug the underside of the pitched roof strictly above roomVaultY so nothing
+  // protrudes outside, and a separate dark cap closes the throat roof.
   for (const z of [R.minZ + 0.07, R.maxZ - 0.07]) {
     b.dressed.addBox((R.minX + R.maxX) * 0.5, R.springY - 0.02, z, roomW + 0.12, 0.18, 0.18, 0, 1.8, 0.018);
   }
-  b.soot.addQuad([R.minX - 0.4, R.springY + R.vaultRise + 0.22, R.minZ - 0.4], [R.maxX + 0.4, R.springY + R.vaultRise + 0.22, R.minZ - 0.4],
-    [R.maxX + 0.4, R.springY + R.vaultRise + 0.22, R.maxZ + 0.4], [R.minX - 0.4, R.springY + R.vaultRise + 0.22, R.maxZ + 0.4], [0, -1, 0]);
+  const sealDrop = 0.12;
+  const rSlopeLen0 = Math.hypot(extHalfD, extApex - extEave);
+  const sNy = extHalfD / rSlopeLen0, sNz = (extApex - extEave) / rSlopeLen0;
+  b.soot.addQuad([extMinX + 0.06, extEave - sealDrop, extMinZ + 0.06], [extMaxX - 0.02, extEave - sealDrop, extMinZ + 0.06],
+    [extMaxX - 0.02, extApex - sealDrop, R.centerZ], [extMinX + 0.06, extApex - sealDrop, R.centerZ], [0, -sNy, sNz]);
+  b.soot.addQuad([extMinX + 0.06, extApex - sealDrop, R.centerZ], [extMaxX - 0.02, extApex - sealDrop, R.centerZ],
+    [extMaxX - 0.02, extEave - sealDrop, extMaxZ - 0.06], [extMinX + 0.06, extEave - sealDrop, extMaxZ - 0.06], [0, -sNy, -sNz]);
   const throatCapY = P.springY + P.rise + 0.22;
-  b.soot.addQuad([P.outerX - 0.12, throatCapY, PORTAL_MIN_Z - 0.12], [P.innerX + 0.12, throatCapY, PORTAL_MIN_Z - 0.12],
-    [P.innerX + 0.12, throatCapY, PORTAL_MAX_Z + 0.12], [P.outerX - 0.12, throatCapY, PORTAL_MAX_Z + 0.12], [0, -1, 0]);
+  b.soot.addQuad([P.outerX - 0.02, throatCapY, PORTAL_MIN_Z - 0.12], [P.innerX + 0.02, throatCapY, PORTAL_MIN_Z - 0.12],
+    [P.innerX + 0.02, throatCapY, PORTAL_MAX_Z + 0.12], [P.outerX - 0.02, throatCapY, PORTAL_MAX_Z + 0.12], [0, -1, 0]);
 
-  // A narrow luminous lancet on the west wall: cold contrast to the reading candles.
-  const wx = R.minX + 0.035;
-  const wz = R.centerZ, halfW = 0.48, sill = 1.55, spring = 3.25, rise = 0.75;
-  const glassCurve = samplePointedArch(halfW, spring, rise, 10, 0.95).map(([u, y]) => [wz + u, y]);
-  b.glass.addQuad([wx, sill, wz - halfW], [wx, sill, wz + halfW], [wx, spring, wz + halfW], [wx, spring, wz - halfW], [1, 0, 0],
+  // Solid Gothic exterior wing shell (visible from Upper Landing & Great Hall),
+  // grounded cleanly to ABYSS_Y = -32.0 with pitched copper roof, buttresses, and
+  // a pierced west gable matching Hall 1's keep masonry.
+  const extLen = extMaxX - extMinX;
+  const roofMat = b.obsCopper || b.corrStone;
+  b.corrStone.addQuad([extMinX, ABYSS_Y, extMinZ], [extMaxX, ABYSS_Y, extMinZ], [extMaxX, extEave, extMinZ], [extMinX, extEave, extMinZ], [0, 0, -1],
+    [[0, 0], [extLen / uvExt, 0], [extLen / uvExt, 14], [0, 14]]);
+  b.corrStone.addQuad([extMaxX, ABYSS_Y, extMaxZ], [extMinX, ABYSS_Y, extMaxZ], [extMinX, extEave, extMaxZ], [extMaxX, extEave, extMaxZ], [0, 0, 1],
+    [[0, 0], [extLen / uvExt, 0], [extLen / uvExt, 14], [0, 14]]);
+  emitPiercedWestWall(b.corrStone, extMinX, [-1, 0, 0], ABYSS_Y, extRoofY, extMinZ, extMaxZ, uvExt);
+  // Hall 1's west keep wall ends at keepN (~8.615 m) where the octagonal apse begins;
+  // cap the narrow eastern projection (z = R.maxZ..extMaxZ) so no vertical slit opens
+  // and no quad overlaps emitEastSolid's Hall-facing reverse face (z <= R.maxZ).
+  b.corrStone.addQuad([extMaxX, ABYSS_Y, R.maxZ], [extMaxX, ABYSS_Y, extMaxZ],
+    [extMaxX, extRoofY(extMaxZ), extMaxZ], [extMaxX, extRoofY(R.maxZ), R.maxZ], [1, 0, 0],
+    [[0, 0], [(extMaxZ - R.maxZ) / uvExt, 0], [(extMaxZ - R.maxZ) / uvExt, 14], [0, 14]]);
+
+  // Eave cornices, stepped buttresses grounded to the abyss, and pinnacles.
+  for (const [z, s] of [[extMinZ, -1], [extMaxZ, 1]]) {
+    b.dressed.addBox((extMinX + extMaxX) * 0.5, extEave - 0.08, z + s * 0.10, extLen + 0.28, 0.22, 0.26, 0, 1.8, 0.02);
+    // Mid-wall buttress
+    b.corrStone.addBox(-10.10, (ABYSS_Y + 4.35) * 0.5, z + s * 0.30, 0.72, 4.35 - ABYSS_Y, 0.56, 0, 2.4, 0.02);
+    b.dressed.addBox(-10.10, 4.42, z + s * 0.30, 0.82, 0.16, 0.66, 0, 1.6, 0.02);
+    // West corner buttress + spirelet pinnacle
+    b.corrStone.addBox(extMinX - 0.18, (ABYSS_Y + 4.65) * 0.5, z + s * 0.18, 0.78, 4.65 - ABYSS_Y, 0.78, 0, 2.4, 0.02);
+    b.dressed.addBox(extMinX - 0.18, 4.74, z + s * 0.18, 0.90, 0.18, 0.90, 0, 1.6, 0.02);
+    b.dressed.addLathe(extMinX - 0.18, 4.83, z + s * 0.18, [[0.32, 0], [0.24, 0.28], [0.14, 0.72], [0.02, 1.18]], 4, { rotY: Math.PI / 4, smooth: false, capTop: true });
+  }
+
+  // Double-pitched patinated copper roof with eaves overhang, soffit closures, and ridge crest.
+  const oh = 0.18;
+  const rz0 = extMinZ - oh, rz1 = extMaxZ + oh;
+  const ry0 = extRoofY(rz0);
+  const rx0 = extMinX - 0.16, rx1 = extMaxX + 0.02;
+  const rSlopeLen = Math.hypot(R.centerZ - rz0, extApex - ry0);
+  const rNz = (extApex - ry0) / rSlopeLen, rNy = (R.centerZ - rz0) / rSlopeLen;
+  roofMat.addQuad([rx0, ry0, rz0], [rx1, ry0, rz0], [rx1, extApex, R.centerZ], [rx0, extApex, R.centerZ], [0, rNy, -rNz],
+    [[0, 0], [extLen / 2.4, 0], [extLen / 2.4, rSlopeLen / 2.4], [0, rSlopeLen / 2.4]]);
+  roofMat.addQuad([rx1, ry0, rz1], [rx0, ry0, rz1], [rx0, extApex, R.centerZ], [rx1, extApex, R.centerZ], [0, rNy, rNz],
+    [[0, 0], [extLen / 2.4, 0], [extLen / 2.4, rSlopeLen / 2.4], [0, rSlopeLen / 2.4]]);
+  // Underside eaves & west gable overhang soffits (offset 2 cm below roofMat to avoid coplanar faces)
+  const rt = 0.025;
+  b.dressed.addQuad([rx0, ry0 - rt, rz0], [rx1, ry0 - rt, rz0], [rx1, extEave - rt, extMinZ], [rx0, extEave - rt, extMinZ], [0, -1, 0]);
+  b.dressed.addQuad([rx1, ry0 - rt, rz1], [rx0, ry0 - rt, rz1], [rx0, extEave - rt, extMaxZ], [rx1, extEave - rt, extMaxZ], [0, -1, 0]);
+  b.dressed.addQuad([rx0, ry0 - rt, rz0], [extMinX, ry0 - rt, rz0], [extMinX, extApex - rt, R.centerZ], [rx0, extApex - rt, R.centerZ], [0, -rNy, rNz]);
+  b.dressed.addQuad([extMinX, ry0 - rt, rz1], [rx0, ry0 - rt, rz1], [rx0, extApex - rt, R.centerZ], [extMinX, extApex - rt, R.centerZ], [0, -rNy, -rNz]);
+  // Thin vertical eave fascia boards closing the south/north copper roof edge
+  b.dressed.addQuad([rx0, ry0 - rt, rz0], [rx1, ry0 - rt, rz0], [rx1, ry0, rz0], [rx0, ry0, rz0], [0, 0, -1]);
+  b.dressed.addQuad([rx1, ry0 - rt, rz1], [rx0, ry0 - rt, rz1], [rx0, ry0, rz1], [rx1, ry0, rz1], [0, 0, 1]);
+  // West raking gable coping, finial, and brass ridge crest
+  b.dressed.addStrut([extMinX - 0.08, ry0 + 0.04, rz0], [extMinX - 0.08, extApex + 0.08, R.centerZ], 0.11, 0.11, 6);
+  b.dressed.addStrut([extMinX - 0.08, ry0 + 0.04, rz1], [extMinX - 0.08, extApex + 0.08, R.centerZ], 0.11, 0.11, 6);
+  b.dressed.addLathe(extMinX - 0.08, extApex + 0.08, R.centerZ, [[0.14, 0], [0.09, 0.22], [0.16, 0.36], [0.02, 0.68]], 6, { smooth: false, capTop: true });
+  b.brass.addStrut([rx0, extApex + 0.05, R.centerZ], [rx1, extApex + 0.05, R.centerZ], 0.045, 0.045, 8);
+
+  // Narrow luminous recessed lancet piercing the 0.50 m west wall: glass at mid-wall
+  // (double-sided mats.glass), real dressed-stone jambs/soffit, and zero degenerate tris.
+  const wx = (R.minX + extMinX) * 0.5;
+  b.dressed.addQuad([extMinX, sill, wMinZ], [R.minX, sill, wMinZ], [R.minX, spring, wMinZ], [extMinX, spring, wMinZ], [0, 0, 1],
+    [[0, 0], [wallT / 1.8, 0], [wallT / 1.8, (spring - sill) / 1.8], [0, (spring - sill) / 1.8]]);
+  b.dressed.addQuad([R.minX, sill, wMaxZ], [extMinX, sill, wMaxZ], [extMinX, spring, wMaxZ], [R.minX, spring, wMaxZ], [0, 0, -1],
+    [[0, 0], [wallT / 1.8, 0], [wallT / 1.8, (spring - sill) / 1.8], [0, (spring - sill) / 1.8]]);
+  b.glass.addQuad([wx, sill, wMinZ], [wx, sill, wMaxZ], [wx, spring, wMaxZ], [wx, spring, wMinZ], [1, 0, 0],
     [[0, 0], [1, 0], [1, 0.65], [0, 0.65]]);
   for (let i = 0; i < glassCurve.length - 1; i++) {
     const [za, ya] = glassCurve[i], [zb, yb] = glassCurve[i + 1];
-    b.glass.addQuad([wx, ya, za], [wx, yb, zb], [wx, spring, zb], [wx, spring, za], [1, 0, 0],
-      [[i / 20, 0.65], [(i + 1) / 20, 0.65], [(i + 1) / 20, 1], [i / 20, 1]]);
+    b.dressed.addQuad([extMinX, ya, za], [R.minX, ya, za], [R.minX, yb, zb], [extMinX, yb, zb], archInNormal(za, ya, zb, yb),
+      [[0, i / 10], [wallT / 1.8, i / 10], [wallT / 1.8, (i + 1) / 10], [0, (i + 1) / 10]]);
+    const ua = (za - wMinZ) / (halfW * 2), ub = (zb - wMinZ) / (halfW * 2);
+    const va = 0.65 + 0.35 * ((ya - spring) / rise), vb = 0.65 + 0.35 * ((yb - spring) / rise);
+    if (ya <= spring + 1e-5) {
+      b.glass.addTri([wx, spring, za], [wx, yb, zb], [wx, spring, zb], [1, 0, 0], [[ua, 0.65], [ub, vb], [ub, 0.65]]);
+    } else if (yb <= spring + 1e-5) {
+      b.glass.addTri([wx, ya, za], [wx, spring, zb], [wx, spring, za], [1, 0, 0], [[ua, va], [ub, 0.65], [ua, 0.65]]);
+    } else {
+      b.glass.addQuad([wx, ya, za], [wx, yb, zb], [wx, spring, zb], [wx, spring, za], [1, 0, 0],
+        [[ua, va], [ub, vb], [ub, 0.65], [ua, 0.65]]);
+    }
   }
-  const framePts = [[wx + 0.035, sill, wz - halfW], ...glassCurve.map(([z, y]) => [wx + 0.035, y, z]), [wx + 0.035, sill, wz + halfW]];
-  b.dressed.addSweptTube(framePts, 0.065, { sides: 6 });
-  b.iron.addStrut([wx + 0.055, sill, wz], [wx + 0.055, spring + rise - 0.05, wz], 0.022, 0.022, 5);
-  b.dressed.addBox(wx + 0.07, sill - 0.06, wz, 0.20, 0.12, halfW * 2 + 0.28, 0, 1.5, 0.018);
+  // Interior archivolt & exterior hood-mould (smooth: false avoids sharp-apex miter pinch)
+  for (const fx of [R.minX + 0.05, extMinX - 0.05]) {
+    const framePts = [[fx, sill, wMinZ], ...glassCurve.map(([z, y]) => [fx, y, z]), [fx, sill, wMaxZ]];
+    b.dressed.addSweptTube(framePts, 0.062, { sides: 6, smooth: false });
+    b.dressed.addBox(fx, sill - 0.06, wz, 0.22, 0.14, halfW * 2 + 0.28, 0, 1.5, 0.018);
+  }
+  b.iron.addStrut([wx + 0.04, sill, wz], [wx + 0.04, spring + rise - 0.04, wz], 0.022, 0.022, 5);
+  b.iron.addStrut([wx + 0.04, 2.40, wMinZ], [wx + 0.04, 2.40, wMaxZ], 0.016, 0.016, 5);
 }
 
 function localBuilders(prefix, keys) {
@@ -280,8 +401,22 @@ export function buildScriptorium(scene, b, mats, colliders, candleSpots, rng) {
   ladderNode.position.z = L.northZ;
   const ladderBuilders = localBuilders('scriptoriumLadder', ['wood', 'brass', 'iron']);
   for (const z of [-L.railHalfWidth, L.railHalfWidth]) {
-    ladderBuilders.wood.addStrut([L.bottomX, 0.03, z], [L.topX, L.height, z], 0.028, 0.026, 6);
-    ladderBuilders.brass.addLathe(L.bottomX, 0.02, z, [[0.055, 0], [0.055, 0.035], [0.025, 0.07]], 8, { rotY: Math.PI / 2 });
+    ladderBuilders.wood.addStrut([L.bottomX, 0.11, z], [L.topX, L.height, z], 0.028, 0.026, 6);
+    // Vertical brass caster wheel rolling along Z (horizontal X axle resting on y = 0).
+    ladderBuilders.brass.addStrut([L.bottomX - 0.013, 0.048, z], [L.bottomX + 0.013, 0.048, z], 0.048, 0.048, 12);
+    ladderBuilders.iron.addStrut([L.bottomX - 0.025, 0.048, z], [L.bottomX + 0.025, 0.048, z], 0.010, 0.010, 8);
+    for (const sx of [-0.020, 0.020]) {
+      ladderBuilders.brass.addBox(L.bottomX + sx, 0.078, z, 0.008, 0.076, 0.034, 0, 1.0, 0.002);
+    }
+    ladderBuilders.brass.addLathe(L.bottomX, 0.095, z, [[0.034, 0], [0.034, 0.055], [0.028, 0.070]], 8);
+    // Top iron hook gripping the bookcase brass rolling rail (railX, y = 3.62).
+    ladderBuilders.iron.addSweptTube([
+      [L.topX + 0.01, L.height - 0.08, z],
+      [L.topX - 0.01, 3.68, z],
+      [railX - 0.01, 3.68, z],
+      [railX - 0.035, 3.635, z],
+      [railX - 0.028, 3.585, z],
+    ], 0.012, { sides: 6, smooth: false });
   }
   for (let i = 1; i <= 10; i++) {
     const t = i / 11;
