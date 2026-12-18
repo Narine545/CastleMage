@@ -128,14 +128,18 @@ function followPath(resolve, path) {
   return { ok: true, current };
 }
 
-test('closed bookcase blocks the route; open bookcase permits both directions', () => {
+test('closed bookcase blocks the route; open bookcase permits both directions once ladder is rolled aside', () => {
   const { scriptorium, colliders, walkable, resolve } = makeWorld();
-  const hall = [-3.72, 5.35];
+  const hall = [-2.90, 5.35];
   const library = [-7.2, 5.35];
   assert.equal(walkable(...hall), true);
   assert.equal(walkable(...library), true);
   assert.equal(findPath(walkable, hall, library).found, false);
 
+  // Move the ladder south out of the bookcase doorway first.
+  scriptorium.state.ladder = 1;
+  scriptorium.state.ladderTarget = 1;
+  scriptorium.update(0);
   assert.equal(scriptorium.state.toggleDoor(null).ok, true);
   for (let i = 0; i < 24; i++) scriptorium.update(0.1);
   const table = colliders.find((c) => c.tag === 'alchemy-table');
@@ -173,74 +177,103 @@ test('disabled archive gate is ignored by the production collision resolver', ()
   assert.equal(walkable(...gatePoint), true);
 });
 
-function selectionAt(world, point, forward) {
+function selectionAt(world, point, forward, eyeY = 1.65) {
   return findNearestTarget({
     interactables: world.interactables,
     actions: world.scriptorium.actions,
     x: point[0],
+    y: eyeY,
     z: point[1],
     forward,
   });
 }
 
-function selectionFacing(world, action, point) {
+function selectionFacing(world, action, point, eyeY = 1.65) {
+  const targetX = action.getX ? action.getX() : action.x;
   const targetZ = action.getZ ? action.getZ() : action.z;
-  const aim = action.getAim?.() ?? action;
-  const aimX = action.aimX ?? aim.x ?? action.x;
-  const aimZ = action.aimZ ?? aim.z ?? targetZ;
+  const targetY = action.getY ? action.getY() : action.y;
+  const aim = action.getAim?.();
+  const aimX = aim?.x ?? action.aimX ?? targetX;
+  const aimZ = aim?.z ?? action.aimZ ?? targetZ;
+  const aimY = aim?.y ?? action.aimY ?? targetY ?? eyeY;
   const dx = aimX - point[0];
+  const dy = aimY - eyeY;
   const dz = aimZ - point[1];
-  const length = Math.hypot(dx, dz);
+  const length = Math.hypot(dx, dy, dz);
   if (length < 1e-8) return null;
-  return selectionAt(world, point, { x: dx / length, z: dz / length });
+  return selectionAt(world, point, { x: dx / length, y: dy / length, z: dz / length }, eyeY);
 }
 
-test('the reproduced southern approach keeps the door and matrix on their own crosshairs', () => {
+test('3D crosshair targeting clears when turning away, tracks live ladder Z, and separates door/ladder/matrix', () => {
   const world = makeWorld();
-  const reproductions = [
-    { point: [-2.1223399732623105, 4.466833755996054], yaw: 5.102440093037037 },
-    { point: [-2.1323294713409617, 4.4743608670793265], yaw: 5.1039102441872375 },
-  ];
   const door = world.scriptorium.actions.find((item) => item.id === 'scriptorium-door-outside');
-  assert.equal(door.radius, 1.70);
+  const ladder = world.scriptorium.actions.find((item) => item.id === 'scriptorium-ladder');
+  const climb = world.scriptorium.actions.find((item) => item.id === 'scriptorium-ladder-climb');
+  const matrix = world.scriptorium.actions.find((item) => item.id === 'scriptorium-matrix');
+  const dismount = world.scriptorium.actions.find((item) => item.id === 'scriptorium-ladder-dismount');
 
-  for (const { point, yaw } of reproductions) {
-    assert.equal(world.walkable(...point), true);
-    let selected = selectionAt(world, point, { x: Math.sin(yaw), z: Math.cos(yaw) });
-    assert.equal(selected?.item, door, 'the matrix stole the reproduced door prompt');
+  // Initially ladder sits at northZ = 5.35 in front of the closed bookcase: aiming straight at it selects slide.
+  const standDoor = [-2.55, 5.25];
+  assert.equal(selectionFacing(world, ladder, standDoor)?.item, ladder);
+  // Turning ~90 deg sideways (+Z) or straight away (+X) drops the prompt completely.
+  assert.equal(selectionAt(world, standDoor, { x: 0, y: 0, z: 1 }), null);
+  assert.equal(selectionAt(world, standDoor, { x: 1, y: 0, z: 0 }), null);
+  assert.equal(selectionAt(world, standDoor, { x: -0.45, y: 0, z: -0.89 }), null);
 
-    const dx = -4.10 - point[0], dz = 3.86 - point[1];
-    const length = Math.hypot(dx, dz);
-    selected = selectionAt(world, point, { x: dx / length, z: dz / length });
-    assert.equal(selected?.item.id, 'scriptorium-matrix', 'the door stole the visible matrix prompt');
-  }
+  // Move ladder south to z = 3.80.
+  world.scriptorium.state.ladder = 1;
+  world.scriptorium.state.ladderTarget = 1;
+  world.scriptorium.update(0);
 
-  const point = reproductions.at(-1).point;
-  const player = { x: point[0], z: point[1], radius: ARCH.PLAYER_R };
+  // Looking at the empty old northZ = 5.35 spot selects the door, NOT the moved ladder!
+  assert.equal(selectionFacing(world, door, standDoor)?.item, door);
+  // Looking straight horizontally at the south ladder does NOT grab the high copper matrix from the floor.
+  const standLadder = [-2.65, 3.80];
+  assert.equal(selectionAt(world, standLadder, { x: -1, y: 0, z: 0 })?.item, climb);
+  // Aiming down at the base of the south ladder selects the slide-back action.
+  assert.equal(selectionFacing(world, ladder, standLadder)?.item, ladder);
+  // Aiming straight up at the copper matrix selects it (but refuses pickup until climbed).
+  assert.equal(selectionFacing(world, matrix, standLadder)?.item, matrix);
+  assert.equal(matrix.activate({ player: { x: standLadder[0], z: standLadder[1], radius: ARCH.PLAYER_R }, toast: () => {} }).reason, 'climb-required');
+
+  // Climbing the ladder lets the player look straight at the matrix and take it, or look away to dismount.
+  assert.equal(climb.activate({ player: { x: standLadder[0], z: standLadder[1], radius: ARCH.PLAYER_R }, toast: () => {} }).ok, true);
+  const topLadder = [-3.72, 3.80];
+  assert.equal(selectionFacing(world, matrix, topLadder, 3.04)?.item, matrix);
+  assert.equal(selectionAt(world, topLadder, { x: 1, y: 0, z: 0 }, 3.04)?.item, dismount);
+  assert.equal(matrix.activate({ player: { x: topLadder[0], z: topLadder[1], radius: ARCH.PLAYER_R }, toast: () => {} }).ok, true);
+  assert.equal(dismount.activate({ toast: () => {} }).ok, true);
+
+  // Safe southern approach can open and close the now-unblocked bookcase leaf.
+  const safePoint = [-2.12, 4.47];
+  const player = { x: safePoint[0], z: safePoint[1], radius: ARCH.PLAYER_R };
+  assert.equal(world.walkable(...safePoint), true);
+  assert.equal(selectionFacing(world, door, safePoint)?.item, door);
   assert.equal(door.activate({ player, toast: () => {} }).ok, true);
   assert.equal(world.scriptorium.state.doorTarget, 1);
 
-  // The visible aim follows the open leaf, so the same approach can close it.
   world.scriptorium.state.door = 1;
   world.scriptorium.update(0);
-  const selected = selectionFacing(world, door, point);
-  assert.equal(selected?.item, door);
+  assert.equal(selectionFacing(world, door, safePoint)?.item, door);
+  // Turning away from the open door clears the prompt.
+  assert.equal(selectionAt(world, safePoint, { x: 0.9, y: 0, z: -0.43 }), null);
   assert.equal(door.activate({ player, toast: () => {} }).ok, true);
   assert.equal(world.scriptorium.state.doorTarget, 0);
 });
 
 /** Find a walkable route whose final HUD target can actually be activated. */
-function findActivatableApproach(world, actionId) {
+function findActivatableApproach(world, actionId, eyeY = 1.65) {
   const action = world.scriptorium.actions.find((item) => item.id === actionId);
   if (!action) return null;
+  const targetX = action.getX ? action.getX() : action.x;
   const targetZ = action.getZ ? action.getZ() : action.z;
   const candidates = [];
-  for (let x = action.x - action.radius; x <= action.x + action.radius; x += 0.12) {
+  for (let x = targetX - action.radius; x <= targetX + action.radius; x += 0.12) {
     for (let z = targetZ - action.radius; z <= targetZ + action.radius; z += 0.12) {
       const point = [x, z];
-      const distance = Math.hypot(x - action.x, z - targetZ);
+      const distance = Math.hypot(x - targetX, z - targetZ);
       if (distance < 0.05 || distance >= action.radius || !world.walkable(x, z)) continue;
-      const selected = selectionFacing(world, action, point);
+      const selected = selectionFacing(world, action, point, eyeY);
       if (selected?.kind === 'action' && selected.item === action) {
         candidates.push({ point, distance });
       }
@@ -248,18 +281,14 @@ function findActivatableApproach(world, actionId) {
   }
   candidates.sort((a, b) => a.distance - b.distance);
   for (const candidate of candidates) {
-    // A forced-open fixture must not leave the route start inside the leaf:
-    // production activation would reject that position before animating.
-    const routeStart = world.scriptorium.state.door > 0.5 ? [-2.15, 4.50] : [-3.72, 5.35];
+    const routeStart = world.scriptorium.state.door > 0.5 ? [-2.15, 4.50] : [-2.60, 5.35];
     const route = findPath(world.walkable, routeStart, candidate.point, 0.075, {
-      // Include the eastward furniture detour; a west-only grid can falsely
-      // report that the southern matrix and northern ladder are unreachable.
       minX: -13.0, maxX: 1.5, minZ: 1.5, maxZ: 9.0,
     });
     if (!route.found) continue;
     const followed = followPath(world.resolve, route.path);
     if (!followed.ok) continue;
-    const selected = selectionFacing(world, action, followed.current);
+    const selected = selectionFacing(world, action, followed.current, eyeY);
     if (selected?.kind !== 'action' || selected.item !== action) continue;
     const result = action.activate({
       player: { x: followed.current[0], z: followed.current[1], radius: ARCH.PLAYER_R },
@@ -270,7 +299,7 @@ function findActivatableApproach(world, actionId) {
   return null;
 }
 
-test('south ladder can be returned after the matrix is collected', () => {
+test('south ladder can be returned after the matrix is collected (when door is closed)', () => {
   const world = makeWorld();
   world.scriptorium.state.ladder = 1;
   world.scriptorium.state.ladderTarget = 1;
@@ -281,21 +310,23 @@ test('south ladder can be returned after the matrix is collected', () => {
   assert.equal(approach.result.south, false);
 });
 
-test('all six mechanism actions have a reachable and selectable E approach', () => {
+test('all reachable floor mechanism actions have a selectable 3D E approach', () => {
+  const moveLadderSouth = (scriptorium) => {
+    scriptorium.state.ladder = 1;
+    scriptorium.state.ladderTarget = 1;
+    scriptorium.update(0);
+  };
   const openDoor = (scriptorium) => {
+    moveLadderSouth(scriptorium);
     scriptorium.state.door = 1;
     scriptorium.state.doorTarget = 1;
     scriptorium.update(0);
   };
   const scenarios = [
-    ['scriptorium-door-outside', () => {}],
-    ['scriptorium-door-inside', openDoor],
     ['scriptorium-ladder', () => {}],
-    ['scriptorium-matrix', (scriptorium) => {
-      scriptorium.state.ladder = 1;
-      scriptorium.state.ladderTarget = 1;
-      scriptorium.update(0);
-    }],
+    ['scriptorium-ladder-climb', moveLadderSouth],
+    ['scriptorium-door-outside', moveLadderSouth],
+    ['scriptorium-door-inside', openDoor],
     ['scriptorium-press', (scriptorium) => {
       openDoor(scriptorium);
       scriptorium.state.hasMatrix = true;

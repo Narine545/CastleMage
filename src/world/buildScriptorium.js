@@ -376,8 +376,17 @@ export function buildScriptorium(scene, b, mats, colliders, candleSpots, rng) {
       0.05, shelfH, 0.025, 0, 1.8, 0.015);
   }
   const railX = D.hingeX - 0.06;
-  for (const [minZ, maxZ] of fixed) {
-    b.brass.addStrut([railX, 3.62, minZ + 0.025], [railX, 3.62, maxZ - 0.025], 0.018, 0.018, 5);
+  // South fixed rail + physical brass end-stop before the pier; north rail ends
+  // at z = 6.55 (just before the northern dais steps begin at z ~ 6.62) with a
+  // visible bumper so the ladder is physically bounded to flat stone floor.
+  b.brass.addStrut([railX, 3.62, fixed[0][0] + 0.025], [railX, 3.62, fixed[0][1] - 0.025], 0.018, 0.018, 5);
+  b.brass.addStrut([railX, 3.62, fixed[1][0] + 0.025], [railX, 3.62, 6.55], 0.018, 0.018, 5);
+  for (const bz of [fixed[0][0] + 0.04, 6.55]) {
+    b.brass.addStrut([railX - 0.06, 3.62, bz], [railX + 0.02, 3.62, bz], 0.022, 0.022, 6);
+    b.iron.addBox(railX, 3.62, bz, 0.06, 0.09, 0.035, 0, 1.0, 0.004);
+  }
+  for (const bz of [3.55, 4.05, 6.38]) {
+    b.brass.addStrut([railX - 0.08, 3.62, bz], [railX, 3.62, bz], 0.012, 0.012, 5);
   }
 
   // Moving bookcase, modelled relative to its front northern hinge. Its rail
@@ -429,20 +438,68 @@ export function buildScriptorium(scene, b, mats, colliders, candleSpots, rng) {
   const ladderCollider = { type: 'circle', x: L.bottomX, z: L.northZ, r: 0.26, tag: 'scriptorium-ladder' };
   colliders.push(ladderCollider);
 
-  // Copper matrix on the high south shelf; visible before it is reachable.
-  const matrixBuilders = localBuilders('scriptoriumMatrix', ['brass', 'iron']);
-  matrixBuilders.brass.addBox(0, 0, 0, 0.38, 0.045, 0.30, 0, 0.8, 0.012);
-  for (let i = 0; i < 4; i++) matrixBuilders.iron.addBox(-0.12 + i * 0.08, 0.028, 0, 0.025, 0.018, 0.20 - i * 0.025, 0, 0.5, 0.003);
-  const matrixMesh = matrixBuilders.brass.toMesh(scene, mats.brass);
-  const matrixDetail = matrixBuilders.iron.toMesh(scene, mats.iron);
-  for (const mesh of [matrixMesh, matrixDetail]) {
-    if (!mesh) continue;
-    mesh.position.set(-4.10, 3.12, 3.86);
-    mesh.rotation.y = Math.PI / 2;
-    reflectMeshes.push(mesh);
-    dynamicDrawCalls++;
+  // Static corbelled oak & wrought-iron display shelf anchored cleanly into the
+  // south fixed bookcase face (stays mounted after the copper matrix is taken).
+  const M = SCRIPTORIUM.matrix;
+  b.wood.addBox(-4.26, 2.84, M.z, 0.24, 0.044, 0.56, 0, 1.4, 0.008);
+  b.wood.addBox(-4.155, 2.875, M.z, 0.028, 0.032, 0.56, 0, 1.2, 0.004);
+  for (const bz of [M.z - 0.22, M.z + 0.22]) {
+    b.iron.addBox(-4.355, 2.71, bz, 0.022, 0.24, 0.036, 0, 1.0, 0.004);
+    b.iron.addSweptTube([
+      [-4.35, 2.61, bz], [-4.29, 2.71, bz], [-4.22, 2.79, bz], [-4.16, 2.82, bz],
+    ], 0.011, { sides: 6 });
+    b.brass.addStrut([-4.37, 2.64, bz], [-4.335, 2.64, bz], 0.010, 0.010, 6);
+    b.brass.addStrut([-4.37, 2.78, bz], [-4.335, 2.78, bz], 0.010, 0.010, 6);
   }
-  dynamicTriangles += matrixBuilders.brass.triangleCount + matrixBuilders.iron.triangleCount;
+
+  // Reusable ornate engraved reddish-copper printing matrix (face toward +X,
+  // base resting at local y = 0). Reused beneath the press platen once collected.
+  const buildCopperMatrixPlate = (builders, s = 1.0) => {
+    const { copper, iron } = builders;
+    const cy = 0.20 * s;
+    // Heavy dark wrought-iron riveted backing chase & raised outer border
+    iron.addBox(0, cy, 0, 0.016 * s, 0.40 * s, 0.34 * s, 0, 1.0, 0.004 * s);
+    // Rich burnished metallic copper engraved printing plate (distinct from brass/wood)
+    copper.setTint(1.0, 0.90, 0.85);
+    copper.addBox(0.010 * s, cy, 0, 0.016 * s, 0.35 * s, 0.29 * s, 0, 0.8, 0.004 * s);
+    // Brighter polished rose-copper raised border molding & relief glyph bands
+    copper.setTint(1.22, 1.06, 0.96);
+    for (const dy of [-0.155, 0.155]) copper.addBox(0.020 * s, cy + dy * s, 0, 0.008 * s, 0.016 * s, 0.27 * s, 0, 0.6, 0.002 * s);
+    for (const dz of [-0.125, 0.125]) copper.addBox(0.020 * s, cy, dz * s, 0.008 * s, 0.31 * s, 0.016 * s, 0, 0.6, 0.002 * s);
+    // Central raised circular seal medallion with recessed dark-inked groove & 6-point star
+    copper.addStrut([0.016 * s, cy, 0], [0.026 * s, cy, 0], 0.082 * s, 0.078 * s, 14);
+    iron.addStrut([0.019 * s, cy, 0], [0.0275 * s, cy, 0], 0.064 * s, 0.064 * s, 12);
+    copper.addStrut([0.021 * s, cy, 0], [0.030 * s, cy, 0], 0.022 * s, 0.020 * s, 8);
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI;
+      const dy = Math.sin(a) * 0.060 * s, dz = Math.cos(a) * 0.060 * s;
+      copper.addStrut([0.027 * s, cy - dy, -dz], [0.027 * s, cy + dy, dz], 0.006 * s, 0.006 * s, 5);
+    }
+    // Reverse-cut copperplate script relief bars above & below the seal
+    for (const [ry, len] of [[-0.125, 0.20], [-0.102, 0.15], [0.102, 0.17], [0.125, 0.21]]) {
+      copper.addBox(0.021 * s, cy + ry * s, 0, 0.007 * s, 0.010 * s, len * s, 0, 0.5, 0.002 * s);
+    }
+    copper.resetTint();
+    // Four hammered corner rivets & twin side lifting lugs
+    for (const dy of [-0.17, 0.17]) {
+      for (const dz of [-0.14, 0.14]) {
+        iron.addStrut([-0.006 * s, cy + dy * s, dz * s], [0.023 * s, cy + dy * s, dz * s], 0.009 * s, 0.008 * s, 6);
+      }
+    }
+    for (const dz of [-0.178, 0.178]) {
+      iron.addBox(0, cy, dz * s, 0.024 * s, 0.085 * s, 0.018 * s, 0, 0.6, 0.003 * s);
+    }
+  };
+
+  // Copper matrix leaning upright against the bookcase face inside the shelf cradle.
+  const matrixRoot = new TransformNode('scriptoriumMatrixRoot', scene);
+  matrixRoot.position.set(M.x, 2.866, M.z);
+  matrixRoot.rotation.z = 0.20; // leans top (+Y) back (-X) onto the bookcase, face toward +X
+  const matrixBuilders = localBuilders('scriptoriumMatrix', ['copper', 'iron']);
+  buildCopperMatrixPlate(matrixBuilders, 1.0);
+  const matrixStats = compileLocal(matrixBuilders, scene, mats, matrixRoot, reflectMeshes);
+  dynamicTriangles += matrixStats.triangles; dynamicDrawCalls += matrixStats.drawCalls;
+  const matrixMeshes = scene.meshes.filter((m) => m.name.startsWith('scriptoriumMatrix_'));
 
   // Central catalog/reading table with a physically chained reference book.
   buildTrestleTable(b, -9.0, 5.55, 1.85, 0.95, 0, 0.78);
@@ -457,93 +514,317 @@ export function buildScriptorium(scene, b, mats, colliders, candleSpots, rng) {
   addWritingDesk(b, -11.25, 7.55, rng, candleSpots, colliders);
   addWritingDesk(b, -8.55, 7.55, rng, candleSpots, colliders);
 
-  // Keep the inside portal and archive front open. The former pair of cases
-  // here blocked the cage and made the press approach needlessly cramped.
-
-  // Later-added common press: four posts, bed, screw, moving platen and lever.
+  // Authentic wooden Gutenberg-style common screw press (mechanically coupled:
+  // the rotating iron spindle stays buried inside BOTH the platen swivel cup
+  // and the head-beam brass nut throughout the entire stroke — zero detachment).
   const press = SCRIPTORIUM.press;
   for (const sx of [-0.64, 0.64]) {
-    for (const sz of [-0.40, 0.40]) {
-      b.wood.addBox(press.x + sx, 1.18, press.z + sz, 0.16, 2.36, 0.16, 0, 1.4, 0.022);
-      b.iron.addBox(press.x + sx, 0.10, press.z + sz, 0.24, 0.20, 0.24, 0, 1.0, 0.018);
+    // Splayed runner foot, heavy vertical cheek, knee braces, and iron foot-shoes
+    b.wood.addBox(press.x + sx, 0.07, press.z, 0.26, 0.14, 1.06, 0, 1.4, 0.016);
+    b.wood.addBox(press.x + sx, 1.36, press.z, 0.18, 2.48, 0.28, 0, 1.4, 0.020);
+    b.iron.addBox(press.x + sx, 0.10, press.z, 0.29, 0.16, 0.34, 0, 1.0, 0.012);
+    for (const sz of [-1, 1]) {
+      b.wood.addStrut([press.x + sx, 0.14, press.z + sz * 0.44], [press.x + sx, 0.62, press.z + sz * 0.12], 0.055, 0.055, 6);
+      b.iron.addBox(press.x + sx, 2.30, press.z + sz * 0.15, 0.21, 0.08, 0.03, 0, 1.0, 0.004);
     }
+    // Forged iron hanging tie-straps uniting head beam and cap beam
+    b.iron.addBox(press.x + sx * 0.84, 2.46, press.z, 0.035, 0.56, 0.32, 0, 1.0, 0.005);
   }
-  b.wood.addBox(press.x, press.topBeamBottom + 0.10, press.z, 1.52, 0.20, 1.02, 0, 1.6, 0.025);
-  b.wood.addBox(press.x, 0.72, press.z, 1.42, 0.18, 0.94, 0, 1.6, 0.025);
-  b.wood.addBox(press.x, 0.40, press.z, 1.10, 0.48, 0.72, 0, 1.5, 0.02);
-  // The screw ends below the top beam; neither the axle nor its thread enters
-  // the timber. The compact lever is coupled to the exposed screw beneath it.
-  b.iron.addLathe(press.x, 1.48, press.z, [[0.055, 0], [0.055, press.screwTop - 1.48]], 10);
-  const thread = Array.from({ length: 70 }, (_, i) => {
-    const t = i / 69, a = t * Math.PI * 12;
-    return [press.x + Math.cos(a) * 0.072, 1.50 + t * (press.screwTop - 1.50), press.z + Math.sin(a) * 0.072];
-  });
-  b.brass.addSweptTube(thread, 0.012, { sides: 4 });
-  b.pages.addQuad([press.x - 0.46, 0.825, press.z - 0.30], [press.x + 0.46, 0.825, press.z - 0.30],
-    [press.x + 0.46, 0.825, press.z + 0.30], [press.x - 0.46, 0.825, press.z + 0.30], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  // Lower oak cabinet chest & winter (bed support beam)
+  b.wood.addBox(press.x, 0.35, press.z, 1.12, 0.46, 0.62, 0, 1.5, 0.018);
+  b.wood.addBox(press.x, 0.69, press.z, 1.48, 0.22, 0.78, 0, 1.6, 0.022);
+  // Twin iron-shod carriage rails (ribs), oak coffin, imposing stone & parchment sheet
+  for (const rx of [-0.42, 0.42]) {
+    b.iron.addBox(press.x + rx, 0.83, press.z, 0.07, 0.06, 0.72, 0, 1.0, 0.008);
+    // Vertical polished iron guide rods locking the platen against twisting
+    b.iron.addStrut([press.x + rx, 0.88, press.z], [press.x + rx, press.headBeamBottom + 0.04, press.z], 0.020, 0.020, 8);
+  }
+  b.wood.addBox(press.x, 0.90, press.z, 1.04, 0.08, 0.68, 0, 1.4, 0.012);
+  b.dressed.setTint(0.52, 0.54, 0.58);
+  b.dressed.addBox(press.x, 0.945, press.z, 0.90, 0.022, 0.56, 0, 1.2, 0.004);
+  b.dressed.resetTint();
+  b.pages.addQuad([press.x - 0.41, 0.958, press.z - 0.25], [press.x + 0.41, 0.958, press.z - 0.25],
+    [press.x + 0.41, 0.958, press.z + 0.25], [press.x - 0.41, 0.958, press.z + 0.25], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  // Hinged rear wooden tympan frame with parchment backing
+  for (const tx of [-0.44, 0.44]) {
+    b.wood.addStrut([press.x + tx, 0.94, press.z - 0.34], [press.x + tx, 1.48, press.z - 0.47], 0.026, 0.026, 6);
+    b.brass.addStrut([press.x + tx - 0.04, 0.94, press.z - 0.34], [press.x + tx + 0.04, 0.94, press.z - 0.34], 0.016, 0.016, 6);
+  }
+  b.wood.addStrut([press.x - 0.44, 1.48, press.z - 0.47], [press.x + 0.44, 1.48, press.z - 0.47], 0.024, 0.024, 6);
+  b.pages.addQuad([press.x - 0.40, 0.97, press.z - 0.345], [press.x + 0.40, 0.97, press.z - 0.345],
+    [press.x + 0.40, 1.45, press.z - 0.46], [press.x - 0.40, 1.45, press.z - 0.46], [0, 0.24, 0.97], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  b.pages.addQuad([press.x + 0.40, 0.97, press.z - 0.351], [press.x - 0.40, 0.97, press.z - 0.351],
+    [press.x - 0.40, 1.45, press.z - 0.466], [press.x + 0.40, 1.45, press.z - 0.466], [0, -0.24, -0.97], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+
+  // Till (intermediate guide shelf, y = 1.54..1.62) built from 4 framing boards
+  // leaving a true open 0.24 x 0.24 m square collar for the sliding platen hose.
+  const tillY = 1.58;
+  b.wood.addBox(press.x - 0.34, tillY, press.z, 0.44, 0.08, 0.28, 0, 1.4, 0.010);
+  b.wood.addBox(press.x + 0.34, tillY, press.z, 0.44, 0.08, 0.28, 0, 1.4, 0.010);
+  b.wood.addBox(press.x, tillY, press.z - 0.145, 0.28, 0.08, 0.05, 0, 1.4, 0.008);
+  b.wood.addBox(press.x, tillY, press.z + 0.145, 0.28, 0.08, 0.05, 0, 1.4, 0.008);
+
+  // Head beam (houses the machined octagonal brass threaded nut) & top cap crown beam
+  b.wood.addBox(press.x, (press.headBeamBottom + press.headBeamTop) * 0.5, press.z, 1.54, 0.24, 0.46, 0, 1.6, 0.022);
+  b.brass.addLathe(press.x, press.headBeamBottom - 0.10, press.z, [
+    [0.105, 0], [0.115, 0.06], [0.155, 0.08], [0.155, 0.12],
+  ], 8, { smooth: false, capTop: true });
+  b.wood.addBox(press.x, (press.capBeamBottom + press.capBeamTop) * 0.5, press.z, 1.72, 0.18, 0.54, 0, 1.6, 0.022);
+  b.brass.addLathe(press.x, press.capBeamTop - 0.01, press.z, [
+    [0.115, 0], [0.115, 0.04], [0.090, 0.06], [0.090, 0.10],
+  ], 8, { smooth: false, capTop: true });
+
+  // Side oak ink-ball bracket & pair of leather-and-oak dabbers (inside press collider)
+  b.wood.addBox(press.x + 0.77, 1.06, press.z + 0.18, 0.14, 0.036, 0.34, 0, 1.2, 0.005);
+  for (const iz of [0.10, 0.26]) {
+    b.leather.addLathe(press.x + 0.77, 1.08, press.z + iz, [[0.03, 0], [0.058, 0.03], [0.052, 0.07], [0.018, 0.095]], 8, { capTop: true });
+    b.wood.addStrut([press.x + 0.77, 1.16, press.z + iz], [press.x + 0.77, 1.28, press.z + iz], 0.014, 0.012, 6);
+  }
+
+  // Hanging counterweight pulley (on forged iron clevis bracket behind cap beam),
+  // floor shaft collar & descending stone-and-iron counterweight
+  const cwX = press.x + 0.76, cwZ = press.z - 0.34, cwPulleyY = 2.62;
+  for (const dx of [-0.045, 0.045]) {
+    b.iron.addBox(cwX + dx, cwPulleyY + 0.03, press.z - 0.29, 0.018, 0.09, 0.16, 0, 1.0, 0.004);
+  }
+  b.iron.addStrut([cwX - 0.075, cwPulleyY, cwZ], [cwX + 0.075, cwPulleyY, cwZ], 0.020, 0.020, 6);
+  b.brass.addStrut([cwX - 0.02, cwPulleyY, cwZ], [cwX + 0.02, cwPulleyY, cwZ], 0.10, 0.10, 10);
+  b.iron.addBox(cwX, 0.012, cwZ, 0.32, 0.024, 0.32, 0, 1.0, 0.006);
+  const counterweightNode = new TransformNode('scriptoriumCounterweight', scene);
+  counterweightNode.position.set(cwX, 1.16, cwZ);
+  const cwBuilders = localBuilders('scriptoriumCW', ['dressed', 'iron', 'brass']);
+  cwBuilders.dressed.addLathe(0, -0.22, 0, [[0.105, 0], [0.115, 0.06], [0.115, 0.38], [0.090, 0.44]], 8, { smooth: false, capTop: true });
+  cwBuilders.iron.addLathe(0, -0.14, 0, [[0.122, 0], [0.122, 0.04]], 8, { smooth: false, capTop: true });
+  cwBuilders.iron.addLathe(0, 0.10, 0, [[0.122, 0], [0.122, 0.04]], 8, { smooth: false, capTop: true });
+  cwBuilders.brass.addStrut([0, 0.20, 0], [0, 0.28, 0], 0.022, 0.022, 6);
+  const cwStats = compileLocal(cwBuilders, scene, mats, counterweightNode, reflectMeshes);
+  dynamicTriangles += cwStats.triangles; dynamicDrawCalls += cwStats.drawCalls;
+  const cableBuilders = localBuilders('scriptoriumCWCable', ['iron']);
+  cableBuilders.iron.addStrut([0, 0, 0], [0, -1.0, 0], 0.012, 0.012, 5);
+  const counterweightCable = cableBuilders.iron.toMesh(scene, mats.iron);
+  if (counterweightCable) {
+    counterweightCable.position.set(cwX, cwPulleyY, cwZ);
+    reflectMeshes.push(counterweightCable);
+    dynamicDrawCalls++;
+  }
+  dynamicTriangles += cableBuilders.iron.triangleCount;
+
   colliders.push({ type: 'box', minX: press.x - 0.82, maxX: press.x + 0.82, minZ: press.z - 0.58, maxZ: press.z + 0.58, tag: 'scriptorium-press' });
 
+  // Non-rotating guided platen + hose sleeve + brass swivel thrust cup
   const platenNode = new TransformNode('scriptoriumPressPlaten', scene);
-  platenNode.position.set(press.x, 1.45, press.z);
-  const platenBuilders = localBuilders('scriptoriumPlaten', ['wood', 'iron']);
-  platenBuilders.wood.addBox(0, 0, 0, 1.08, 0.16, 0.72, 0, 1.2, 0.018);
-  platenBuilders.iron.addBox(0, -0.10, 0, 0.94, 0.06, 0.62, 0, 1.0, 0.012);
+  platenNode.position.set(press.x, press.platenRestY, press.z);
+  const platenBuilders = localBuilders('scriptoriumPlaten', ['wood', 'iron', 'brass']);
+  platenBuilders.wood.addBox(0, 0, 0, 0.94, 0.12, 0.60, 0, 1.2, 0.014);
+  platenBuilders.iron.addBox(0, -0.075, 0, 0.86, 0.036, 0.52, 0, 1.0, 0.008);
+  for (const bx of [-0.42, 0.42]) {
+    platenBuilders.brass.addLathe(bx, -0.07, 0, [[0.044, 0], [0.044, 0.14], [0.036, 0.16]], 8, { capTop: true });
+    platenBuilders.iron.addBox(bx * 0.72, 0.065, 0, 0.05, 0.016, 0.58, 0, 0.8, 0.003);
+  }
+  // Central brass swivel thrust cup receiving the bottom toe of the rotating spindle
+  platenBuilders.brass.addLathe(0, 0.058, 0, [[0.115, 0], [0.105, 0.04], [0.088, 0.075]], 10, { capTop: true });
+  // Square oak-and-iron hose casing sliding straight inside the till opening
+  platenBuilders.wood.addBox(0, 0.36, 0, 0.18, 0.40, 0.18, 0, 1.0, 0.010);
+  platenBuilders.iron.addBox(0, 0.18, 0, 0.20, 0.04, 0.20, 0, 0.8, 0.005);
+  platenBuilders.iron.addBox(0, 0.54, 0, 0.20, 0.04, 0.20, 0, 0.8, 0.005);
+  for (const hx of [-1, 1]) {
+    for (const hz of [-1, 1]) {
+      platenBuilders.iron.addStrut([hx * 0.26, 0.06, hz * 0.16], [hx * 0.09, 0.20, hz * 0.09], 0.012, 0.012, 5);
+    }
+  }
   const platenStats = compileLocal(platenBuilders, scene, mats, platenNode, reflectMeshes);
   dynamicTriangles += platenStats.triangles; dynamicDrawCalls += platenStats.drawCalls;
 
-  const leverNode = new TransformNode('scriptoriumPressLever', scene);
-  leverNode.position.set(press.x, 2.02, press.z);
-  const leverBuilders = localBuilders('scriptoriumLever', ['brass', 'iron']);
-  // A compact turning lever below the beam: no rim, axle or bearing protrudes
-  // through the top timber. The vertical screw turns this lever around Y.
-  leverBuilders.iron.addStrut([-0.48, 0, 0], [0.48, 0, 0], 0.026, 0.026, 6);
-  for (const x of [-0.48, 0.48]) {
-    leverBuilders.brass.addLathe(x, -0.07, 0, [[0.032, 0], [0.032, 0.14], [0.024, 0.16]], 8, { capTop: true });
-  }
-  leverBuilders.iron.addLathe(0, -0.06, 0, [[0.07, 0], [0.07, 0.12]], 8, { capTop: true });
-  const leverStats = compileLocal(leverBuilders, scene, mats, leverNode, reflectMeshes);
-  dynamicTriangles += leverStats.triangles; dynamicDrawCalls += leverStats.drawCalls;
+  // Mounted copy of the copper matrix bolted face-down beneath the platen once collected
+  const mountedMatrixRoot = new TransformNode('scriptoriumMountedMatrix', scene);
+  mountedMatrixRoot.parent = platenNode;
+  mountedMatrixRoot.position.set(-0.18, -0.098, 0);
+  mountedMatrixRoot.rotation.z = -Math.PI / 2;
+  const mountedBuilders = localBuilders('scriptoriumMountedMatrix', ['copper', 'iron']);
+  buildCopperMatrixPlate(mountedBuilders, 0.90);
+  const mountedStats = compileLocal(mountedBuilders, scene, mats, mountedMatrixRoot, reflectMeshes);
+  dynamicTriangles += mountedStats.triangles; dynamicDrawCalls += mountedStats.drawCalls;
+  const mountedMatrixMeshes = scene.meshes.filter((m) => m.name.startsWith('scriptoriumMountedMatrix_'));
+
+  // Rigid rotating threaded spindle + press bar: translates IDENTICALLY with
+  // platenNode and swings +/-53 deg strictly across the open front (+Z) face.
+  const spindleNode = new TransformNode('scriptoriumPressSpindle', scene);
+  spindleNode.position.set(press.x, press.platenRestY, press.z);
+  const spindleBuilders = localBuilders('scriptoriumSpindle', ['iron', 'brass', 'wood']);
+  spindleBuilders.iron.addLathe(0, 0.09, 0, [[0.056, 0], [0.056, 1.66]], 10, { capTop: true });
+  spindleBuilders.brass.addLathe(0, 1.74, 0, [[0.068, 0], [0.072, 0.04], [0.036, 0.09], [0.012, 0.12]], 8, { capTop: true });
+  const thread = Array.from({ length: 96 }, (_, i) => {
+    const t = i / 95, a = t * Math.PI * 19;
+    return [Math.cos(a) * 0.068, 0.72 + t * 0.92, Math.sin(a) * 0.068];
+  });
+  spindleBuilders.brass.addSweptTube(thread, 0.011, { sides: 4 });
+  // Hexagonal lever boss (y_local = 0.62 -> always between till 1.62 and head nut 2.08)
+  spindleBuilders.iron.addLathe(0, 0.56, 0, [[0.088, 0], [0.088, 0.12]], 6, { smooth: false, capTop: true });
+  // Single authentic curved press bar toward +Z with turned oak grip & short rear counterweight
+  spindleBuilders.iron.addSweptTube([[0, 0.62, 0.06], [0, 0.62, 0.24], [0.04, 0.60, 0.36]], 0.020, { sides: 6 });
+  spindleBuilders.wood.addStrut([0.04, 0.60, 0.36], [0.06, 0.58, 0.52], 0.028, 0.032, 8);
+  spindleBuilders.brass.addStrut([0.06, 0.58, 0.51], [0.066, 0.576, 0.55], 0.034, 0.022, 8);
+  spindleBuilders.iron.addStrut([0, 0.62, -0.06], [0, 0.62, -0.20], 0.018, 0.018, 6);
+  spindleBuilders.brass.addLathe(0, 0.565, -0.21, [[0.025, 0], [0.055, 0.055], [0.025, 0.11]], 8, { capTop: true });
+  const spindleStats = compileLocal(spindleBuilders, scene, mats, spindleNode, reflectMeshes);
+  dynamicTriangles += spindleStats.triangles; dynamicDrawCalls += spindleStats.drawCalls;
+  const leverNode = spindleNode;
 
   const printBuilders = localBuilders('scriptoriumPrint', ['grimoire']);
-  printBuilders.grimoire.addQuad([-0.42, 0, -0.27], [0.42, 0, -0.27], [0.42, 0, 0.27], [-0.42, 0, 0.27], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  printBuilders.grimoire.addQuad([-0.38, 0, -0.23], [0.38, 0, -0.23], [0.38, 0, 0.23], [-0.38, 0, 0.23], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
   const printedSheet = printBuilders.grimoire.toMesh(scene, mats.grimoire);
   if (printedSheet) {
-    printedSheet.position.set(press.x, 0.84, press.z);
+    printedSheet.position.set(press.x, 0.964, press.z);
     printedSheet.setEnabled(false);
     reflectMeshes.push(printedSheet);
     dynamicDrawCalls++;
   }
   dynamicTriangles += printBuilders.grimoire.triangleCount;
 
-  // Barred archive on the south wall. The front portcullis rises with the press counterweight.
+  // Flush riveted iron floor conduit linking press counterweight to archive winch.
   const a = SCRIPTORIUM.archive;
+  const conduitX0 = cwX, conduitX1 = a.x - a.halfWidth - 0.20;
+  b.iron.addBox((conduitX0 + conduitX1) * 0.5, 0.009, a.frontZ, Math.abs(conduitX1 - conduitX0), 0.018, 0.14, 0, 1.8, 0.004);
+  b.brass.addStrut([conduitX0, 0.020, a.frontZ], [conduitX1, 0.020, a.frontZ], 0.010, 0.010, 5);
+
+  // Monumental fully-enclosed Gothic stone-and-iron Sealed Archive Vault.
+  // Solid dwarf walls, 4 profiled corner piers, framed X-braced side grilles,
+  // full stone roof canopy with iron cresting (no open top!), and a front
+  // portcullis that retracts DOWNWARD flush into a riveted floor slot.
+  const cageDepth = a.frontZ - R.minZ;
+  const cageMidZ = (R.minZ + a.frontZ) * 0.5;
   for (const sx of [-a.halfWidth, a.halfWidth]) {
-    b.dressed.addBox(a.x + sx, 1.28, a.frontZ, 0.20, 2.56, 0.24, 0, 1.6, 0.02);
-    colliders.push({ type: 'box', minX: a.x + sx - 0.12, maxX: a.x + sx + 0.12, minZ: R.minZ, maxZ: a.frontZ + 0.12, tag: 'scriptorium-archive-side' });
-    for (let z = R.minZ + 0.25; z < a.frontZ; z += 0.30) {
-      b.iron.addStrut([a.x + sx, 0.10, z], [a.x + sx, 2.40, z], 0.018, 0.018, 5);
+    const px = a.x + sx;
+    const inS = -Math.sign(sx);
+    // Solid dressed-stone dwarf wall + molded coping sill
+    b.dressed.addBox(px, 0.26, cageMidZ, 0.26, 0.52, cageDepth, 0, 1.8, 0.016);
+    b.dressed.addBox(px, 0.56, cageMidZ, 0.34, 0.08, cageDepth + 0.06, 0, 1.6, 0.010);
+    // Front corner pier (stepped base, chamfered shaft, iron band, capital, inner guide channel)
+    b.dressed.addBox(px, 0.16, a.frontZ, 0.42, 0.32, 0.44, 0, 1.6, 0.018);
+    b.dressed.addBox(px, 1.38, a.frontZ, 0.28, 2.24, 0.30, 0, 1.6, 0.018);
+    b.iron.addBox(px, 1.38, a.frontZ, 0.31, 0.06, 0.33, 0, 1.0, 0.004);
+    b.dressed.addBox(px, 2.50, a.frontZ, 0.40, 0.18, 0.42, 0, 1.6, 0.016);
+    for (const gz of [-0.075, 0.075]) {
+      b.iron.addBox(px + inS * 0.145, 1.24, a.frontZ + gz, 0.036, 2.42, 0.036, 0, 1.0, 0.004);
     }
+    // Rear engaged stone pilaster against the south wall
+    b.dressed.addBox(px, 1.38, R.minZ + 0.13, 0.30, 2.56, 0.26, 0, 1.6, 0.016);
+    // Framed wrought-iron side grille (bottom/mid/top rails + vertical bars + X-bracing)
+    for (const ry of [0.64, 0.92, 1.52, 2.12, 2.44]) {
+      b.iron.addStrut([px, ry, R.minZ + 0.22], [px, ry, a.frontZ - 0.14], 0.022, 0.022, 6);
+    }
+    const barZs = [2.42, 2.68, 2.94, 3.20, 3.42];
+    for (const bz of barZs) {
+      b.iron.addStrut([px, 0.60, bz], [px, 2.52, bz], 0.019, 0.019, 6);
+      b.brass.addLathe(px, 1.49, bz, [[0.032, 0], [0.032, 0.06]], 6, { capTop: true });
+    }
+    for (let i = 0; i < barZs.length - 1; i++) {
+      const z0 = barZs[i], z1 = barZs[i + 1];
+      b.iron.addStrut([px, 0.64, z0], [px, 0.92, z1], 0.012, 0.012, 5);
+      b.iron.addStrut([px, 0.92, z0], [px, 0.64, z1], 0.012, 0.012, 5);
+      b.iron.addStrut([px, 2.12, z0], [px, 2.44, z1], 0.012, 0.012, 5);
+      b.iron.addStrut([px, 2.44, z0], [px, 2.12, z1], 0.012, 0.012, 5);
+    }
+    colliders.push({ type: 'box', minX: px - 0.17, maxX: px + 0.17, minZ: R.minZ, maxZ: a.frontZ + 0.18, tag: 'scriptorium-archive-side' });
   }
-  b.dressed.addBox(a.x, 2.52, a.frontZ, a.halfWidth * 2 + 0.38, 0.22, 0.28, 0, 1.6, 0.02);
-  b.iron.addStrut([a.x - a.halfWidth, 2.30, a.frontZ], [a.x + a.halfWidth, 2.30, a.frontZ], 0.035, 0.035, 6);
+  // 3-sided heavy molded entablature cornice, front frieze, heraldic brass seal & solid roof canopy slab
+  b.dressed.addBox(a.x, 2.62, a.frontZ, a.halfWidth * 2 + 0.48, 0.24, 0.38, 0, 1.8, 0.020);
+  b.dressed.addBox(a.x, 2.78, cageMidZ + 0.07, a.halfWidth * 2 + 0.56, 0.18, cageDepth + 0.34, 0, 1.8, 0.020);
+  b.dressed.addBox(a.x, 2.90, cageMidZ + 0.04, a.halfWidth * 2 + 0.32, 0.10, cageDepth + 0.18, 0, 1.8, 0.016);
+  // Central brass seal medallion on front lintel & iron strap brackets
+  b.brass.addStrut([a.x, 2.62, a.frontZ + 0.17], [a.x, 2.62, a.frontZ + 0.215], 0.125, 0.105, 12);
+  b.iron.addStrut([a.x, 2.62, a.frontZ + 0.195], [a.x, 2.62, a.frontZ + 0.222], 0.075, 0.075, 10);
+  // Decorative wrought-iron Gothic cresting finials crowning the front & side roof edges
+  for (let cx = a.x - a.halfWidth - 0.10; cx <= a.x + a.halfWidth + 0.12; cx += 0.28) {
+    b.iron.addLathe(cx, 2.94, a.frontZ + 0.10, [[0.022, 0], [0.018, 0.14], [0.030, 0.18], [0.006, 0.30]], 4, { rotY: Math.PI / 4, smooth: false, capTop: true });
+  }
+  b.iron.addStrut([a.x - a.halfWidth - 0.12, 3.06, a.frontZ + 0.10], [a.x + a.halfWidth + 0.12, 3.06, a.frontZ + 0.10], 0.012, 0.012, 5);
+  for (const sx of [-a.halfWidth - 0.10, a.halfWidth + 0.10]) {
+    for (let cz = R.minZ + 0.24; cz < a.frontZ; cz += 0.32) {
+      b.iron.addLathe(a.x + sx, 2.94, cz, [[0.020, 0], [0.016, 0.12], [0.006, 0.26]], 4, { rotY: Math.PI / 4, smooth: false, capTop: true });
+    }
+    b.iron.addStrut([a.x + sx, 3.06, R.minZ + 0.18], [a.x + sx, 3.06, a.frontZ + 0.10], 0.012, 0.012, 5);
+  }
+
+  // Recessed dark floor retraction slot & riveted chamfered iron threshold channel plates
+  const openW = (a.halfWidth - 0.13) * 2;
+  b.soot.addQuad([a.x - openW * 0.5, 0.005, a.frontZ - 0.06], [a.x + openW * 0.5, 0.005, a.frontZ - 0.06],
+    [a.x + openW * 0.5, 0.005, a.frontZ + 0.06], [a.x - openW * 0.5, 0.005, a.frontZ + 0.06], [0, 1, 0]);
+  for (const tz of [-0.095, 0.095]) {
+    b.iron.addBox(a.x, 0.012, a.frontZ + tz, openW + 0.06, 0.024, 0.068, 0, 1.4, 0.008);
+  }
+  // Twin rotating geared retraction winch wheels on outer front pier plinths
+  const winchNodes = [];
+  for (const side of [-1, 1]) {
+    const wx = a.x + side * (a.halfWidth + 0.22);
+    b.dressed.addBox(wx, 0.10, a.frontZ, 0.22, 0.20, 0.36, 0, 1.2, 0.012);
+    b.iron.addStrut([a.x + side * a.halfWidth, 0.28, a.frontZ], [wx + side * 0.08, 0.28, a.frontZ], 0.026, 0.026, 8);
+    const wNode = new TransformNode(`scriptoriumWinch_${side < 0 ? 'L' : 'R'}`, scene);
+    wNode.position.set(wx, 0.28, a.frontZ);
+    const wb = localBuilders(`scriptoriumWinch_${side < 0 ? 'L' : 'R'}`, ['iron', 'brass']);
+    wb.iron.addStrut([-0.032, 0, 0], [0.032, 0, 0], 0.15, 0.15, 12);
+    wb.brass.addStrut([-0.042, 0, 0], [0.042, 0, 0], 0.065, 0.065, 10);
+    for (let t = 0; t < 8; t++) {
+      const ang = (t / 8) * Math.PI * 2;
+      const ty = Math.sin(ang) * 0.175, tz = Math.cos(ang) * 0.175;
+      wb.brass.addStrut([-0.026, ty * 0.72, tz * 0.72], [0.026, ty * 0.72, tz * 0.72], 0.020, 0.020, 6);
+      wb.iron.addBox(0, ty, tz, 0.056, 0.032, 0.032, 0, 0.5, 0.004);
+    }
+    const ws = compileLocal(wb, scene, mats, wNode, reflectMeshes);
+    dynamicTriangles += ws.triangles; dynamicDrawCalls += ws.drawCalls;
+    winchNodes.push({ node: wNode, dir: side });
+  }
+
+  // Downward-retracting heavy wrought-iron portcullis (sinks flush into the floor slot)
   const archiveNode = new TransformNode('scriptoriumArchivePortcullis', scene);
   archiveNode.position.set(a.x, 0, a.frontZ);
   const archiveBuilders = localBuilders('scriptoriumArchive', ['iron', 'brass']);
-  for (let x = -a.halfWidth + 0.12; x <= a.halfWidth - 0.08; x += 0.24) {
-    archiveBuilders.iron.addStrut([x, 0.05, 0], [x, 2.30, 0], 0.022, 0.022, 5);
-    archiveBuilders.brass.addLathe(x, 0.02, 0, [[0.01, 0], [0.035, 0.05], [0.01, 0.11]], 5);
+  const gateBars = [];
+  for (let i = 0; i < 8; i++) {
+    const gx = -openW * 0.46 + (i / 7) * (openW * 0.92);
+    gateBars.push(gx);
+    archiveBuilders.iron.addStrut([gx, 0.02, 0], [gx, 2.40, 0], 0.022, 0.022, 6);
+    archiveBuilders.brass.addLathe(gx, 1.35, 0, [[0.034, 0], [0.034, 0.06]], 6, { capTop: true });
   }
-  for (const y of [0.35, 1.15, 2.05]) archiveBuilders.iron.addStrut([-a.halfWidth, y, 0], [a.halfWidth, y, 0], 0.026, 0.026, 6);
+  for (const gy of [0.42, 1.38, 2.00]) {
+    archiveBuilders.iron.addBox(0, gy, 0, openW, 0.048, 0.062, 0, 1.4, 0.006);
+  }
+  for (let i = 0; i < gateBars.length - 1; i++) {
+    archiveBuilders.iron.addStrut([gateBars[i], 2.00, 0], [gateBars[i + 1], 2.38, 0], 0.013, 0.013, 5);
+    archiveBuilders.iron.addStrut([gateBars[i], 2.38, 0], [gateBars[i + 1], 2.00, 0], 0.013, 0.013, 5);
+  }
+  // Heavy flat riveted top cap-bar: when retracted (y = -2.43), seats dead flush
+  // at y = -0.025..+0.022 right inside the threshold slot as a walkable plate!
+  archiveBuilders.iron.addBox(0, 2.428, 0, openW + 0.02, 0.048, 0.115, 0, 1.4, 0.008);
+  archiveBuilders.brass.addBox(0, 2.452, 0, openW - 0.10, 0.010, 0.044, 0, 1.0, 0.002);
   const archiveStats = compileLocal(archiveBuilders, scene, mats, archiveNode, reflectMeshes);
   dynamicTriangles += archiveStats.triangles; dynamicDrawCalls += archiveStats.drawCalls;
   const archiveCollider = { type: 'box', minX: a.x - a.halfWidth, maxX: a.x + a.halfWidth, minZ: a.frontZ - 0.09, maxZ: a.frontZ + 0.09, enabled: true, tag: 'scriptorium-archive-gate' };
   colliders.push(archiveCollider);
 
-  // Sealed reliquary/lectern inside the cage.
-  b.wood.addLathe(a.x, 0, 2.83, [[0.38, 0], [0.34, 0.10], [0.16, 0.28], [0.13, 0.72], [0.34, 0.90]], 8, { capTop: true });
-  buildOpenGrimoire(b, a.x, 0.93, 2.83, 0, 0, 0.58);
-  b.brass.addBox(a.x, 1.02, 2.83, 0.18, 0.08, 0.06, 0, 0.8, 0.012);
-  colliders.push({ type: 'circle', x: a.x, z: 2.83, r: 0.40, tag: 'scriptorium-archive-lectern' });
+  // Carved Gothic relic lectern inside the archive vault (stone plinth, oak shaft,
+  // slanted reading desk, draped crimson velvet, tilted illuminated codex & wax seal).
+  const lz = 2.83;
+  b.dressed.addLathe(a.x, 0, lz, [[0.38, 0], [0.36, 0.10], [0.28, 0.18], [0.24, 0.24]], 8, { smooth: false, capTop: true });
+  b.wood.addLathe(a.x, 0.22, lz, [[0.18, 0], [0.13, 0.12], [0.12, 0.56], [0.22, 0.68], [0.26, 0.72]], 8, { smooth: false, capTop: true });
+  b.brass.addLathe(a.x, 0.54, lz, [[0.135, 0], [0.155, 0.025], [0.135, 0.05]], 8, { capTop: true });
+  // Slanted oak reading desk facing +Z (tiltX = +0.32 rad) built via direct tilted box
+  const tilt = 0.32, ct = Math.cos(tilt), st = Math.sin(tilt);
+  const deskPt = (lx, ly, lzz) => [a.x + lx, 0.99 + ly * ct - lzz * st, lz + ly * st + lzz * ct];
+  b.wood.addQuad(deskPt(-0.34, 0, -0.24), deskPt(0.34, 0, -0.24), deskPt(0.34, 0, 0.24), deskPt(-0.34, 0, 0.24), [0, ct, st], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  b.wood.addQuad(deskPt(-0.34, -0.04, 0.24), deskPt(0.34, -0.04, 0.24), deskPt(0.34, -0.04, -0.24), deskPt(-0.34, -0.04, -0.24), [0, -ct, -st]);
+  b.wood.addQuad(deskPt(-0.34, -0.04, 0.24), deskPt(0.34, -0.04, 0.24), deskPt(0.34, 0.02, 0.24), deskPt(-0.34, 0.02, 0.24), [0, -st, ct]);
+  b.wood.addQuad(deskPt(-0.34, -0.04, -0.24), deskPt(0.34, -0.04, -0.24), deskPt(0.34, 0, -0.24), deskPt(-0.34, 0, -0.24), [0, st, -ct]);
+  b.wood.addQuad(deskPt(-0.34, -0.04, -0.24), deskPt(-0.34, -0.04, 0.24), deskPt(-0.34, 0, 0.24), deskPt(-0.34, 0, -0.24), [-1, 0, 0]);
+  b.wood.addQuad(deskPt(0.34, -0.04, 0.24), deskPt(0.34, -0.04, -0.24), deskPt(0.34, 0, -0.24), deskPt(0.34, 0, 0.24), [1, 0, 0]);
+  b.velvet.addQuad(deskPt(-0.18, 0.004, -0.22), deskPt(0.18, 0.004, -0.22), deskPt(0.18, 0.004, 0.23), deskPt(-0.18, 0.004, 0.23), [0, ct, st], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  b.velvet.addQuad(deskPt(-0.17, -0.01, 0.248), deskPt(0.17, -0.01, 0.248), [a.x + 0.16, 0.62, lz + 0.26], [a.x - 0.16, 0.62, lz + 0.26], [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  buildOpenGrimoire(b, a.x, 1.01, lz, 0, tilt, 0.58);
+  // Small round brass-and-wax seal & side sanctuary candle
+  b.velvet.addLathe(a.x + 0.22, 0.94, lz + 0.14, [[0.036, 0], [0.038, 0.012], [0.030, 0.018]], 10, { capTop: true });
+  b.brass.addLathe(a.x - 0.24, 1.00, lz - 0.12, [[0.055, 0], [0.022, 0.04], [0.018, 0.14], [0.042, 0.16]], 8, { capTop: true });
+  candleSpots.push({ x: a.x - 0.24, y: 1.16, z: lz - 0.12, h: 0.18, r: 0.022, halo: 0.24 });
+  colliders.push({ type: 'circle', x: a.x, z: lz, r: 0.40, tag: 'scriptorium-archive-lectern' });
 
   // Small wind-blown scraps. Rejection sampling keeps every sheet out of
   // furniture, stone piers, the archive and other sheets (no paper under columns).
@@ -565,7 +846,7 @@ export function buildScriptorium(scene, b, mats, colliders, candleSpots, rng) {
     if (scrapSpots.some((s) => Math.hypot(x - s.x, z - s.z) < radius + s.radius + 0.035)) continue;
     const cs = Math.cos(rot), sn = Math.sin(rot);
     const y = 0.012 + scrapSpots.length * 0.00005;
-    const pt = (lx, lz) => [x + lx * cs + lz * sn, y, z - lx * sn + lz * cs];
+    const pt = (lx, lz2) => [x + lx * cs + lz2 * sn, y, z - lx * sn + lz2 * cs];
     b.pages.addQuad(pt(-w, -h), pt(w, -h), pt(w, h), pt(-w, h), [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
     scrapSpots.push({ x, z, radius });
   }
@@ -573,57 +854,148 @@ export function buildScriptorium(scene, b, mats, colliders, candleSpots, rng) {
   const lightDefs = [
     { x: -12.35, y: 3.10, z: R.centerZ, range: 8.0, r: 0.46, g: 0.64, b: 1.0, base: 2.2, fl: 0.03, sp: 1.7, phase: 1.2, intensity: 2.2 },
     { x: press.x + 0.25, y: 2.15, z: press.z + 0.35, range: 7.0, r: 1.0, g: 0.62, b: 0.28, base: 2.0, fl: 0.11, sp: 7.4, phase: 3.1, intensity: 2.0 },
-    { x: a.x, y: 2.10, z: 3.05, range: 6.0, r: 0.56, g: 0.74, b: 0.68, base: 0.65, fl: 0.04, sp: 2.1, phase: 5.4, intensity: 0.65 },
+    { x: a.x, y: 1.85, z: 3.05, range: 6.2, r: 0.96, g: 0.72, b: 0.44, base: 0.95, fl: 0.06, sp: 4.2, phase: 5.4, intensity: 0.95 },
   ];
 
   const toast = (context, message) => context.toast?.(message);
-  const addAction = (descriptor) => { actions.push({ type: 'action', y: 1.20, radius: 1.75, isEnabled: () => true, ...descriptor }); };
+  const addAction = (descriptor) => { actions.push({ type: 'action', y: 1.35, radius: 1.85, minDot: 0.80, isEnabled: () => true, ...descriptor }); };
   const toggleDoor = (context) => {
     const result = state.toggleDoor(context.player);
     if (!result.ok) {
-      toast(context, 'ОТОЙДИТЕ ОТ ШКАФА · СТВОРКА НЕ ДОЛЖНА ЗАДЕТЬ ВАС');
+      if (result.reason === 'ladder-in-way') {
+        toast(context, 'ШКАФУ МЕШАЕТ ЛЕСТНИЦА · СНАЧАЛА ОТКАТИТЕ ЕЁ В СТОРОНУ');
+      } else if (result.reason === 'on-ladder') {
+        toast(context, 'СНАЧАЛА СПУСТИТЕСЬ С ЛЕСТНИЦЫ');
+      } else {
+        toast(context, 'ОТОЙДИТЕ ОТ ШКАФА · СТВОРКА НЕ ДОЛЖНА ЗАДЕТЬ ВАС');
+      }
       return result;
     }
     context.audio?.playScriptorium('bookcase');
     toast(context, result.opening ? 'ЗА ШКАФОМ ОТКРЫЛСЯ ТАЙНЫЙ ПРОХОД' : 'КНИЖНЫЙ ШКАФ ВСТАЛ НА МЕСТО');
     return result;
   };
-  // Range anchors stay on the safe approaches with their original radii. The
-  // visible aim follows the leaf independently, so the nearby matrix cannot
-  // steal the prompt when the player is actually looking at the bookcase.
   const doorAim = () => {
     const [x, z] = getDoorPoint(state.door, D.width * 0.5);
-    return { x, z };
+    return { x, y: 1.50, z };
   };
-  addAction({ id: 'scriptorium-door-outside', x: -3.60, z: P.centerZ - 0.30, radius: 1.70,
+  addAction({ id: 'scriptorium-door-outside', x: -3.45, z: P.centerZ - 0.15, radius: 2.15,
+    minDot: 0.82, minDot3D: 0.76,
+    isEnabled: (pos) => !state.onLadder && (pos?.x === undefined || pos.x > -5.5),
     getAim: doorAim,
     prompt: () => state.doorTarget > 0.5 ? 'ЗАКРЫТЬ КНИЖНЫЙ ШКАФ' : 'СДВИНУТЬ КНИЖНЫЙ ШКАФ', activate: toggleDoor });
-  addAction({ id: 'scriptorium-door-inside', x: -7.45, z: P.centerZ, radius: 1.70,
+  addAction({ id: 'scriptorium-door-inside', x: -7.45, z: P.centerZ, radius: 1.85,
+    isEnabled: (pos) => !state.onLadder && (pos?.x === undefined || pos.x < -5.8),
     getAim: doorAim,
     prompt: () => state.doorTarget > 0.5 ? 'ЗАКРЫТЬ ШКАФ ИЗНУТРИ' : 'ОТКРЫТЬ ШКАФ ИЗНУТРИ', activate: toggleDoor });
-  addAction({ id: 'scriptorium-ladder', x: L.bottomX, z: L.northZ, radius: 1.80,
+
+  // Rolling ladder: slide action tracks the LIVE ladder Z (aimed at lower/mid frame
+  // so it never triggers at the empty opposite end of the rail). At northZ (blocking
+  // the door) sliding is prioritized at eye level; at southZ (under the matrix) the
+  // climb action takes eye level/upper rungs while the base rolls it back.
+  addAction({ id: 'scriptorium-ladder', x: L.bottomX + 0.15, z: L.northZ, radius: 2.05,
+    isEnabled: () => !state.onLadder,
     getZ: () => getLadderZ(state.ladder),
-    prompt: () => state.ladderTarget > 0.5 ? 'ВЕРНУТЬ ЛЕСТНИЦУ К СЕВЕРНОЙ ПОЛКЕ' : 'ПЕРЕСТАВИТЬ ЛЕСТНИЦУ К ЮЖНОЙ ПОЛКЕ',
+    getAim: () => ({
+      x: L.bottomX + 0.02,
+      y: state.ladderTarget < 0.5 ? 1.48 : (state.hasMatrix ? 1.18 : 0.72),
+      z: getLadderZ(state.ladder),
+    }),
+    minDot: 0.80,
+    minDot3D: 0.72,
+    getPriority: () => (state.ladder < 0.5 ? 0.06 : 0),
+    prompt: () => state.ladderTarget > 0.5 ? 'ВЕРНУТЬ ЛЕСТНИЦУ К ШКАФУ' : 'ОТКАТИТЬ ЛЕСТНИЦУ В СТОРОНУ',
     activate: (context) => {
       const result = state.toggleLadder(context.player);
-      if (!result.ok) { toast(context, 'ОТОЙДИТЕ ОТ ЛЕСТНИЦЫ ПЕРЕД ПЕРЕСТАНОВКОЙ'); return result; }
+      if (!result.ok) {
+        if (result.reason === 'door-open') toast(context, 'СНАЧАЛА ЗАКРОЙТЕ ПОТАЙНОЙ ШКАФ');
+        else if (result.reason === 'on-ladder') toast(context, 'СНАЧАЛА СПУСТИТЕСЬ С ЛЕСТНИЦЫ');
+        else toast(context, 'ОТОЙДИТЕ ЧУТЬ НАЗАД, ЧТОБЫ ОТКАТИТЬ ЛЕСТНИЦУ');
+        return result;
+      }
       context.audio?.playScriptorium('ladder');
-      toast(context, result.south ? 'ЛЕСТНИЦА ПОДКАТИЛАСЬ К ЮЖНОЙ ПОЛКЕ' : 'ЛЕСТНИЦА ВЕРНУЛАСЬ К СЕВЕРНОЙ ПОЛКЕ');
+      toast(context, result.south ? 'ЛЕСТНИЦА ОТКАТИЛАСЬ ПОД ВЕРХНЮЮ ПОЛКУ' : 'ЛЕСТНИЦА ВЕРНУЛАСЬ К ШКАФУ');
       return result;
     } });
-  addAction({ id: 'scriptorium-matrix', x: -3.72, z: 3.86, radius: 1.85,
-    aimX: -4.10, aimZ: 3.86,
+
+  addAction({ id: 'scriptorium-ladder-climb', x: L.bottomX + 0.15, z: L.northZ, radius: 2.05,
+    isEnabled: () => !state.onLadder && !state.ladderMoving,
+    getZ: () => getLadderZ(state.ladder),
+    getAim: () => ({
+      x: (L.bottomX + L.topX) * 0.5,
+      y: state.ladder > 0.9 ? (state.hasMatrix ? 2.18 : 1.72) : 2.30,
+      z: getLadderZ(state.ladder),
+    }),
+    minDot: 0.80,
+    minDot3D: 0.74,
+    getPriority: () => (state.ladder > 0.9 && !state.hasMatrix ? 0.04 : 0),
+    prompt: () => 'ПОДНЯТЬСЯ ПО ЛЕСТНИЦЕ',
+    activate: (context) => {
+      const check = state.canClimbLadder();
+      if (!check.ok) return check;
+      const lzNow = getLadderZ(state.ladder);
+      if (context.controller?.mountLadder) {
+        context.controller.mountLadder({
+          bottomX: L.bottomX,
+          topX: L.topX,
+          z: lzNow,
+          minEyeY: 1.65,
+          maxEyeY: 3.04,
+          dismountX: L.dismountX,
+          autoTarget: 1.0,
+          onChange: (on, t) => state.setClimbState(on, t),
+          onDismount: () => state.setClimbState(false, 0),
+        });
+      } else {
+        // Headless test fallback without a live WalkController
+        state.setClimbState(true, 1.0);
+      }
+      context.audio?.playScriptorium('ladder');
+      return { ok: true, z: lzNow };
+    } });
+
+  addAction({ id: 'scriptorium-ladder-dismount', x: L.bottomX, z: L.northZ, radius: 4.0,
+    getZ: () => getLadderZ(state.ladder),
+    ignoreAim: true,
+    priority: -0.5,
+    isEnabled: () => state.onLadder,
+    prompt: () => 'СПУСТИТЬСЯ С ЛЕСТНИЦЫ',
+    activate: (context) => {
+      if (context.controller?.dismountLadder) {
+        context.controller.dismountLadder(false);
+      } else {
+        state.setClimbState(false, 0);
+      }
+      return { ok: true };
+    } });
+
+  addAction({ id: 'scriptorium-matrix', x: M.x + 0.55, y: M.y, z: M.z, radius: 1.95,
+    aimX: M.x, aimY: M.y, aimZ: M.z,
+    minDot: 0.86,
+    minDot3D: 0.90,
+    priority: 0.14,
     isEnabled: () => !state.hasMatrix,
-    prompt: () => 'ВЗЯТЬ МЕДНУЮ МАТРИЦУ',
+    prompt: () => (state.onLadder && state.ladder >= 0.95 && state.climbT >= 0.65)
+      ? 'ВЗЯТЬ МЕДНУЮ МАТРИЦУ'
+      : 'ОСМОТРЕТЬ МЕДНУЮ МАТРИЦУ',
     activate: (context) => {
       const result = state.collectMatrix();
-      if (!result.ok) { toast(context, 'МАТРИЦА СЛИШКОМ ВЫСОКО · ПОДКАТИТЕ ЛЕСТНИЦУ'); return result; }
+      if (!result.ok) {
+        if (result.reason === 'climb-required') toast(context, 'МАТРИЦА СЛИШКОМ ВЫСОКО · ПОДНИМИТЕСЬ ПО ЛЕСТНИЦЕ');
+        else toast(context, 'МАТРИЦА СЛИШКОМ ВЫСОКО · ПОДКАТИТЕ ЛЕСТНИЦУ');
+        return result;
+      }
       context.audio?.playScriptorium('matrix');
       toast(context, 'МЕДНАЯ МАТРИЦА ПОЛУЧЕНА · ОНА ПОДХОДИТ К ПЕЧАТНОМУ СТАНКУ');
       return result;
     } });
-  addAction({ id: 'scriptorium-press', x: press.x + 0.92, z: press.z, radius: 1.65,
-    prompt: () => state.hasMatrix ? 'ЗАПУСТИТЬ ПЕЧАТНЫЙ СТАНОК' : 'ОСМОТРЕТЬ ПЕЧАТНЫЙ СТАНОК',
+
+  addAction({ id: 'scriptorium-press', x: press.x, y: 1.65, z: press.z + 0.65, radius: 1.85,
+    aimX: press.x, aimY: 1.68, aimZ: press.z,
+    minDot: 0.78,
+    minDot3D: 0.70,
+    isEnabled: () => !state.onLadder,
+    prompt: () => state.hasMatrix ? 'ЗАПУСТИТЬ ПЕЧАТНЫЙ СТАНОК' : 'ПРОВЕРИТЬ ПЕЧАТНЫЙ СТАНОК',
     activate: (context) => {
       const result = state.operatePress();
       if (!result.ok) {
@@ -634,8 +1006,11 @@ export function buildScriptorium(scene, b, mats, colliders, candleSpots, rng) {
       toast(context, 'СТАНОК ЗАПУЩЕН · ПРОТИВОВЕС СВЯЗАН С АРХИВОМ');
       return result;
     } });
-  addAction({ id: 'scriptorium-archive-lock', x: a.x, z: a.frontZ + 0.48, radius: 1.70,
-    isEnabled: () => !state.archiveUnlocked,
+
+  addAction({ id: 'scriptorium-archive-lock', x: a.x, y: 1.35, z: a.frontZ + 0.48, radius: 1.80,
+    aimX: a.x, aimY: 1.35, aimZ: a.frontZ,
+    minDot: 0.78,
+    isEnabled: () => !state.onLadder && !state.archiveUnlocked,
     prompt: () => 'ПРОВЕРИТЬ ПЕЧАТЬ АРХИВА',
     activate: (context) => { toast(context, 'РЕШЁТКА СВЯЗАНА С ПРОТИВОВЕСОМ ПЕЧАТНОГО СТАНКА'); return { ok: true }; } });
 
@@ -643,6 +1018,9 @@ export function buildScriptorium(scene, b, mats, colliders, candleSpots, rng) {
     boundLore = new Map(interactables.map((item) => [item.id, item]));
     const sealed = boundLore.get('sealed_archive');
     if (sealed) sealed.hidden = true;
+    for (const item of interactables) {
+      item.isEnabled = () => !state.onLadder;
+    }
   }
 
   function update(dt) {
@@ -655,15 +1033,34 @@ export function buildScriptorium(scene, b, mats, colliders, candleSpots, rng) {
     }
     ladderNode.position.z = getLadderZ(state.ladder);
     ladderCollider.z = ladderNode.position.z;
-    for (const mesh of [matrixMesh, matrixDetail]) mesh?.setEnabled(!state.hasMatrix);
-    platenNode.position.y = 1.45 - state.pressPlaten * 0.48;
-    leverNode.rotation.y = state.pressBusy ? -state.pressTime * 4.2 : 0;
+    for (const mesh of matrixMeshes) mesh.setEnabled(!state.hasMatrix);
+    for (const mesh of mountedMatrixMeshes) mesh.setEnabled(state.hasMatrix);
+
+    // Mechanically-coupled press: spindle and platen descend together by the exact
+    // same offset while the spindle & bar rotate +/-53 deg across the open front.
+    const pressDrop = state.pressPlaten * press.stroke;
+    const platenY = press.platenRestY - pressDrop;
+    platenNode.position.y = platenY;
+    spindleNode.position.y = platenY;
+    spindleNode.rotation.y = -0.92 + state.pressPlaten * 1.84;
     printedSheet?.setEnabled(state._printed || state.archiveUnlocked);
-    archiveNode.position.y = smooth01(state.archive) * 2.55;
+
+    // Counterweight descends, cable stretches taut, winches turn, and portcullis
+    // retracts smoothly DOWNWARD flush into the riveted iron floor slot.
+    const archT = smooth01(state.archive);
+    const cwY = 1.16 - archT * 0.92;
+    counterweightNode.position.y = cwY;
+    if (counterweightCable) {
+      counterweightCable.scaling.y = Math.max(0.1, cwPulleyY - (cwY + 0.24));
+    }
+    for (const w of winchNodes) {
+      w.node.rotation.x = archT * Math.PI * 3.0 * w.dir;
+    }
+    archiveNode.position.y = -archT * a.retractDrop;
     archiveCollider.enabled = state.archive < 0.82;
     const sealed = boundLore.get('sealed_archive');
     if (sealed) sealed.hidden = state.archive < 0.82;
-    lightDefs[2].base = 0.65 + smooth01(state.archive) * 2.0;
+    lightDefs[2].base = 0.95 + archT * 2.0;
     return events;
   }
 
@@ -681,8 +1078,13 @@ export function buildScriptorium(scene, b, mats, colliders, candleSpots, rng) {
     // Exposed for deterministic geometry/state tests and debugging.
     doorPivot,
     ladderNode,
+    matrixRoot,
     archiveNode,
+    platenNode,
+    spindleNode,
     leverNode,
+    counterweightNode,
+    winchNodes,
     scrapSpots,
   };
 }

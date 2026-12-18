@@ -43,6 +43,14 @@ test('renderer synchronises moving door and ladder colliders with their Transfor
   assert.ok(ladderCollider);
   assert.equal(ladderAction.getZ(), SCRIPTORIUM.ladder.northZ);
 
+  // Move the ladder south out of the bookcase doorway first (the interlock
+  // blocks opening the door while the ladder stands in front of it).
+  result.state.toggleLadder(null);
+  advanceRenderer(result, 2.2);
+  assert.equal(result.ladderNode.position.z, SCRIPTORIUM.ladder.southZ);
+  assert.equal(ladderCollider.z, result.ladderNode.position.z);
+  assert.equal(ladderAction.getZ(), getLadderZ(1));
+
   result.state.toggleDoor(null);
   advanceRenderer(result, 2.2);
   assert.ok(Math.abs(result.doorPivot.rotation.y - SCRIPTORIUM.door.openAngle) < 1e-8);
@@ -59,12 +67,6 @@ test('renderer synchronises moving door and ladder colliders with their Transfor
     const actual = Vector3.TransformCoordinates(new Vector3(localX, 1, -along), result.doorPivot.getWorldMatrix());
     assert.ok(Math.hypot(actual.x - expectedX, actual.z - expectedZ) < 1e-5);
   }
-
-  result.state.toggleLadder(null);
-  advanceRenderer(result, 2.2);
-  assert.equal(result.ladderNode.position.z, SCRIPTORIUM.ladder.southZ);
-  assert.equal(ladderCollider.z, result.ladderNode.position.z);
-  assert.equal(ladderAction.getZ(), getLadderZ(1));
 });
 
 test('Gothic bookcases have a solid oak core and a rear book backdrop', () => {
@@ -108,45 +110,57 @@ test('the secret bookcase has no emissive marker or extra hinge prop', () => {
   assert.equal(scene.meshes.some((mesh) => mesh.name.includes('scriptoriumDoorMarker')), false);
 });
 
-test('the press screw, thread, and lever stay completely below the top beam', () => {
-  const { result, scene, builders } = makeScriptorium();
+test('press spindle stays coupled to both the platen and head-beam nut, and lever clears the cheeks', () => {
+  const { result, scene } = makeScriptorium();
   const press = SCRIPTORIUM.press;
-  const { topBeamBottom, screwTop } = press;
-  assert.ok(screwTop + 0.012 < topBeamBottom, 'screw or thread enters the timber beam');
-
-  // Audit emitted static vertices independently of the configured screwTop.
-  let screwVertices = 0;
-  for (const key of ['iron', 'brass']) {
-    const builder = builders[key];
-    for (let i = 0; i < builder.vertexCount; i++) {
-      const x = builder.positions[i * 3], y = builder.positions[i * 3 + 1], z = builder.positions[i * 3 + 2];
-      if (y <= 1.40 || Math.hypot(x - press.x, z - press.z) > 0.09) continue;
-      screwVertices++;
-      assert.ok(y < topBeamBottom, `${key} screw/thread vertex ${i} enters the top beam at y=${y}`);
-    }
-  }
-  assert.ok(screwVertices > 0, 'no emitted screw/thread vertices were audited');
-
-  scene.updateTransformMatrix();
-  const leverMeshes = scene.meshes.filter((mesh) => mesh.name.startsWith('scriptoriumLever_'));
-  assert.ok(leverMeshes.length > 0, 'no emitted lever meshes were audited');
-  let leverVertices = 0;
-  for (const mesh of leverMeshes) {
-    const positions = mesh.getVerticesData('position');
-    for (let i = 0; i < positions.length; i += 3) {
-      const world = Vector3.TransformCoordinates(new Vector3(positions[i], positions[i + 1], positions[i + 2]), mesh.getWorldMatrix());
-      leverVertices++;
-      assert.ok(world.y < topBeamBottom, `${mesh.name} vertex enters the top beam at y=${world.y}`);
-    }
-  }
-  assert.ok(leverVertices > 0);
-  assert.equal(result.leverNode.position.x, press.x);
-  assert.equal(result.leverNode.position.z, press.z);
   result.state.hasMatrix = true;
   result.state.operatePress();
-  advanceRenderer(result, 0.2);
-  assert.ok(Math.abs(result.leverNode.rotation.y) > 0);
-  assert.equal(result.leverNode.rotation.z, 0);
+
+  const spindleMeshes = scene.meshes.filter((mesh) => mesh.name.startsWith('scriptoriumSpindle_'));
+  const leverWood = scene.meshes.find((mesh) => mesh.name === 'scriptoriumSpindle_wood');
+  assert.ok(spindleMeshes.length > 0 && leverWood, 'missing spindle/lever meshes');
+
+  let minStrokeY = Infinity;
+  for (let i = 0; i <= 20; i++) {
+    // Direct frame sample across the entire press cycle.
+    result.state.update(0.08);
+    result.update(0);
+    scene.updateTransformMatrix();
+    // Spindle and platen must translate together identically — zero detachment.
+    assert.equal(result.spindleNode.position.y, result.platenNode.position.y);
+    minStrokeY = Math.min(minStrokeY, result.platenNode.position.y);
+
+    // Check full iron shaft spans from inside platen thrust cup through head-beam nut.
+    const iron = scene.meshes.find((m) => m.name === 'scriptoriumSpindle_iron');
+    iron.computeWorldMatrix(true);
+    const pos = iron.getVerticesData('position');
+    let minY = Infinity, maxY = -Infinity;
+    for (let v = 0; v < pos.length; v += 3) {
+      const w = Vector3.TransformCoordinates(new Vector3(pos[v], pos[v + 1], pos[v + 2]), iron.getWorldMatrix());
+      minY = Math.min(minY, w.y);
+      maxY = Math.max(maxY, w.y);
+    }
+    assert.ok(minY <= result.platenNode.position.y + 0.12, `spindle detached from platen cup: ${minY} vs ${result.platenNode.position.y}`);
+    assert.ok(maxY >= press.headBeamTop, `spindle pulled out of head-beam nut: ${maxY} < ${press.headBeamTop}`);
+
+    // Press bar grip must stay strictly between the two wooden cheeks (inner X = press.x +/- 0.55) and below head beam.
+    leverWood.computeWorldMatrix(true);
+    const lpos = leverWood.getVerticesData('position');
+    for (let v = 0; v < lpos.length; v += 3) {
+      const w = Vector3.TransformCoordinates(new Vector3(lpos[v], lpos[v + 1], lpos[v + 2]), leverWood.getWorldMatrix());
+      assert.ok(Math.abs(w.x - press.x) < 0.55, `press bar clips cheek at x=${w.x}`);
+      assert.ok(w.y < press.headBeamBottom, `press bar clips head beam at y=${w.y}`);
+      assert.ok(w.y > 1.56, `press bar clips till shelf at y=${w.y}`);
+    }
+  }
+  assert.ok(minStrokeY < press.platenRestY - 0.30, 'press did not complete its downward stroke');
+  assert.equal(result.spindleNode.rotation.z, 0);
+
+  // Matrix moves visually from shelf onto platen underside once collected.
+  const shelfMesh = scene.meshes.find((m) => m.name.startsWith('scriptoriumMatrix_'));
+  const mountedMesh = scene.meshes.find((m) => m.name.startsWith('scriptoriumMountedMatrix_'));
+  assert.equal(shelfMesh.isEnabled(), false);
+  assert.equal(mountedMesh.isEnabled(), true);
 });
 
 test('the press/archive gap is walkable and no case blocks the inside portal', () => {
@@ -179,21 +193,36 @@ test('paper scraps never spawn inside furniture, piers, or another sheet', () =>
   }
 });
 
-test('press events open the archive mesh, lore anchor, and disable its gate collider', () => {
-  const { colliders, result } = makeScriptorium();
+test('press events retract the archive portcullis flush into the floor, drop counterweight, and unlock lore', () => {
+  const { colliders, result, scene } = makeScriptorium();
   const gate = colliders.find((c) => c.tag === 'scriptorium-archive-gate');
   const lore = [{ id: 'sealed_archive', hidden: false }];
   result.bindLore(lore);
   assert.equal(gate.enabled, true);
   assert.equal(lore[0].hidden, true);
+  const startCwY = result.counterweightNode.position.y;
 
   result.state.hasMatrix = true;
   assert.equal(result.state.operatePress().ok, true);
-  const events = advanceRenderer(result, 4.0);
+  const events = advanceRenderer(result, 4.5);
   assert.ok(events.includes('press-print'));
   assert.ok(events.includes('archive-open'));
   assert.equal(result.state.archiveUnlocked, true);
-  assert.ok(result.archiveNode.position.y > 2.5);
+  assert.ok(result.archiveNode.position.y <= -2.40, `portcullis must retract downward, got y=${result.archiveNode.position.y}`);
+  // Highest vertex of the retracted portcullis sits flush inside the floor threshold slot (nothing poking above lintel).
+  scene.updateTransformMatrix();
+  let maxGateY = -Infinity;
+  for (const mesh of scene.meshes.filter((m) => m.name.startsWith('scriptoriumArchive_'))) {
+    mesh.computeWorldMatrix(true);
+    const pos = mesh.getVerticesData('position');
+    for (let i = 0; i < pos.length; i += 3) {
+      const w = Vector3.TransformCoordinates(new Vector3(pos[i], pos[i + 1], pos[i + 2]), mesh.getWorldMatrix());
+      maxGateY = Math.max(maxGateY, w.y);
+    }
+  }
+  assert.ok(maxGateY <= 0.035 && maxGateY >= -0.02, `retracted portcullis top cap not flush with floor slot: y=${maxGateY}`);
+  assert.ok(result.counterweightNode.position.y < startCwY - 0.85, 'counterweight did not descend');
+  assert.ok(result.winchNodes.every((w) => Math.abs(w.node.rotation.x) > 5.0), 'archive winches did not rotate');
   assert.equal(gate.enabled, false);
   assert.equal(lore[0].hidden, false);
 });
@@ -241,7 +270,7 @@ test('the door leaf clears fixed cases, its pocket, and the portal throughout th
 
 test('all mechanism actions expose a prompt and an activation callback', () => {
   const { result } = makeScriptorium();
-  assert.equal(result.actions.length, 6);
+  assert.equal(result.actions.length, 8);
   for (const action of result.actions) {
     assert.equal(typeof action.prompt, 'function', action.id);
     assert.equal(typeof action.activate, 'function', action.id);

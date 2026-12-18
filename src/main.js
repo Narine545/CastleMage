@@ -96,7 +96,8 @@ function boot() {
     const { kind, item } = nearestTarget;
     if (kind === 'action') {
       item.activate?.({
-        player: { x: controller.posX, z: controller.posZ, radius: ARCH.PLAYER_R },
+        player: { x: controller.posX, y: camera.position.y, z: controller.posZ, radius: ARCH.PLAYER_R },
+        controller,
         audio,
         toast: showToast,
       });
@@ -239,6 +240,8 @@ function boot() {
     } else if (e.code === 'Escape' && !audioPanel.hidden) {
       audioPanel.hidden = true;
       audioMixBtn.setAttribute('aria-expanded', 'false');
+    } else if (e.code === 'Escape' && playing && controller.isOnLadder()) {
+      controller.dismountLadder(false);
     } else if (e.code === 'KeyV' && !activeLore) {
       presetIndex = (presetIndex + 1) % RETRO_PRESETS.length;
       updatePreset();
@@ -295,7 +298,7 @@ function boot() {
       if (event === 'press-print') audio.playScriptorium('page');
       if (event === 'archive-open') {
         audio.playScriptorium('archive');
-        showToast('ПРОТИВОВЕС ПОДНЯЛ РЕШЁТКУ · АРХИВ ОТКРЫТ');
+        showToast('ПРОТИВОВЕС ОПУСТИЛ РЕШЁТКУ · АРХИВ ОТКРЫТ');
       }
     }
     retro.update(t);
@@ -309,11 +312,12 @@ function boot() {
         zoneLabel.textContent = zone;
       }
 
-      // One proximity system for archive entries and physical mechanism actions.
+      // One 3D crosshair-aligned proximity system for lore entries and mechanism actions.
       nearestTarget = findNearestTarget({
         interactables: world.interactables,
         actions: world.actions,
         x: px,
+        y: camera.position.y,
         z: pz,
         forward: controller.getForward(),
       });

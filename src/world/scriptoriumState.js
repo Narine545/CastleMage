@@ -13,12 +13,25 @@ export const SCRIPTORIUM = Object.freeze({
     centerX: -4.66, hingeX: -4.36, hingeZ: 6.25, width: 1.80, depth: 0.60,
     height: 3.88, openAngle: -1.45,
   }),
+  // Ladder starts directly in front of the secret bookcase (northZ = 5.35, blocking
+  // it and well clear of Hall 1's northern dais steps which begin at z ~ 6.62) and
+  // slides south to z = 3.80 directly beneath the upper copper matrix shelf.
   ladder: Object.freeze({
-    bottomX: -3.82, topX: -4.38, northZ: 7.35, southZ: 4.0,
+    bottomX: -3.82, topX: -4.38, northZ: 5.35, southZ: 3.80,
     height: 3.68, railHalfWidth: 0.215,
+    dismountX: -2.92,
   }),
-  press: Object.freeze({ x: -12.25, z: 3.85, topBeamBottom: 2.20, screwTop: 2.14 }),
-  archive: Object.freeze({ x: -8.70, frontZ: 3.60, halfWidth: 1.25 }),
+  matrix: Object.freeze({ x: -4.24, y: 3.06, z: 3.80 }),
+  press: Object.freeze({
+    x: -12.25, z: 3.85,
+    headBeamBottom: 2.18, headBeamTop: 2.42,
+    capBeamBottom: 2.58, capBeamTop: 2.76,
+    platenRestY: 1.44, stroke: 0.37,
+  }),
+  archive: Object.freeze({
+    x: -8.70, frontZ: 3.60, halfWidth: 1.25,
+    retractDrop: 2.43,
+  }),
 });
 
 export function isPointInScriptorium(x, z) {
@@ -80,9 +93,6 @@ function sweptDoorHitsPlayer(from, to, player) {
   const playerAngle = Math.atan2(pz, px);
   const endpoints = [getDoorColliders(from), getDoorColliders(to)];
 
-  // Every collider centre follows a circular arc around the hinge. Test the
-  // exact arc rather than a frame-rate-dependent set of discrete positions;
-  // this also catches a player standing between two formerly sampled steps.
   for (let i = 0; i < 6; i++) {
     const along = (i / 5) * d.width;
     const lx = d.centerX - d.hingeX;
@@ -125,8 +135,11 @@ export class ScriptoriumState {
   constructor() {
     this.door = 0;
     this.doorTarget = 0;
+    // 0 = northZ (5.35, blocking the secret bookcase), 1 = southZ (3.80, beneath copper matrix)
     this.ladder = 0;
     this.ladderTarget = 0;
+    this.onLadder = false;
+    this.climbT = 0;
     this.hasMatrix = false;
     this.pressTime = -1;
     this.pressBusy = false;
@@ -136,8 +149,30 @@ export class ScriptoriumState {
     this.archiveTarget = 0;
   }
 
+  get ladderMoving() {
+    return Math.abs(this.ladder - this.ladderTarget) > 0.01;
+  }
+
+  get ladderBlocksDoor() {
+    return this.ladder < 0.92 || this.ladderTarget < 0.5;
+  }
+
+  setClimbState(onLadder, climbT = 0) {
+    this.onLadder = Boolean(onLadder);
+    this.climbT = this.onLadder ? clamp01(climbT) : 0;
+  }
+
+  canClimbLadder() {
+    if (this.ladderMoving) return { ok: false, reason: 'ladder-moving' };
+    return { ok: true };
+  }
+
   toggleDoor(player = null) {
+    if (this.onLadder) return { ok: false, reason: 'on-ladder' };
     const opening = this.doorTarget < 0.5;
+    if (opening && this.ladderBlocksDoor) {
+      return { ok: false, reason: 'ladder-in-way' };
+    }
     const target = opening ? 1 : 0;
     if (sweptDoorHitsPlayer(this.door, target, player)) {
       return { ok: false, reason: 'door-blocked' };
@@ -147,7 +182,12 @@ export class ScriptoriumState {
   }
 
   toggleLadder(player = null) {
+    if (this.onLadder) return { ok: false, reason: 'on-ladder' };
     const target = this.ladderTarget > 0.5 ? 0 : 1;
+    // Never let the ladder roll back across an open or opening secret bookcase.
+    if (target === 0 && (this.door > 0.04 || this.doorTarget > 0.5)) {
+      return { ok: false, reason: 'door-open' };
+    }
     if (sweptLadderHitsPlayer(this.ladder, target, player)) {
       return { ok: false, reason: 'ladder-blocked' };
     }
@@ -158,6 +198,7 @@ export class ScriptoriumState {
   collectMatrix() {
     if (this.hasMatrix) return { ok: false, reason: 'already-collected' };
     if (this.ladder < 0.95) return { ok: false, reason: 'ladder-required' };
+    if (!this.onLadder || this.climbT < 0.65) return { ok: false, reason: 'climb-required' };
     this.hasMatrix = true;
     return { ok: true };
   }
@@ -173,16 +214,16 @@ export class ScriptoriumState {
   update(dt) {
     const events = [];
     const step = Math.min(0.1, Math.max(0, dt));
-    this.door += Math.sign(this.doorTarget - this.door) * Math.min(Math.abs(this.doorTarget - this.door), step * 0.55);
-    this.ladder += Math.sign(this.ladderTarget - this.ladder) * Math.min(Math.abs(this.ladderTarget - this.ladder), step * 0.72);
+    this.door += Math.sign(this.doorTarget - this.door) * Math.min(Math.abs(this.doorTarget - this.door), step * 0.62);
+    this.ladder += Math.sign(this.ladderTarget - this.ladder) * Math.min(Math.abs(this.ladderTarget - this.ladder), step * 0.85);
 
     if (this.pressBusy) {
       this.pressTime += step;
-      if (this.pressTime >= 0.72 && !this._printed) {
+      if (this.pressTime >= 0.78 && !this._printed) {
         this._printed = true;
         events.push('press-print');
       }
-      if (this.pressTime >= 1.10 && !this.archiveUnlocked) {
+      if (this.pressTime >= 1.15 && !this.archiveUnlocked) {
         this.archiveUnlocked = true;
         this.archiveTarget = 1;
         events.push('archive-open');
@@ -193,13 +234,13 @@ export class ScriptoriumState {
         this._printed = false;
       }
     }
-    this.archive += Math.sign(this.archiveTarget - this.archive) * Math.min(Math.abs(this.archiveTarget - this.archive), step * 0.48);
+    this.archive += Math.sign(this.archiveTarget - this.archive) * Math.min(Math.abs(this.archiveTarget - this.archive), step * 0.45);
     return events;
   }
 
   get pressPlaten() {
     if (!this.pressBusy || this.pressTime < 0) return 0;
     // Down during the first half, then release; one deterministic mechanical cycle.
-    return Math.sin(Math.PI * clamp01(this.pressTime / 1.55));
+    return Math.sin(Math.PI * clamp01(this.pressTime / 1.56));
   }
 }

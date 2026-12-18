@@ -31,6 +31,7 @@ export class WalkController {
     this.bobPhase = 0;
     this.lastStepHalf = 0;
     this.touchMove = 0;
+    this.ladderClimb = null;
 
     // Initialize yaw/pitch looking toward SPAWN_TARGET
     const dx = ARCH.SPAWN_TARGET[0] - ARCH.SPAWN_POS[0];
@@ -241,6 +242,48 @@ export class WalkController {
     this.camera.rotation.set(this.pitch, this.yaw, 0);
   }
 
+  isOnLadder() {
+    return this.ladderClimb !== null;
+  }
+
+  mountLadder(cfg) {
+    this.velX = 0;
+    this.velZ = 0;
+    this.ladderClimb = {
+      bottomX: cfg.bottomX,
+      topX: cfg.topX,
+      z: cfg.z,
+      minEyeY: cfg.minEyeY ?? ARCH.EYE_H,
+      maxEyeY: cfg.maxEyeY ?? 3.04,
+      dismountX: cfg.dismountX ?? cfg.bottomX + 0.90,
+      t: 0.06,
+      autoTarget: cfg.autoTarget ?? 1.0,
+      lastRung: 0,
+      onChange: cfg.onChange ?? null,
+      onDismount: cfg.onDismount ?? null,
+    };
+    this.ladderClimb.onChange?.(true, 0.06);
+  }
+
+  dismountLadder(immediate = false) {
+    const lc = this.ladderClimb;
+    if (!lc) return;
+    if (immediate || lc.t <= 0.14) {
+      const [rx, rz] = this._resolveCollisions(lc.dismountX, lc.z);
+      this.posX = rx;
+      this.posZ = rz;
+      this.floorY = getFloorHeight(rx, rz);
+      this.velX = 0;
+      this.velZ = 0;
+      this.ladderClimb = null;
+      lc.onChange?.(false, 0);
+      lc.onDismount?.();
+      this._applyCamera(0, 0);
+      return;
+    }
+    lc.autoTarget = 0;
+  }
+
   update(time, dt) {
     if (!this.enabled) {
       if (this.attractMode) {
@@ -258,6 +301,58 @@ export class WalkController {
     // Optional Q/LeftArrow-RightArrow smooth turn
     if (this.keys.has('KeyQ') || this.keys.has('ArrowLeft')) this.yaw -= 1.65 * dt;
     if (this.keys.has('ArrowRight')) this.yaw += 1.65 * dt;
+
+    // Interactive ladder climbing mode (W/S manual or smooth auto-climb/dismount, Space to step down)
+    if (this.ladderClimb) {
+      const lc = this.ladderClimb;
+      let climbInput = this.touchMove;
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) climbInput += 1;
+      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) climbInput -= 1;
+      if (this.keys.has('Space')) {
+        lc.autoTarget = 0;
+        climbInput = 0;
+      } else if (Math.abs(climbInput) > 0.1) {
+        lc.autoTarget = null;
+      }
+
+      if (lc.autoTarget !== null) {
+        const diff = lc.autoTarget - lc.t;
+        const step = Math.sign(diff) * Math.min(Math.abs(diff), dt * 1.28);
+        lc.t = Math.max(0, Math.min(1, lc.t + step));
+        if (Math.abs(lc.autoTarget - lc.t) < 0.005 && lc.autoTarget > 0) {
+          lc.t = lc.autoTarget;
+          lc.autoTarget = null;
+        }
+      } else if (climbInput !== 0) {
+        lc.t = Math.max(0, Math.min(1, lc.t + climbInput * dt * 1.15));
+      }
+
+      if (lc.t <= 0.015 && (lc.autoTarget === 0 || climbInput < -0.1)) {
+        this.dismountLadder(true);
+        return;
+      }
+
+      const rung = Math.floor(lc.t * 4.5);
+      if (rung !== lc.lastRung) {
+        lc.lastRung = rung;
+        this.onStep?.(false);
+      }
+
+      // Keep camera 0.56 m east of the inclined stile at current eye height so
+      // it never clips rungs/books and comfortably frames the copper matrix at the top.
+      const smoothT = lc.t;
+      const eyeY = lc.minEyeY + (lc.maxEyeY - lc.minEyeY) * smoothT;
+      const stileFrac = Math.max(0, Math.min(1, eyeY / 3.68));
+      const stileX = lc.bottomX + (lc.topX - lc.bottomX) * stileFrac;
+      this.posX = stileX + 0.56;
+      this.posZ = lc.z;
+      this.floorY = eyeY - ARCH.EYE_H;
+      const moving = lc.autoTarget !== null || Math.abs(climbInput) > 0.1;
+      const bobY = moving ? Math.sin(lc.t * Math.PI * 10) * 0.022 : Math.sin(time * 1.4) * 0.006;
+      lc.onChange?.(true, lc.t);
+      this._applyCamera(bobY, 0);
+      return;
+    }
 
     let fwd = this.touchMove;
     let strafe = 0;

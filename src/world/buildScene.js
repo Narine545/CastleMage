@@ -36,8 +36,8 @@ export const LORE_ANCHORS = {
   first_castellan: { x: -46.16, y: -5.55, z: 27.00, radius: 3.55 },
   scriptorium_catalog: { x: -9.0, y: 1.10, z: 5.55, radius: 2.15 },
   scriptorium_desks: { x: -9.90, y: 1.10, z: 7.55, radius: 2.35 },
-  scriptorium_press: { x: SCRIPTORIUM.press.x, y: 1.30, z: SCRIPTORIUM.press.z, radius: 2.05 },
-  sealed_archive: { x: -8.70, y: 1.20, z: 3.20, radius: 2.10 },
+  scriptorium_press: { x: SCRIPTORIUM.press.x + 0.62, y: 1.15, z: SCRIPTORIUM.press.z + 0.35, radius: 2.15 },
+  sealed_archive: { x: -8.70, y: 1.02, z: 2.83, radius: 2.20 },
 };
 
 /**

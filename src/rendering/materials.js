@@ -330,6 +330,7 @@ export function createMaterialLibrary(scene) {
     ironTracery: makeWorldMat('mat_ironTracery', tex.balustrade, { tint: '#5d6370', bump: 0.32, spec: 0.55, specPower: 36, alphaCutoff: 0.45, doubleSided: true }),
     bookshelf: makeWorldMat('mat_bookshelf', tex.bookshelf, { tint: '#f0e2d0', bump: 0.52, spec: 0.22, specPower: 22 }),
     brass: makeWorldMat('mat_brass', tex.brass, { tint: '#f6d89c', bump: 0.28, spec: 0.95, specPower: 42, roughMix: 0.25, emissiveGain: 0.12, emissiveTint: '#c98e3a' }),
+    copper: makeWorldMat('mat_copper', tex.brass, { tint: '#ff9a68', bump: 0.22, spec: 0.98, specPower: 46, roughMix: 0.18, emissiveGain: 0.18, emissiveTint: '#df6a36' }),
     iron: makeWorldMat('mat_iron', tex.iron, { tint: '#b5becf', bump: 0.35, spec: 0.65, specPower: 34, roughMix: 0.3 }),
     pewter: makeWorldMat('mat_pewter', tex.iron, { tint: '#d4dbe8', bump: 0.20, spec: 0.88, specPower: 44, roughMix: 0.2, emissiveGain: 0.06, emissiveTint: '#8da2c4' }),
     velvet: makeWorldMat('mat_velvet', tex.velvet, { tint: '#ebccd0', bump: 0.28, spec: 0.14, specPower: 14, roughMix: 0.7 }),
