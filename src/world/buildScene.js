@@ -7,6 +7,8 @@ import { buildCorridor } from './buildCorridor.js';
 import { buildExterior } from './buildExterior.js';
 import { buildFurniture } from './buildFurniture.js';
 import { buildGreatHall } from './buildGreatHall.js';
+import { buildCloister } from './buildCloister.js';
+import { CLOISTER, isPointInCloister } from './cloisterState.js';
 import { buildHall } from './buildHall.js';
 import { buildLightingProps } from './buildLightingProps.js';
 import { buildObservatory } from './buildObservatory.js';
@@ -38,6 +40,9 @@ export const LORE_ANCHORS = {
   scriptorium_desks: { x: -9.90, y: 1.10, z: 7.55, radius: 2.35 },
   scriptorium_press: { x: SCRIPTORIUM.press.x + 0.62, y: 1.15, z: SCRIPTORIUM.press.z + 0.35, radius: 2.15 },
   sealed_archive: { x: -8.70, y: 1.02, z: 2.83, radius: 2.20 },
+  cloister_well: { x: CLOISTER.WELL_X, y: 1.25, z: CLOISTER.WELL_Z, radius: 2.55 },
+  cloister_epitaph: { x: CLOISTER.X_W + 0.38, y: 1.45, z: CLOISTER.CZ, radius: 2.35 },
+  cloister_sundial: { x: CLOISTER.CX + 2.38, y: 1.15, z: CLOISTER.CZ - 2.12, radius: 2.35 },
 };
 
 /**
@@ -68,6 +73,9 @@ export function buildCastleScene(scene) {
     // West Wing: Great Hall of Ash & Oaths + Sunken Crypt
     'ghStone', 'ghFloor', 'ghTimber', 'ghCarpet', 'ghBanner',
     'ghCryptStone', 'ghRoofSlate', 'ghGlass',
+    // Open-Air Cloister (Открытый Клуатр — 10 bespoke austere textures, ZERO gold/brass)
+    'cloisterStone', 'cloisterCarved', 'cloisterFlagstone', 'cloisterGravel', 'cloisterMoss',
+    'cloisterSlate', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
     // Shared specialty transparent static buckets
     'clearGlass', 'clocheGlass', 'waterJet',
   ];
@@ -88,6 +96,8 @@ export function buildCastleScene(scene) {
   builders.consFern.defaultAoFn = null;
   builders.consNightrose.defaultAoFn = null;
   builders.consIvy.defaultAoFn = null;
+  builders.cloisterYew.defaultAoFn = null;
+  builders.cloisterHerb.defaultAoFn = null;
   builders.ember.defaultAoFn = null;
 
   const colliders = [];
@@ -114,12 +124,15 @@ export function buildCastleScene(scene) {
   // A separate RNG keeps this prototype from changing the established wings' random layout.
   const scriptorium = buildScriptorium(scene, builders, mats, colliders, candleSpots, createRng(0x5c821));
 
+  // 2f. Open-Air Cloister («Открытый Клуатр») opening West off the Moondew Conservatory (separate RNG!).
+  const cloister = buildCloister(scene, builders, mats, colliders, lanternAnchors, createRng(0x7c105));
+
   // 3. Build exterior starry sky dome, distant silhouetted castle spires, mountains & ravens
   const exterior = buildExterior(scene, mats);
 
   // 4. Build chandeliers, floating candles, braziers, flames, halos, god rays, dust motes & flickering light rig
   const lighting = buildLightingProps(scene, builders, mats, windows, candleSpots, lanternAnchors, rng, [...observatory.brazierSpots, ...greatHall.brazierSpots]);
-  lighting.lightDefs.push(...scriptorium.lightDefs);
+  lighting.lightDefs.push(...scriptorium.lightDefs, ...cloister.lightDefs);
 
   // 5. Compile batched meshes and populate the planar floor MirrorTexture renderList!
   const meshes = {};
@@ -286,6 +299,15 @@ export function buildCastleScene(scene) {
  */
 export function getZoneName(x, z) {
   if (isPointInScriptorium(x, z)) return 'ЗАБРОШЕННЫЙ СКРИПТОРИЙ · БИБЛИОТЕКА';
+  if (isPointInCloister(x, z)) {
+    if (x > CLOISTER.X_E) return 'ВРАТА КЛУАТРА · ПЕРЕХОД';
+    if (Math.hypot(x - CLOISTER.WELL_X, z - CLOISTER.WELL_Z) < 2.25) return 'КЛУАТР · СТАРЫЙ КОЛОДЕЦ';
+    if (x < CLOISTER.GX_W && Math.abs(z - CLOISTER.CZ) < 2.3) return 'КЛУАТР · ЗАПАДНАЯ НИША';
+    if (x > CLOISTER.GX_W && x < CLOISTER.GX_E && z > CLOISTER.GZ_S && z < CLOISTER.GZ_N) {
+      return 'ОТКРЫТЫЙ КЛУАТР · ВНУТРЕННИЙ ДВОР';
+    }
+    return 'ОТКРЫТЫЙ КЛУАТР · ТИХИЕ АРКАДЫ';
+  }
   if (x < -15.4) {
     if (z > -3.2 && x < -37.0 && x > -56.0) {
       if (z >= 20.0) return 'НИЖНЯЯ УСЫПАЛЬНИЦА КАСТЕЛЯНОВ';
@@ -312,7 +334,7 @@ export function getZoneName(x, z) {
     if (Math.hypot(x, z + 22.2) < 3.4) return 'ФОНТАН ЛУННОЙ РОСЫ';
     if (z < -24.8 && Math.abs(x) < 2.8) return 'АЛТАРЬ СЕРЕБРЯНОЙ ИВЫ';
     if (x > 3.2 && Math.abs(z + 22.2) < 3.2) return 'СТОЛ ТРАВНИКА';
-    if (x < -3.2 && Math.abs(z + 22.2) < 3.2) return 'ЗАПАДНАЯ БЕСЕДКА';
+    if (x < -3.2 && Math.abs(z + 22.2) < 3.2) return 'АРКА КЛУАТРА';
     return 'ОРАНЖЕРЕЯ ЛУННОЙ РОСЫ';
   }
   if (z < -14.15) return 'ЮЖНЫЙ ПОРТАЛ · ОРАНЖЕРЕЯ';

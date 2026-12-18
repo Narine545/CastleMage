@@ -98,6 +98,17 @@ export function createMaterialLibrary(scene) {
     ghGlass: loadTex(scene, './textures/gh_glass.png', { repeat: true, mipNearest: false }),
     ghCryptStone: loadTex(scene, './textures/gh_crypt_stone.png'),
     ghRoofSlate: loadTex(scene, './textures/gh_roof_slate.png'),
+    // Unique textures for the Open-Air Cloister (Открытый Клуатр — strictly stone, iron, weathered oak & muted foliage)
+    cloisterStone: loadTex(scene, './textures/cloister_stone.png'),
+    cloisterCarved: loadTex(scene, './textures/cloister_carved.png'),
+    cloisterFlagstone: loadTex(scene, './textures/cloister_flagstone.png'),
+    cloisterGravel: loadTex(scene, './textures/cloister_gravel.png'),
+    cloisterMoss: loadTex(scene, './textures/cloister_moss.png'),
+    cloisterSlate: loadTex(scene, './textures/cloister_slate.png'),
+    cloisterTimber: loadTex(scene, './textures/cloister_timber.png'),
+    cloisterIron: loadTex(scene, './textures/cloister_iron.png'),
+    cloisterYew: loadTex(scene, './textures/cloister_foliage_yew.png', { repeat: false, mipNearest: false }),
+    cloisterHerb: loadTex(scene, './textures/cloister_foliage_herb.png', { repeat: false, mipNearest: false }),
     // Procedural companion textures
     brass: createBrassTexture(scene),
     iron: createIronTexture(scene),
@@ -389,6 +400,17 @@ export function createMaterialLibrary(scene) {
     ghCryptStone: makeWorldMat('mat_ghCryptStone', tex.ghCryptStone, { tint: '#b0b8ae', bump: 0.62, spec: 0.28, specPower: 26, roughMix: 0.54, receiveCookie: false }),
     ghRoofSlate: makeWorldMat('mat_ghRoofSlate', tex.ghRoofSlate, { tint: '#b8b0a8', bump: 0.52, spec: 0.34, specPower: 30, roughMix: 0.48, receiveCookie: false }),
     ghGlass: makeGlassMat('mat_ghGlass', tex.ghGlass, false),
+    // Unique Open-Air Cloister materials (cold damp stone, wet slate, weathered oak, blackened iron — NO gold/brass!)
+    cloisterStone: makeWorldMat('mat_cloisterStone', tex.cloisterStone, { tint: '#dce2ea', bump: 0.62, spec: 0.16, specPower: 20, roughMix: 0.72, receiveCookie: false }),
+    cloisterCarved: makeWorldMat('mat_cloisterCarved', tex.cloisterCarved, { tint: '#d4dce6', bump: 0.46, spec: 0.18, specPower: 22, roughMix: 0.66, receiveCookie: false }),
+    cloisterFlagstone: makeWorldMat('mat_cloisterFlagstone', tex.cloisterFlagstone, { tint: '#d0dae6', bump: 0.54, spec: 0.44, specPower: 34, roughMix: 0.38, receiveCookie: false }),
+    cloisterGravel: makeWorldMat('mat_cloisterGravel', tex.cloisterGravel, { tint: '#cfd6de', bump: 0.58, spec: 0.12, specPower: 14, roughMix: 0.84, receiveCookie: false }),
+    cloisterMoss: makeWorldMat('mat_cloisterMoss', tex.cloisterMoss, { tint: '#c8d2c6', bump: 0.52, spec: 0.08, specPower: 10, roughMix: 0.90, receiveCookie: false }),
+    cloisterSlate: makeWorldMat('mat_cloisterSlate', tex.cloisterSlate, { tint: '#d0d8e2', bump: 0.56, spec: 0.36, specPower: 30, roughMix: 0.46, receiveCookie: false }),
+    cloisterTimber: makeWorldMat('mat_cloisterTimber', tex.cloisterTimber, { tint: '#c4c2be', bump: 0.56, spec: 0.12, specPower: 14, roughMix: 0.84, receiveCookie: false }),
+    cloisterIron: makeWorldMat('mat_cloisterIron', tex.cloisterIron, { tint: '#b8c0cc', bump: 0.52, spec: 0.48, specPower: 30, roughMix: 0.44, receiveCookie: false }),
+    cloisterYew: makeWorldMat('mat_cloisterYew', tex.cloisterYew, { tint: '#c6d2c8', bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.22, doubleSided: true, receiveCookie: false }),
+    cloisterHerb: makeWorldMat('mat_cloisterHerb', tex.cloisterHerb, { tint: '#c4cec2', bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.36, doubleSided: true, receiveCookie: false }),
     // Special FX materials
     sky: skyMat,
     glass: makeGlassMat('mat_glass', tex.stainedGlass, false),
@@ -432,10 +454,12 @@ export function createMaterialLibrary(scene) {
     makeFountainWaterMat('mat_fountainWaterMain', 0.392, 8.0),
     makeFountainWaterMat('mat_fountainWaterMid', 0.419, 4.0),
     makeFountainWaterMat('mat_fountainWaterTop', 0.0, 0.0),
+    makeFountainWaterMat('mat_cloisterWater', 0.0, -1.0),
   ];
   mats.fountainWaterMain = fountainWaterMats[0];
   mats.fountainWaterMid = fountainWaterMats[1];
   mats.fountainWaterTop = fountainWaterMats[2];
+  mats.cloisterWater = fountainWaterMats[3];
 
   // Dedicated scrolling translucent parabolic fountain water-jet shader (no diamond grid!)
   const waterJetMat = new ShaderMaterial('mat_waterJet', scene, { vertex: 'waterJet', fragment: 'waterJet' }, {
@@ -516,6 +540,8 @@ export function createMaterialLibrary(scene) {
     tex.corrStone, tex.corrFloor, tex.corrRug,
     tex.viaductCobble, tex.obsStone, tex.obsFloor, tex.obsDome, tex.obsCopper, tex.obsBanner,
     tex.ghStone, tex.ghFloor, tex.ghTimber, tex.ghCarpet, tex.ghCryptStone, tex.ghRoofSlate,
+    tex.cloisterStone, tex.cloisterCarved, tex.cloisterFlagstone, tex.cloisterGravel,
+    tex.cloisterMoss, tex.cloisterSlate, tex.cloisterTimber, tex.cloisterIron,
   ];
   // Procedural DynamicTextures without mipmaps (BILINEAR in HD, NEAREST in PSX — WebGL1 mipmap-safe!)
   const flatTextures = [tex.brass, tex.iron, tex.velvet, tex.leather, tex.pages, tex.wax, tex.consLilyPad];
@@ -534,6 +560,13 @@ export function createMaterialLibrary(scene) {
     [mats.ghTimber, 0.48],
     [mats.ghCryptStone, 0.62],
     [mats.ghRoofSlate, 0.52],
+    [mats.cloisterStone, 0.62],
+    [mats.cloisterCarved, 0.46],
+    [mats.cloisterFlagstone, 0.54],
+    [mats.cloisterGravel, 0.58],
+    [mats.cloisterSlate, 0.56],
+    [mats.cloisterTimber, 0.56],
+    [mats.cloisterIron, 0.52],
   ]);
 
   function applyRetroParams(snapW, snapH, snapStrength, affine, mirrorNearest = false, smoothHD = false) {

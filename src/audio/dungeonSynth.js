@@ -49,6 +49,7 @@ export class DungeonSynthAudio {
     this.greatMix = 0.0;     // Great Hall of Ash & Oaths (West)
     this.cryptMix = 0.0;     // Sunken Crypt stairwell (NW of Great Hall)
     this.scriptoriumMix = 0.0; // Hidden Scriptorium & Library (west of Hall 1)
+    this.cloisterMix = 0.0;  // Open-Air Cloister (west of Conservatory)
     this.hearthProx = 0.55;  // Nearest hearth proximity (Hall 1 or twin Great Hall hearths)
     this.fountainProx = 0.0; // Conservatory fountain proximity (0, -22.2)
     this._lastX = 0;
@@ -402,7 +403,8 @@ export class DungeonSynthAudio {
       const gm = this.greatMix;
       const crm = this.cryptMix;
       const sm = this.scriptoriumMix;
-      const hm = Math.max(0, 1.0 - cm - vm - om - gm - crm - sm);
+      const clm = this.cloisterMix;
+      const hm = Math.max(0, 1.0 - cm - vm - om - gm - crm - sm - clm);
       const bar = Math.floor(this.step / 8) % 4;
       const useB = Math.floor(this.step / 32) % 2 === 1;
 
@@ -410,7 +412,17 @@ export class DungeonSynthAudio {
         let ch = (useB ? hallB : hallA)[bar];
         let detune = 1.0045;
         let glide = 1.55;
-        if (crm > 0.45) { ch = cryptA[bar]; detune = 1.006; glide = 2.4; }
+        if (clm > 0.45) {
+          const cloisterA = [
+            [73.42, 110.0, 146.83, 174.61],
+            [65.41, 98.0, 146.83, 164.81],
+            [58.27, 110.0, 130.81, 174.61],
+            [55.00, 110.0, 130.81, 164.81],
+          ];
+          ch = cloisterA[bar];
+          detune = 1.0048;
+          glide = 2.6;
+        } else if (crm > 0.45) { ch = cryptA[bar]; detune = 1.006; glide = 2.4; }
         else if (gm > 0.45) { ch = (useB ? greatB : greatA)[bar]; detune = 1.0038; glide = 1.95; }
         else if (om > 0.45) { ch = (useB ? obsB : obsA)[bar]; detune = 1.0026; glide = 1.9; }
         else if (vm > 0.45) { ch = viaA[bar]; detune = 1.004; }
@@ -528,6 +540,9 @@ export class DungeonSynthAudio {
       if (crm > 0.15 && Math.random() < 0.52 * crm) {
         this._cryptDrip(now + Math.random() * 0.7, crm);
       }
+      if (clm > 0.25 && Math.random() < 0.22 * clm) {
+        this._cryptDrip(now + Math.random() * 0.8, clm * 0.42);
+      }
 
       this.step++;
     };
@@ -543,18 +558,23 @@ export class DungeonSynthAudio {
     this._lastX = x;
     this._lastZ = z;
     const sm = (a, b, v) => { const u = Math.min(1, Math.max(0, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
+    const inRect = (px, pz, minX, maxX, minZ, maxZ) =>
+      sm(minX - 0.45, minX + 0.45, px) * (1 - sm(maxX - 0.45, maxX + 0.45, px)) *
+      sm(minZ - 0.45, minZ + 0.45, pz) * (1 - sm(maxZ - 0.45, maxZ + 0.45, pz));
+    const cloisterYard = inRect(x, z, -21.80, -9.00, -27.80, -16.60);
+    const cloisterThroat = inRect(x, z, -9.00, -7.40, -23.58, -20.82);
+    this.cloisterMix = Math.max(cloisterYard, cloisterThroat);
+    const noCloister = 1.0 - this.cloisterMix;
+
     const eastGate = sm(13.8, 17.6, x);
-    const westGate = 1.0 - sm(-24.5, -15.6, x);
+    const westGate = (1.0 - sm(-24.5, -15.6, x)) * noCloister;
     this.obsMix = sm(31.2, 35.2, x);
     this.viaMix = eastGate * (1.0 - this.obsMix);
     const inCrypt = westGate * sm(-3.8, 0.8, z) * sm(-56.5, -53.2, x) * (1.0 - sm(-39.0, -36.2, x));
     this.cryptMix = inCrypt;
     this.greatMix = westGate * (1.0 - inCrypt);
-    this.consMix = sm(-11.8, -15.6, z) * (1.0 - eastGate) * (1.0 - westGate);
+    this.consMix = sm(-11.8, -15.6, z) * (1.0 - eastGate) * (1.0 - westGate) * noCloister;
 
-    const inRect = (px, pz, minX, maxX, minZ, maxZ) =>
-      sm(minX - 0.45, minX + 0.45, px) * (1 - sm(maxX - 0.45, maxX + 0.45, px)) *
-      sm(minZ - 0.45, minZ + 0.45, pz) * (1 - sm(maxZ - 0.45, maxZ + 0.45, pz));
     const scriptoriumRoom = inRect(x, z, -13.2, -6.5, 2.1, 8.6);
     const scriptoriumThroat = inRect(x, z, -6.5, -5.0, 4.45, 6.25);
     this.scriptoriumMix = Math.max(scriptoriumRoom, scriptoriumThroat);
@@ -562,34 +582,34 @@ export class DungeonSynthAudio {
     const recordedMusic = this.samples.getRecordedWeight('scriptorium', 'music');
     const recordedAmbience = this.samples.getRecordedWeight('scriptorium', 'sfx');
 
-    const corrCenter = Math.max(0, 1 - Math.abs(z + 12.2) / 3.0) * Math.min(1, Math.abs(x) / 8.0) * (1.0 - eastGate) * (1.0 - westGate);
+    const corrCenter = Math.max(0, 1 - Math.abs(z + 12.2) / 3.0) * Math.min(1, Math.abs(x) / 8.0) * (1.0 - eastGate) * (1.0 - westGate) * noCloister;
 
     // Hearth emitters: Hall 1 (-4.5, 0) + Great Hall North (-39.92, -3.6) & South (-39.92, -20.8)
-    const pHallH = Math.max(0, 1 - Math.hypot(x + 4.5, z) / 11.5) * Math.max(0, 1 - this.consMix * 0.85 - eastGate - westGate);
+    const pHallH = Math.max(0, 1 - Math.hypot(x + 4.5, z) / 11.5) * Math.max(0, 1 - this.consMix * 0.85 - eastGate - westGate - this.cloisterMix);
     const pGhN = Math.max(0, 1 - Math.hypot(x + 39.92, z + 3.6) / 14.5) * this.greatMix;
     const pGhS = Math.max(0, 1 - Math.hypot(x + 39.92, z + 20.8) / 14.5) * this.greatMix;
     this.hearthProx = Math.min(1, Math.max(pHallH, pGhN, pGhS));
 
-    // Conservatory fountain (0, -22.2) — generous 13.5 m audible radius!
+    // Conservatory fountain (0, -22.2) — gently muffled when stepping into the Cloister
     const dFountain = Math.hypot(x, z + 22.2);
-    this.fountainProx = Math.max(0, 1 - dFountain / 13.5) * Math.max(this.consMix, sm(-14.2, -16.2, z) * (1 - westGate) * (1 - eastGate));
+    this.fountainProx = Math.max(0, 1 - dFountain / 13.5) * Math.max(this.consMix, sm(-14.2, -16.2, z) * (1 - westGate) * (1 - eastGate)) * (1 - this.cloisterMix * 0.82);
 
     if (!this.ctx || !this.enabled) return;
     const now = this.ctx.currentTime;
     this.tapeLP.frequency.setTargetAtTime(
-      2200 + this.consMix * 900 + corrCenter * 200 + this.viaMix * 1050 + this.obsMix * 1200 - this.greatMix * 180 - this.cryptMix * 950,
+      2200 + this.consMix * 900 + corrCenter * 200 + this.viaMix * 1050 + this.obsMix * 1200 - this.greatMix * 180 - this.cryptMix * 950 - this.cloisterMix * 380,
       now, 0.9,
     );
     this.padFilter.frequency.setTargetAtTime(
-      590 + this.consMix * 220 - corrCenter * 70 - this.viaMix * 55 + this.obsMix * 310 + this.greatMix * 95 - this.cryptMix * 280,
+      590 + this.consMix * 220 - corrCenter * 70 - this.viaMix * 55 + this.obsMix * 310 + this.greatMix * 95 - this.cryptMix * 280 - this.cloisterMix * 190,
       now, 1.1,
     );
     this.padBus.gain.setTargetAtTime(
-      (0.125 + this.greatMix * 0.025 - this.cryptMix * 0.03) * (1 - this.scriptoriumMix * 0.45) * (1 - recordedMusic),
+      (0.125 + this.greatMix * 0.025 - this.cryptMix * 0.03 - this.cloisterMix * 0.042) * (1 - this.scriptoriumMix * 0.45) * (1 - recordedMusic),
       now, 1.0,
     );
     this.windGain.gain.setTargetAtTime(
-      0.082 - this.consMix * 0.028 + corrCenter * 0.018 + this.viaMix * 0.095 - this.obsMix * 0.025 - this.greatMix * 0.018 - this.cryptMix * 0.055,
+      0.082 - this.consMix * 0.028 + corrCenter * 0.018 + this.viaMix * 0.095 - this.obsMix * 0.025 - this.greatMix * 0.018 - this.cryptMix * 0.055 + this.cloisterMix * 0.042,
       now, 0.75,
     );
     this.galeGain.gain.setTargetAtTime(0.0001 + this.viaMix * 0.095 + this.obsMix * 0.012, now, 0.65);
@@ -933,7 +953,7 @@ export class DungeonSynthAudio {
       this._celesta(587.33, t, 0.070, 3.4, true);
       this._celesta(783.99, t + 0.10, 0.056, 3.8, true);
       this._celesta(1174.66, t + 0.22, 0.046, 4.2, true);
-    } else if (this.greatMix > 0.45 || this.cryptMix > 0.45) {
+    } else if (this.greatMix > 0.45 || this.cryptMix > 0.45 || this.cloisterMix > 0.45) {
       this._pluck(293.66, t, 0.075, 3.4, true);
       this._pluck(440.0, t + 0.12, 0.064, 3.8, true);
       this._pluck(587.33, t + 0.25, 0.054, 4.2, true);

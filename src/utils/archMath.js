@@ -1,4 +1,5 @@
 import { ARCH } from '../config.js';
+import { CLOISTER, isPointInCloister } from '../world/cloisterState.js';
 import { isPointInScriptorium, SCRIPTORIUM } from '../world/scriptoriumState.js';
 
 /**
@@ -139,17 +140,18 @@ export function roomVertexAO(x, y, z, nx = 0, ny = 0, nz = 0) {
   ao = Math.min(1.0, Math.max(0.32, ao));
   // Subtle cool indigo shift in Hall 1, smoky warm bronze in Corridor, mossy emerald-teal in Conservatory,
   // crisp silver-indigo on Viaduct, regal midnight-violet in Observatory, warm ember-umber in Great Hall,
-  // and damp slate-olive in the Sunken Crypt stairwell!
-  const westT = 1.0 - smoothstep(-24.2, -15.6, x);
+  // damp slate-olive in the Sunken Crypt stairwell, and austere cold moonlight-slate in the Open Cloister!
+  const cloisterT = isPointInCloister(x, z, 0.72) ? 1.0 : 0.0;
+  const westT = (1.0 - cloisterT) * (1.0 - smoothstep(-24.2, -15.6, x));
   const cryptT = westT * smoothstep(-3.8, 0.4, z) * smoothstep(-57.0, -53.2, x) * (1.0 - smoothstep(-39.0, -36.0, x));
   const greatT = westT * (1.0 - cryptT);
-  const consT = smoothstep(-13.8, -15.8, z) * (1.0 - westT);
+  const consT = (1.0 - cloisterT) * smoothstep(-13.8, -15.8, z) * (1.0 - westT);
   const viaT = smoothstep(14.8, 17.5, x) * (1.0 - smoothstep(32.0, 34.5, x));
   const obsT = smoothstep(32.0, 34.8, x);
-  const corrT = (1.0 - consT) * (1.0 - viaT) * (1.0 - obsT) * (1.0 - westT) * smoothstep(-8.8, -10.6, z);
-  const r = ao * (0.90 + 0.10 * ao + 0.03 * corrT - 0.04 * consT - 0.03 * viaT + 0.02 * obsT + 0.08 * greatT - 0.09 * cryptT);
-  const g = ao * (0.93 + 0.07 * ao + 0.01 * corrT + 0.06 * consT + 0.01 * viaT - 0.04 * obsT + 0.02 * greatT - 0.02 * cryptT);
-  const b = ao * (1.03 - 0.03 * ao - 0.05 * corrT - 0.02 * consT + 0.07 * viaT + 0.09 * obsT - 0.09 * greatT - 0.04 * cryptT);
+  const corrT = (1.0 - cloisterT) * (1.0 - consT) * (1.0 - viaT) * (1.0 - obsT) * (1.0 - westT) * smoothstep(-8.8, -10.6, z);
+  const r = ao * (0.90 + 0.10 * ao + 0.03 * corrT - 0.04 * consT - 0.03 * viaT + 0.02 * obsT + 0.08 * greatT - 0.09 * cryptT - 0.05 * cloisterT);
+  const g = ao * (0.93 + 0.07 * ao + 0.01 * corrT + 0.06 * consT + 0.01 * viaT - 0.04 * obsT + 0.02 * greatT - 0.02 * cryptT - 0.02 * cloisterT);
+  const b = ao * (1.03 - 0.03 * ao - 0.05 * corrT - 0.02 * consT + 0.07 * viaT + 0.09 * obsT - 0.09 * greatT - 0.04 * cryptT + 0.04 * cloisterT);
   return [r, g, b];
 }
 
@@ -201,6 +203,9 @@ export function getFloorHeight(x, z) {
   // The hidden western room and its throat share Hall 1's flat floor. This early
   // exit also prevents the northern dais heuristic from leaking into the addition.
   if (isPointInScriptorium(x, z)) return 0.0;
+  // Open-Air Cloister sits south of the Grand Corridor / west of the Conservatory on a flat courtyard plane.
+  // Gated before x < -15.42 so the West Wing ascending ramp heuristic never leaks into the Cloister.
+  if (isPointInCloister(x, z)) return 0.0;
   // West Wing: Ascending Stairs, Upper Landing, Overlook Terrace, Descending Staircase, Throne Dais & Crypt Stairwell
   if (x < -15.42) {
     if (z > -3.20 && x < -37.0 && x > -56.0) {
@@ -314,6 +319,15 @@ export function getRoomPolygon() {
     [-1.22, -14.2],
     [-1.22, -15.4],
     [-7.4, -15.4],
+    // Open-Air Cloister («Открытый Клуатр») entry throat & courtyard perimeter (CCW)
+    [-7.4, +(CLOISTER.CZ + CLOISTER.THROAT_HW).toFixed(4)],
+    [CLOISTER.X_E, +(CLOISTER.CZ + CLOISTER.THROAT_HW).toFixed(4)],
+    [CLOISTER.X_E, CLOISTER.Z_N],
+    [CLOISTER.X_W, CLOISTER.Z_N],
+    [CLOISTER.X_W, CLOISTER.Z_S],
+    [CLOISTER.X_E, CLOISTER.Z_S],
+    [CLOISTER.X_E, +(CLOISTER.CZ - CLOISTER.THROAT_HW).toFixed(4)],
+    [-7.4, +(CLOISTER.CZ - CLOISTER.THROAT_HW).toFixed(4)],
     [-7.4, -29.0],
     [7.4, -29.0],
     [7.4, -15.4],

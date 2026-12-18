@@ -1205,6 +1205,28 @@ export function registerShaders() {
       float r = length(p);
       if (r > 0.502) discard;
 
+      // Calm dark rainwater well mode (uSplashCount < -0.5): ink-slate depth, rare slow droplet ripple, pale moon Fresnel
+      if (uSplashCount < -0.5) {
+        float dp = fract(uTime * 0.24);
+        vec2 dropC = vec2(0.06, -0.05);
+        float dr = length(p - dropC);
+        float ring = (1.0 - smoothstep(0.004, 0.022, abs(dr - dp * 0.42))) * (1.0 - dp) * 0.35;
+        float w = sin(r * 26.0 - uTime * 0.85) * 0.008 + ring * 0.03;
+        vec2 g = normalize(p + vec2(1e-5)) * (cos(r * 26.0 - uTime * 0.85) * 0.05 + ring * 0.28);
+        vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
+        vec3 V = normalize(uCameraPos - vWorldPos);
+        float fres = pow(max(1.0 - max(dot(N, V), 0.0), 1e-4), 2.8);
+        vec3 deep = vec3(0.014, 0.022, 0.034);
+        vec3 refl = vec3(0.16, 0.23, 0.34);
+        vec3 col = mix(deep, refl, clamp(fres * 0.82 + 0.05 + w, 0.0, 0.88));
+        vec3 Lmoon = normalize(vec3(0.06, 0.94, 0.32));
+        float spM = pow(max(dot(N, normalize(Lmoon + V)), 1e-4), 72.0);
+        col += vec3(0.68, 0.78, 0.92) * (spM * 0.75 + ring * 0.14);
+        col *= 1.0 - smoothstep(0.36, 0.50, r) * 0.55;
+        gl_FragColor = vec4(col, 0.94);
+        return;
+      }
+
       // Subtle concentric basin wave + splash impact rings at exact jet landing points!
       float h = sin(r * 44.0 - uTime * 3.1) * 0.025 + cos(r * 22.0 + uTime * 1.7) * 0.014;
       vec2 grad = normalize(p + vec2(1e-5)) * cos(r * 44.0 - uTime * 3.1) * 0.14;

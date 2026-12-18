@@ -3,6 +3,7 @@ import { pointedArchY, samplePointedArch } from '../utils/archMath.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 import { CORR, portalArchY } from './buildCorridor.js';
 import { buildOpenGrimoire } from './buildFurniture.js';
+import { CLOISTER, cloisterPortalArchY } from './cloisterState.js';
 
 // Shared Conservatory dimensions (shifted -4.00 m South of original to sit South of the 30 m Grand Cross-Corridor!)
 export const CONS = {
@@ -543,21 +544,72 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
 
   for (const s of [-1, 1]) {
     const wx = s * HALF_W;
-    b.consStone.addQuad(
-      [wx, 0, NORTH_Z], [wx, 0, SOUTH_Z], [wx, DWARF_H, SOUTH_Z], [wx, DWARF_H, NORTH_Z],
-      [-s, 0, 0], [[0, 0], [4.5, 0], [4.5, 0.9], [0, 0.9]]
-    );
-    // Outward-facing solid exterior dwarf wall & deep foundation skirt (visible when looking back from the East Viaduct!)
     const ewx = wx + s * 0.28;
-    b.consStone.addQuad(
-      [ewx, -32.0, SOUTH_Z - 0.28], [ewx, -32.0, NORTH_Z + 0.28], [ewx, DWARF_H, NORTH_Z + 0.28], [ewx, DWARF_H, SOUTH_Z - 0.28],
-      [s, 0, 0], [[0, 0], [4.6, 0], [4.6, 11.0], [0, 11.0]]
-    );
-    b.dressed.addBox(wx - s * 0.06, DWARF_H + 0.07, CENTER_Z, 0.28, 0.14, NORTH_Z - SOUTH_Z, 0, 2.0, 0.02);
-    b.dressed.addBox(wx - s * 0.04, 0.09, CENTER_Z, 0.16, 0.18, NORTH_Z - SOUTH_Z, 0, 2.0, 0.015);
+    if (s === -1) {
+      // West wall: leave a clean open pointed-arch portal for the Open-Air Cloister (z in [pLo, pHi])
+      const pLo = CLOISTER.CZ - CLOISTER.THROAT_HW;
+      const pHi = CLOISTER.CZ + CLOISTER.THROAT_HW;
+      for (const [za, zb] of [[NORTH_Z, pHi], [pLo, SOUTH_Z]]) {
+        const segL = za - zb;
+        const segMid = (za + zb) * 0.5;
+        b.consStone.addQuad(
+          [wx, 0, za], [wx, 0, zb], [wx, DWARF_H, zb], [wx, DWARF_H, za],
+          [1, 0, 0], [[0, 0], [(segL / 13.6) * 4.5, 0], [(segL / 13.6) * 4.5, 0.9], [0, 0.9]]
+        );
+        const eza = za === NORTH_Z ? NORTH_Z + 0.28 : za;
+        const ezb = zb === SOUTH_Z ? SOUTH_Z - 0.28 : zb;
+        b.consStone.addQuad(
+          [ewx, -32.0, ezb], [ewx, -32.0, eza], [ewx, DWARF_H, eza], [ewx, DWARF_H, ezb],
+          [-1, 0, 0], [[0, 0], [((eza - ezb) / 14.16) * 4.6, 0], [((eza - ezb) / 14.16) * 4.6, 11.0], [0, 11.0]]
+        );
+        b.dressed.addBox(wx + 0.06, DWARF_H + 0.07, segMid, 0.28, 0.14, segL, 0, 2.0, 0.02);
+        b.dressed.addBox(wx + 0.04, 0.09, segMid, 0.16, 0.18, segL, 0, 2.0, 0.015);
+      }
+      // Grounded exterior stone skirt strictly beneath the open Cloister doorway threshold
+      b.consStone.addQuad(
+        [ewx, -32.0, pLo], [ewx, -32.0, pHi], [ewx, 0.0, pHi], [ewx, 0.0, pLo],
+        [-1, 0, 0], [[0, 0], [1.0, 0], [1.0, 10.6], [0, 10.6]]
+      );
+    } else {
+      b.consStone.addQuad(
+        [wx, 0, NORTH_Z], [wx, 0, SOUTH_Z], [wx, DWARF_H, SOUTH_Z], [wx, DWARF_H, NORTH_Z],
+        [-s, 0, 0], [[0, 0], [4.5, 0], [4.5, 0.9], [0, 0.9]]
+      );
+      // Outward-facing solid exterior dwarf wall & deep foundation skirt (visible when looking back from the East Viaduct!)
+      b.consStone.addQuad(
+        [ewx, -32.0, SOUTH_Z - 0.28], [ewx, -32.0, NORTH_Z + 0.28], [ewx, DWARF_H, NORTH_Z + 0.28], [ewx, DWARF_H, SOUTH_Z - 0.28],
+        [s, 0, 0], [[0, 0], [4.6, 0], [4.6, 11.0], [0, 11.0]]
+      );
+      b.dressed.addBox(wx - s * 0.06, DWARF_H + 0.07, CENTER_Z, 0.28, 0.14, NORTH_Z - SOUTH_Z, 0, 2.0, 0.02);
+      b.dressed.addBox(wx - s * 0.04, 0.09, CENTER_Z, 0.16, 0.18, NORTH_Z - SOUTH_Z, 0, 2.0, 0.015);
+    }
     b.consVerdigris.addBox(wx - s * 0.04, EAVE_Y + 0.02, CENTER_Z, 0.24, 0.22, NORTH_Z - SOUTH_Z, 0, 1.8, 0.02);
     for (let i = 0; i < 3; i++) {
       const zA = zStations[i], zB = zStations[i + 1];
+      if (s === -1 && i === 1) {
+        // Middle West bay opens into the Open-Air Cloister: flanking stone cheeks + subdivided arched spandrel
+        const hw = CLOISTER.THROAT_HW;
+        const pLo = CLOISTER.CZ - hw, pHi = CLOISTER.CZ + hw;
+        for (const [za, zb] of [[zA, pHi], [pLo, zB]]) {
+          const sl = Math.abs(za - zb);
+          b.consStone.addQuad([wx, DWARF_H, za], [wx, DWARF_H, zb], [wx, EAVE_Y, zb], [wx, EAVE_Y, za],
+            [1, 0, 0], [[0, 0], [sl / 2.4, 0], [sl / 2.4, (EAVE_Y - DWARF_H) / 2.4], [0, (EAVE_Y - DWARF_H) / 2.4]]);
+          b.consStone.addQuad([ewx, DWARF_H, zb], [ewx, DWARF_H, za], [ewx, EAVE_Y, za], [ewx, EAVE_Y, zb],
+            [-1, 0, 0], [[0, 0], [sl / 2.4, 0], [sl / 2.4, (EAVE_Y - DWARF_H) / 2.4], [0, (EAVE_Y - DWARF_H) / 2.4]]);
+        }
+        const segs = 18;
+        for (let k = 0; k < segs; k++) {
+          const ua = -hw + (k / segs) * (hw * 2);
+          const ub = -hw + ((k + 1) / segs) * (hw * 2);
+          const za = CLOISTER.CZ + ua, zb = CLOISTER.CZ + ub;
+          const ya = cloisterPortalArchY(ua), yb = cloisterPortalArchY(ub);
+          b.consStone.addQuad([wx, ya, za], [wx, yb, zb], [wx, EAVE_Y, zb], [wx, EAVE_Y, za],
+            [1, 0, 0], [[ua / 2.4, ya / 2.4], [ub / 2.4, yb / 2.4], [ub / 2.4, EAVE_Y / 2.4], [ua / 2.4, EAVE_Y / 2.4]]);
+          b.consStone.addQuad([ewx, yb, zb], [ewx, ya, za], [ewx, EAVE_Y, za], [ewx, EAVE_Y, zb],
+            [-1, 0, 0], [[ub / 2.4, yb / 2.4], [ua / 2.4, ya / 2.4], [ua / 2.4, EAVE_Y / 2.4], [ub / 2.4, EAVE_Y / 2.4]]);
+        }
+        continue;
+      }
       if (s < 0) buildGlassBay(b, wx, zA, wx, zB, DWARF_H + 0.14, EAVE_Y - 0.08);
       else buildGlassBay(b, wx, zB, wx, zA, DWARF_H + 0.14, EAVE_Y - 0.08);
       const zm = (zA + zB) * 0.5;
@@ -1043,34 +1095,13 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
   colliders.push({ type: 'box', minX: hx - hwB * 0.5 - 0.08, maxX: hx + hwB * 0.5 + 0.08, minZ: hz - hdB * 0.5 - 0.08, maxZ: hz + hdB * 0.5 + 0.08 });
 
   // ---------------------------------------------------------------------------
-  // 10. WEST CONTEMPLATIVE GARDEN BENCH, ANCHORED ROSE-TRELLIS & AMPHORA URNS
+  // 10. WEST CLOISTER ARCHWAY FLANKING AMPHORA URNS (bench & trellis cleared for portal)
   // ---------------------------------------------------------------------------
-  const gx = -6.15, gz = CENTER_Z;
-  b.dressed.addBox(gx, 0.46, gz, 0.64, 0.09, 2.05, 0, 1.8, 0.02);
-  for (const sz of [-0.74, 0.74]) {
-    b.consStone.addLathe(gx, 0, gz + sz, [[0.22, 0], [0.16, 0.12], [0.14, 0.34], [0.22, 0.42]], 12, { smooth: true });
-    b.consVerdigris.addSweptTube([
-      [gx + 0.24, 0.50, gz + sz], [gx + 0.18, 0.68, gz + sz], [gx - 0.26, 0.70, gz + sz],
-    ], 0.024, { sides: 8, smooth: true });
-  }
-  // Curved arched verdigris-iron rose-trellis pergola solidly anchored to floor (y=0) via twin side posts & sill rail!
-  const trelPts = samplePointedArch(1.48, DWARF_H + 0.12, 2.95, 18, 0.85).map(([u, y]) => [-6.96, y, gz + u]);
-  b.consVerdigris.addSweptTube(trelPts, 0.048, { sides: 8, smooth: true });
-  b.consVerdigris.addStrut([-6.96, DWARF_H + 0.12, gz - 1.48], [-6.96, DWARF_H + 0.12, gz + 1.48], 0.036, 0.036, 8);
-  for (const s of [-1, 1]) {
-    b.consVerdigris.addStrut([-6.96, 0.0, gz + s * 1.48], [-6.96, DWARF_H + 0.14, gz + s * 1.48], 0.042, 0.042, 8);
-    b.consStone.addLathe(-6.96, 0, gz + s * 1.48, [[0.10, 0], [0.09, 0.12], [0.06, 0.16]], 10, { smooth: true });
-  }
-  for (const u of [-1.05, -0.52, 0, 0.52, 1.05]) {
-    const ty = DWARF_H + 0.12 + 2.95 * pointedArchY(Math.abs(u) / 1.48, 0.85);
-    b.iron.addStrut([-6.96, DWARF_H + 0.12, gz + u], [-6.96, ty - 0.02, gz + u], 0.016, 0.016, 6);
-  }
-  addIvyCurtain(b.consIvy, -6.86, 3.85, gz, 2.75, 1.85, Math.PI / 2, 0.10);
-  buildTerracottaPot(b, -6.28, 0, gz - 1.52, 0.34, 0.68, rng, 'rose');
-  buildTerracottaPot(b, -6.28, 0, gz + 1.52, 0.34, 0.68, rng, 'rose');
-  colliders.push({ type: 'box', minX: gx - 0.42, maxX: gx + 0.42, minZ: gz - 1.15, maxZ: gz + 1.15 });
-  colliders.push({ type: 'circle', x: -6.28, z: gz - 1.52, r: 0.38 });
-  colliders.push({ type: 'circle', x: -6.28, z: gz + 1.52, r: 0.38 });
+  const gz = CENTER_Z;
+  buildTerracottaPot(b, -6.35, 0, gz - 1.98, 0.34, 0.68, rng, 'rose');
+  buildTerracottaPot(b, -6.35, 0, gz + 1.98, 0.34, 0.68, rng, 'rose');
+  colliders.push({ type: 'circle', x: -6.35, z: gz - 1.98, r: 0.38 });
+  colliders.push({ type: 'circle', x: -6.35, z: gz + 1.98, r: 0.38 });
 
   // ---------------------------------------------------------------------------
   // 11. TEAL-SILVER VOLUMETRIC MOONLIGHT SHAFTS STREAMING THROUGH THE CUPOLA
