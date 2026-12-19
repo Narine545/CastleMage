@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NullEngine, Scene } from '@babylonjs/core';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
+import { Scene } from '@babylonjs/core/scene.js';
 import { ARCH, LORE_ENTRIES } from '../src/config.js';
 import { WalkController } from '../src/gameplay/controller.js';
 import { findNearestTarget } from '../src/gameplay/proximity.js';

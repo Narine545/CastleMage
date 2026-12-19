@@ -1,4 +1,5 @@
-import { Mesh, VertexData } from '@babylonjs/core';
+import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import { roomVertexAO } from './archMath.js';
 
 /**

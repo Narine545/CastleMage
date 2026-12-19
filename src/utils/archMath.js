@@ -1,6 +1,10 @@
 import { ARCH } from '../config.js';
 import { CLOISTER, isPointInCloister } from '../world/cloisterState.js';
 import { isPointInScriptorium, SCRIPTORIUM } from '../world/scriptoriumState.js';
+import {
+  NECROPOLIS,
+  getNecropolisFloorHeight,
+} from '../world/necropolisState.js';
 
 /**
  * Exact two-centered pointed Gothic arch height profile normalized to [0, 1].
@@ -146,12 +150,14 @@ export function roomVertexAO(x, y, z, nx = 0, ny = 0, nz = 0) {
   const cryptT = westT * smoothstep(-3.8, 0.4, z) * smoothstep(-57.0, -53.2, x) * (1.0 - smoothstep(-39.0, -36.0, x));
   const greatT = westT * (1.0 - cryptT);
   const consT = (1.0 - cloisterT) * smoothstep(-13.8, -15.8, z) * (1.0 - westT);
-  const viaT = smoothstep(14.8, 17.5, x) * (1.0 - smoothstep(32.0, 34.5, x));
+  const necroT = smoothstep(15.5, 18.0, x) * (1.0 - smoothstep(31.5, 34.0, x))
+    * (1.0 - smoothstep(-27.0, -14.0, z));
+  const viaT = smoothstep(14.8, 17.5, x) * (1.0 - smoothstep(32.0, 34.5, x)) * (1.0 - necroT);
   const obsT = smoothstep(32.0, 34.8, x);
   const corrT = (1.0 - cloisterT) * (1.0 - consT) * (1.0 - viaT) * (1.0 - obsT) * (1.0 - westT) * smoothstep(-8.8, -10.6, z);
-  const r = ao * (0.90 + 0.10 * ao + 0.03 * corrT - 0.04 * consT - 0.03 * viaT + 0.02 * obsT + 0.08 * greatT - 0.09 * cryptT - 0.05 * cloisterT);
-  const g = ao * (0.93 + 0.07 * ao + 0.01 * corrT + 0.06 * consT + 0.01 * viaT - 0.04 * obsT + 0.02 * greatT - 0.02 * cryptT - 0.02 * cloisterT);
-  const b = ao * (1.03 - 0.03 * ao - 0.05 * corrT - 0.02 * consT + 0.07 * viaT + 0.09 * obsT - 0.09 * greatT - 0.04 * cryptT + 0.04 * cloisterT);
+  const r = ao * (0.90 + 0.10 * ao + 0.03 * corrT - 0.04 * consT - 0.03 * viaT + 0.02 * obsT + 0.08 * greatT - 0.09 * cryptT - 0.05 * cloisterT - 0.08 * necroT);
+  const g = ao * (0.93 + 0.07 * ao + 0.01 * corrT + 0.06 * consT + 0.01 * viaT - 0.04 * obsT + 0.02 * greatT - 0.02 * cryptT - 0.02 * cloisterT - 0.03 * necroT);
+  const b = ao * (1.03 - 0.03 * ao - 0.05 * corrT - 0.02 * consT + 0.07 * viaT + 0.09 * obsT - 0.09 * greatT - 0.04 * cryptT + 0.04 * cloisterT + 0.08 * necroT);
   return [r, g, b];
 }
 
@@ -206,6 +212,10 @@ export function getFloorHeight(x, z) {
   // Open-Air Cloister sits south of the Grand Corridor / west of the Conservatory on a flat courtyard plane.
   // Gated before x < -15.42 so the West Wing ascending ramp heuristic never leaks into the Cloister.
   if (isPointInCloister(x, z)) return 0.0;
+  // Lower Necropolis: exterior stair from the Viaduct and its open lower court.
+  // This check must precede the generic east-wing flat-floor heuristic.
+  const necropolisFloor = getNecropolisFloorHeight(x, z);
+  if (necropolisFloor !== null) return necropolisFloor;
   // West Wing: Ascending Stairs, Upper Landing, Overlook Terrace, Descending Staircase, Throne Dais & Crypt Stairwell
   if (x < -15.42) {
     if (z > -3.20 && x < -37.0 && x > -56.0) {
@@ -337,8 +347,20 @@ export function getRoomPolygon() {
     // East Gatehouse -> Open-Air Viaduct -> Observatory Throat -> 12-sided Rotunda -> back North edge
     [14.8, -13.56],
     [16.4, -13.56],
-    [16.4, -13.92],
-    [32.4, -13.92],
+    [16.4, NECROPOLIS.DECK_SOUTH_Z],
+    // Lower Necropolis: a real exterior lobe attached to the Viaduct's south
+    // parapet opening.  The contour detours around the stair and courtyard,
+    // preserving one simple CCW perimeter instead of a second collision world.
+    // Outside the opening, retain the original parapet-cap clearance (-13.92).
+    [NECROPOLIS.STAIR_X0, NECROPOLIS.DECK_SOUTH_Z],
+    [NECROPOLIS.STAIR_X0, NECROPOLIS.STAIR_BOTTOM_Z],
+    [NECROPOLIS.COURT_MIN_X, NECROPOLIS.COURT_MAX_Z],
+    [NECROPOLIS.COURT_MIN_X, NECROPOLIS.COURT_MIN_Z],
+    [NECROPOLIS.COURT_MAX_X, NECROPOLIS.COURT_MIN_Z],
+    [NECROPOLIS.COURT_MAX_X, NECROPOLIS.COURT_MAX_Z],
+    [NECROPOLIS.STAIR_X1, NECROPOLIS.COURT_MAX_Z],
+    [NECROPOLIS.STAIR_X1, NECROPOLIS.DECK_SOUTH_Z],
+    [32.4, NECROPOLIS.DECK_SOUTH_Z],
     [32.4, -13.54],
     [obsWestX, -13.54],
     ...obsVerts,

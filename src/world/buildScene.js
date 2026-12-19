@@ -12,6 +12,13 @@ import { CLOISTER, isPointInCloister } from './cloisterState.js';
 import { buildHall } from './buildHall.js';
 import { buildLightingProps } from './buildLightingProps.js';
 import { buildObservatory } from './buildObservatory.js';
+import { buildNecropolis } from './buildNecropolis.js';
+import {
+  NECROPOLIS,
+  isPointInNecropolis,
+  isPointInNecropolisCourt,
+  isPointInNecropolisLanding,
+} from './necropolisState.js';
 import { buildScriptorium } from './buildScriptorium.js';
 import { isPointInScriptorium, SCRIPTORIUM } from './scriptoriumState.js';
 
@@ -43,6 +50,14 @@ export const LORE_ANCHORS = {
   cloister_well: { x: CLOISTER.WELL_X, y: 1.25, z: CLOISTER.WELL_Z, radius: 2.55 },
   cloister_epitaph: { x: CLOISTER.X_W + 0.38, y: 1.45, z: CLOISTER.CZ, radius: 2.35 },
   cloister_sundial: { x: CLOISTER.CX + 2.38, y: 1.15, z: CLOISTER.CZ - 2.12, radius: 2.35 },
+  necro_landing: {
+    x: NECROPOLIS.STAIR_X1 - 0.05,
+    y: NECROPOLIS.STAIR_LANDING_Y + 0.52,
+    z: (NECROPOLIS.STAIR_LANDING_Z0 + NECROPOLIS.STAIR_LANDING_Z1) * 0.5,
+    radius: 2.35,
+  },
+  necro_tomb: { x: 22.40, y: NECROPOLIS.COURT_FLOOR_Y + 0.72, z: -31.52, radius: 2.80 },
+  necro_cross: { x: 28.65, y: NECROPOLIS.COURT_FLOOR_Y + 0.78, z: -36.77, radius: 2.50 },
 };
 
 /**
@@ -77,6 +92,8 @@ export function buildCastleScene(scene) {
     'cloisterStone', 'cloisterCarved', 'cloisterFlagstone', 'cloisterGravel', 'cloisterMoss',
     'cloisterSlate', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
     'cloisterEpitaph', 'cloisterLedger',
+    // Lower Necropolis: exterior stair, open grave court, damp foliage & fog
+    'necroStone', 'necroSlate', 'necroSoil', 'necroInscription', 'necroMoss', 'necroWeed', 'necroFog',
     // Shared specialty transparent static buckets
     'clearGlass', 'clocheGlass', 'waterJet',
   ];
@@ -99,6 +116,8 @@ export function buildCastleScene(scene) {
   builders.consIvy.defaultAoFn = null;
   builders.cloisterYew.defaultAoFn = null;
   builders.cloisterHerb.defaultAoFn = null;
+  builders.necroWeed.defaultAoFn = null;
+  builders.necroFog.defaultAoFn = null;
   builders.ember.defaultAoFn = null;
 
   const colliders = [];
@@ -118,6 +137,10 @@ export function buildCastleScene(scene) {
   // 2c. Build East Wing: Open-Air Gothic Viaduct & «Башня Затмений» Observatory Rotunda (x = 15.42 .. 46.0)!
   const observatory = buildObservatory(scene, builders, mats, colliders, candleSpots, lanternAnchors);
 
+  // 2c-1. Lower Necropolis: a real exterior stair and open grave court beyond
+  // the Viaduct's south parapet opening.
+  const necropolis = buildNecropolis(builders, colliders, lanternAnchors);
+
   // 2d. Build West Wing: Ascending Stairs, Upper Landing, «Великий Зал Пепла и Клятв» & Crypt Stairwell!
   const greatHall = buildGreatHall(builders, colliders, candleSpots, lanternAnchors, rng);
 
@@ -132,8 +155,10 @@ export function buildCastleScene(scene) {
   const exterior = buildExterior(scene, mats);
 
   // 4. Build chandeliers, floating candles, braziers, flames, halos, god rays, dust motes & flickering light rig
-  const lighting = buildLightingProps(scene, builders, mats, windows, candleSpots, lanternAnchors, rng, [...observatory.brazierSpots, ...greatHall.brazierSpots]);
-  lighting.lightDefs.push(...scriptorium.lightDefs, ...cloister.lightDefs);
+  const lighting = buildLightingProps(scene, builders, mats, windows, candleSpots, lanternAnchors, rng, [
+    ...observatory.brazierSpots, ...greatHall.brazierSpots, ...necropolis.brazierSpots,
+  ]);
+  lighting.lightDefs.push(...scriptorium.lightDefs, ...cloister.lightDefs, ...necropolis.lightDefs);
 
   // 5. Compile batched meshes and populate the planar floor MirrorTexture renderList!
   const meshes = {};
@@ -158,6 +183,7 @@ export function buildCastleScene(scene) {
     if (k === 'clearGlass') m.alphaIndex = 3;
     if (k === 'clocheGlass') m.alphaIndex = 3;
     if (k === 'waterJet') m.alphaIndex = 3;
+    if (k === 'necroFog') m.alphaIndex = 5;
     meshes[k] = m;
     totalTris += builders[k].triangleCount;
     totalVerts += builders[k].vertexCount;
@@ -300,6 +326,14 @@ export function buildCastleScene(scene) {
  */
 export function getZoneName(x, z) {
   if (isPointInScriptorium(x, z)) return 'ЗАБРОШЕННЫЙ СКРИПТОРИЙ · БИБЛИОТЕКА';
+  if (isPointInNecropolis(x, z)) {
+    if (isPointInNecropolisCourt(x, z)) {
+      if (Math.hypot(x - 22.40, z + 33.20) < 2.35) return 'НИЖНИЙ НЕКРОПОЛЬ · ЦЕНТРАЛЬНАЯ ГРОБНИЦА';
+      return 'НИЖНИЙ НЕКРОПОЛЬ · ОТКРЫТЫЙ ДВОР';
+    }
+    if (isPointInNecropolisLanding(x, z)) return 'НИЖНИЙ НЕКРОПОЛЬ · ПРОМЕЖУТОЧНАЯ ПЛОЩАДКА';
+    return 'НИЖНИЙ НЕКРОПОЛЬ · КАМЕННЫЙ СПУСК';
+  }
   if (isPointInCloister(x, z)) {
     if (x > CLOISTER.X_E) return 'ВРАТА КЛУАТРА · ПЕРЕХОД';
     if (Math.hypot(x - CLOISTER.WELL_X, z - CLOISTER.WELL_Z) < 2.25) return 'КЛУАТР · СТАРЫЙ КОЛОДЕЦ';

@@ -1,4 +1,4 @@
-import { TransformNode } from '@babylonjs/core';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { getScriptoriumVaultY, samplePointedArch } from '../utils/archMath.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 import {

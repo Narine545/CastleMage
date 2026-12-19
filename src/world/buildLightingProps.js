@@ -1,4 +1,4 @@
-import { TransformNode } from '@babylonjs/core';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { ARCH } from '../config.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 

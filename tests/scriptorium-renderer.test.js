@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NullEngine, Scene, Vector3 } from '@babylonjs/core';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
+import { Scene } from '@babylonjs/core/scene.js';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { ARCH } from '../src/config.js';
 import { GeoBuilder } from '../src/utils/geoBuilder.js';
 import { createRng } from '../src/utils/rng.js';

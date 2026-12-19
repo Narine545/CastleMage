@@ -1,4 +1,7 @@
-import { Effect, PostProcess, Texture, Vector2 } from '@babylonjs/core';
+import { Effect } from '@babylonjs/core/Materials/effect.js';
+import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess.js';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
+import { Vector2 } from '@babylonjs/core/Maths/math.vector.js';
 
 let registered = false;
 

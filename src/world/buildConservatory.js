@@ -1,4 +1,4 @@
-import { TransformNode } from '@babylonjs/core';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { pointedArchY, samplePointedArch } from '../utils/archMath.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 import { CORR, portalArchY } from './buildCorridor.js';

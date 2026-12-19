@@ -1,4 +1,4 @@
-import { Effect } from '@babylonjs/core';
+import { Effect } from '@babylonjs/core/Materials/effect.js';
 
 export const MAX_LIGHTS = 22;
 
@@ -132,7 +132,9 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask) {
   float cryptT = westT * smoothstep(-3.8, 0.4, wp.z) * smoothstep(-57.0, -53.2, wp.x) * (1.0 - smoothstep(-39.0, -36.0, wp.x));
   float greatT = westT * (1.0 - cryptT);
   float consT = smoothstep(-13.8, -15.8, wp.z) * (1.0 - smoothstep(8.0, 12.0, wp.x)) * (1.0 - westT);
-  float viaT = smoothstep(14.8, 17.5, wp.x) * (1.0 - smoothstep(32.0, 34.5, wp.x));
+  float necroT = smoothstep(15.5, 18.0, wp.x) * (1.0 - smoothstep(31.5, 34.0, wp.x))
+               * (1.0 - smoothstep(-27.0, -14.0, wp.z));
+  float viaT = smoothstep(14.8, 17.5, wp.x) * (1.0 - smoothstep(32.0, 34.5, wp.x)) * (1.0 - necroT);
   float obsT = smoothstep(32.0, 34.8, wp.x);
   float corrT = (1.0 - consT) * (1.0 - viaT) * (1.0 - obsT) * (1.0 - westT) * smoothstep(-8.8, -10.6, wp.z);
   ambient = mix(ambient, ambient * vec3(1.02, 0.96, 0.90), corrT * 0.45);
@@ -141,7 +143,8 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask) {
   ambient = mix(ambient, ambient * vec3(0.92, 0.82, 1.22), obsT * 0.78);
   ambient = mix(ambient, ambient * vec3(1.24, 0.98, 0.76), greatT * 0.78);
   ambient = mix(ambient, ambient * vec3(0.68, 0.80, 0.74), cryptT * 0.88);
-  vec3 Lmoon = normalize(mix(-uMoonDir, vec3(0.08, 0.92, -0.38), clamp(consT * 0.65 + viaT * 0.45 + obsT * 0.35, 0.0, 0.8)));
+  ambient = mix(ambient, ambient * vec3(0.80, 0.86, 1.06), necroT * 0.88);
+  vec3 Lmoon = normalize(mix(-uMoonDir, vec3(0.08, 0.92, -0.38), clamp(consT * 0.65 + viaT * 0.45 + obsT * 0.35 + necroT * 0.42, 0.0, 0.8)));
   float ndlM = dot(N, Lmoon);
   float wrapM = clamp(ndlM * 0.65 + 0.35, 0.0, 1.0);
   // Attenuate moonlight slightly in deep West shadows & under gallery (Hall 1 only)
@@ -151,11 +154,13 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask) {
   float corrMoonVis = mix(0.46, 0.78, smoothstep(5.5, 9.5, abs(wp.x)));
   float moonVis = mix(mix(hallMoonVis, corrMoonVis, corrT), 0.88 + 0.16 * clamp(wp.y / 6.0, 0.0, 1.0), consT);
   moonVis = mix(moonVis, 1.08 + 0.14 * clamp(wp.y / 5.0, 0.0, 1.0), viaT);
+  moonVis = mix(moonVis, 1.02 + 0.12 * clamp((wp.y + 7.2) / 8.0, 0.0, 1.0), necroT);
   moonVis = mix(moonVis, 0.58 + 0.42 * smoothstep(3.0, 10.5, wp.y), obsT);
   moonVis = mix(moonVis, 0.52 + 0.32 * smoothstep(2.0, 11.0, wp.y), greatT);
   moonVis = mix(moonVis, 0.18, cryptT);
   vec3 moonTint = mix(uMoonColor, vec3(0.54, 0.86, 0.82), consT * 0.62);
   moonTint = mix(moonTint, vec3(0.66, 0.78, 1.0), viaT * 0.58);
+  moonTint = mix(moonTint, vec3(0.70, 0.78, 0.98), necroT * 0.68);
   moonTint = mix(moonTint, vec3(0.72, 0.66, 0.98), obsT * 0.62);
   moonTint = mix(moonTint, vec3(0.96, 0.72, 0.48), greatT * 0.55);
   moonTint = mix(moonTint, vec3(0.52, 0.66, 0.58), cryptT * 0.72);
@@ -221,7 +226,9 @@ vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
   float cryptT = westT * smoothstep(-3.8, 0.4, wp.z) * smoothstep(-57.0, -53.2, wp.x) * (1.0 - smoothstep(-39.0, -36.0, wp.x));
   float greatT = westT * (1.0 - cryptT);
   float consT = smoothstep(-13.8, -15.8, wp.z) * (1.0 - smoothstep(8.0, 12.0, wp.x)) * (1.0 - westT);
-  float viaT = smoothstep(14.8, 17.5, wp.x) * (1.0 - smoothstep(32.0, 34.5, wp.x));
+  float necroT = smoothstep(15.5, 18.0, wp.x) * (1.0 - smoothstep(31.5, 34.0, wp.x))
+               * (1.0 - smoothstep(-27.0, -14.0, wp.z));
+  float viaT = smoothstep(14.8, 17.5, wp.x) * (1.0 - smoothstep(32.0, 34.5, wp.x)) * (1.0 - necroT);
   float obsT = smoothstep(32.0, 34.8, wp.x);
   float corrT = (1.0 - consT) * (1.0 - viaT) * (1.0 - obsT) * (1.0 - westT) * smoothstep(-8.8, -10.6, wp.z);
   float chanDist = length(wp - vec3(0.0, 5.5, 0.0));
@@ -232,6 +239,7 @@ vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
   fogTint = mix(fogTint, vec3(0.075, 0.055, 0.145), obsT * 0.80);
   fogTint = mix(fogTint, vec3(0.13, 0.088, 0.068), greatT * 0.78);
   fogTint = mix(fogTint, vec3(0.045, 0.068, 0.058), cryptT * 0.88);
+  fogTint = mix(fogTint, vec3(0.075, 0.10, 0.16), necroT * 0.82);
   // Ease fog slightly inside the 31m-long Great Hall so the distant High Throne reads dramatically!
   fogF *= mix(1.0, 0.74, greatT);
   vec3 mistTint = mix(uMistColor, vec3(0.11, 0.13, 0.18), corrT * 0.55);
@@ -240,10 +248,18 @@ vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
   mistTint = mix(mistTint, vec3(0.14, 0.10, 0.26), obsT * 0.72);
   mistTint = mix(mistTint, vec3(0.18, 0.12, 0.085), greatT * 0.74);
   mistTint = mix(mistTint, vec3(0.07, 0.11, 0.09), cryptT * 0.86);
+  mistTint = mix(mistTint, vec3(0.16, 0.22, 0.32), necroT * 0.86);
   // Deepen nocturnal abyssal chasm fog below exterior foundation skirts (fully masked out inside y=-7.20 Crypt!)
   float abyssF = smoothstep(-3.2, -26.0, wp.y) * 0.82 * (1.0 - cryptT);
   mistTint = mix(mistTint, vec3(0.06, 0.085, 0.17), abyssF);
   mistF = clamp(mistF + abyssF, 0.0, 0.88);
+  // A separate ground-hugging bank in the open court.  It is strongest at the
+  // slabs and disappears quickly above the broken crosses.
+  float necroCourtT = smoothstep(16.8, 18.2, wp.x) * (1.0 - smoothstep(30.8, 32.2, wp.x))
+                    * smoothstep(-39.0, -37.0, wp.z) * (1.0 - smoothstep(-27.0, -25.0, wp.z));
+  float necroMistH = exp(-max(wp.y + 7.05, 0.0) * 1.15);
+  float necroMistF = necroCourtT * necroMistH * (0.055 + 0.025 * sin(wp.x * 0.7 + wp.z * 0.4 + uTime * 0.35));
+  mistF = clamp(mistF + necroMistF, 0.0, 0.52);
 
   col = mix(col, fogTint, fogF);
   col = mix(col, mistTint, mistF);
@@ -1335,6 +1351,67 @@ export function registerShaders() {
       vec3 base = mix(vec3(0.32, 0.72, 0.78), vec3(0.84, 0.98, 1.0), streak * 0.72 + fres * 0.45);
       float alpha = clamp(0.28 + streak * 0.38 + fres * 0.30, 0.22, 0.82);
       gl_FragColor = vec4(base, alpha);
+    }
+  `;
+
+  // ---------------------------------------------------------------------------
+  // 14. LOWER NECROPOLIS LOW-LYING FOG (transparent, world-space wisps)
+  // ---------------------------------------------------------------------------
+  Effect.ShadersStore.necroFogVertexShader = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec2 uv;
+    uniform mat4 world;
+    uniform mat4 viewProjection;
+    varying vec3 vWorldPos;
+    varying vec2 vUV;
+    void main() {
+      vec4 wp = world * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      vUV = uv;
+      gl_Position = viewProjection * wp;
+    }
+  `;
+
+  Effect.ShadersStore.necroFogFragmentShader = `
+    precision highp float;
+    uniform float uTime;
+    uniform vec3 uCameraPos;
+    uniform vec3 uColor;
+    uniform float uOpacity;
+    varying vec3 vWorldPos;
+    varying vec2 vUV;
+
+    float necroHash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+    float necroNoise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(necroHash(i), necroHash(i + vec2(1.0, 0.0)), f.x),
+                 mix(necroHash(i + vec2(0.0, 1.0)), necroHash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+    float necroFbm(vec2 p) {
+      float n = 0.0;
+      n += necroNoise(p) * 0.55;
+      n += necroNoise(p * 2.03 + 17.0) * 0.28;
+      n += necroNoise(p * 4.01 - 9.0) * 0.17;
+      return n;
+    }
+    void main() {
+      float t = uTime * 0.035;
+      vec2 p = vWorldPos.xz * 0.16;
+      float broad = necroFbm(p + vec2(t, -t * 0.72));
+      float fine = necroFbm(p * 2.15 + vec2(-t * 1.8, t * 0.9));
+      float edge = smoothstep(0.0, 0.13, vUV.x) * smoothstep(0.0, 0.13, 1.0 - vUV.x)
+                 * smoothstep(0.0, 0.13, vUV.y) * smoothstep(0.0, 0.13, 1.0 - vUV.y);
+      float dist = length(vWorldPos - uCameraPos);
+      float distanceFade = 1.0 - smoothstep(24.0, 52.0, dist) * 0.58;
+      float alpha = (0.025 + 0.085 * smoothstep(0.22, 0.82, broad) + 0.025 * fine)
+                  * edge * distanceFade * uOpacity;
+      vec3 col = mix(vec3(0.12, 0.18, 0.25), uColor, 0.48 + broad * 0.42);
+      gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.14));
     }
   `;
 }

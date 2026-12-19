@@ -1,7 +1,8 @@
-import { TransformNode } from '@babylonjs/core';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { pointedArchY, samplePointedArch } from '../utils/archMath.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 import { addAlignedLancetTracery, CORR } from './buildCorridor.js';
+import { NECROPOLIS } from './necropolisState.js';
 
 /**
  * Spatial constants for the East Wing:
@@ -234,7 +235,15 @@ function buildViaductBridge(b, lanternAnchors, brazierSpots) {
   );
   // Subtle raised edge curbs + outer cornice girder beams strictly BELOW y = -0.10 (zero z-fighting with cobble deck!)
   for (const zs of [-1, 1]) {
-    b.dressed.addBox((x0 + x1) * 0.5, 0.02, zc + zs * (hw - 0.08), len, 0.04, 0.16, 0, 1.8, 0.008);
+    const curbZ = zc + zs * (hw - 0.08);
+    // Leave the south curb out of the stair throat; a 4 cm strip across the
+    // opening would read as a false obstacle at the top of the descent.
+    const curbSegments = zs === -1
+      ? [[x0, NECROPOLIS.STAIR_X0], [NECROPOLIS.STAIR_X1, x1]]
+      : [[x0, x1]];
+    for (const [start, end] of curbSegments) {
+      b.dressed.addBox((start + end) * 0.5, 0.02, curbZ, end - start, 0.04, 0.16, 0, 1.8, 0.008);
+    }
     b.obsStone.addBox((x0 + x1) * 0.5, -0.92, zc + zs * (hw + 0.18), len + 0.4, 1.64, 0.48, 0, 2.6, 0.02); // top = -0.10
     b.dressed.addBox((x0 + x1) * 0.5, -0.14, zc + zs * (hw + 0.44), len + 0.4, 0.18, 0.16, 0, 2.0, 0.02);
     b.dressed.addBox((x0 + x1) * 0.5, -1.72, zc + zs * (hw + 0.42), len + 0.4, 0.14, 0.14, 0, 2.0, 0.02);
@@ -286,8 +295,6 @@ function buildViaductBridge(b, lanternAnchors, brazierSpots) {
   for (let i = 0; i < bays.length - 1; i++) {
     const xa = bays[i], xb = bays[i + 1];
     const xm = (xa + xb) * 0.5, bw = xb - xa;
-    const clearX0 = xa + 0.32, clearX1 = xb - 0.32;
-    const clearW = clearX1 - clearX0;
 
     // Deep pointed Gothic under-arch supporting the viaduct bay over the chasm (springY = -5.6, apex = -1.78)
     const uArch = samplePointedArch(bw * 0.5 - 0.42, -5.6, 3.82, 12, 0.90);
@@ -306,21 +313,34 @@ function buildViaductBridge(b, lanternAnchors, brazierSpots) {
     for (const zs of [-1, 1]) {
       b.dressed.addSweptTube(uArch.map(([u, y]) => [xm + u, y, zc + zs * (hw + 0.36)]), 0.12, { sides: 8, smooth: true });
 
-      // North & South pierced Gothic stone parapet balustrade (y = 0 .. 1.16 m)
+      // North & South pierced Gothic stone parapet balustrade (y = 0 .. 1.16 m).
+      // Bay 1 on the south side leaves a precise 1.50 m opening for the
+      // Lower Necropolis stair; its two short parapet returns remain grounded.
       const pz = zc + zs * (hw + 0.18);
-      b.obsStone.addBox(xm, 0.18, pz, bw, 0.36, 0.34, 0, 1.8, 0.015);
-      b.dressed.addBox(xm, 1.11, pz, bw, 0.12, 0.42, 0, 1.8, 0.016);
-      const count = 6;
-      for (let c = 0; c <= count; c++) {
-        const cx = clearX0 + (c / count) * clearW;
-        b.dressed.addLathe(cx, 0.36, pz, [
-          [0.068, 0], [0.048, 0.08], [0.046, 0.56], [0.068, 0.69],
-        ], 8, { smooth: true });
-        if (c < count) {
-          const nx = clearX0 + ((c + 1) / count) * clearW;
-          const mx = (cx + nx) * 0.5;
-          const mini = samplePointedArch((nx - cx) * 0.48, 0.78, 0.25, 6, 0.90).map(([u, y]) => [mx + u, y, pz]);
-          b.dressed.addSweptTube(mini, 0.032, { sides: 6, smooth: true });
+      const hasNecropolisOpening = i === 1 && zs === -1;
+      const openingHalf = (NECROPOLIS.STAIR_X1 - NECROPOLIS.STAIR_X0) * 0.5;
+      const segments = hasNecropolisOpening
+        ? [[xa, xm - openingHalf], [xm + openingHalf, xb]]
+        : [[xa, xb]];
+      for (const [sa, sb] of segments) {
+        const sw = sb - sa;
+        const sm = (sa + sb) * 0.5;
+        const sc0 = sa + 0.32, sc1 = sb - 0.32;
+        const scw = Math.max(0.12, sc1 - sc0);
+        b.obsStone.addBox(sm, 0.18, pz, sw, 0.36, 0.34, 0, 1.8, 0.015);
+        b.dressed.addBox(sm, 1.11, pz, sw, 0.12, 0.42, 0, 1.8, 0.016);
+        const count = hasNecropolisOpening ? Math.max(2, Math.round(scw / 0.62)) : 6;
+        for (let c = 0; c <= count; c++) {
+          const cx = sc0 + (c / count) * scw;
+          b.dressed.addLathe(cx, 0.36, pz, [
+            [0.068, 0], [0.048, 0.08], [0.046, 0.56], [0.068, 0.69],
+          ], 8, { smooth: true });
+          if (c < count) {
+            const nx = sc0 + ((c + 1) / count) * scw;
+            const mx = (cx + nx) * 0.5;
+            const mini = samplePointedArch((nx - cx) * 0.48, 0.78, 0.25, 6, 0.90).map(([u, y]) => [mx + u, y, pz]);
+            b.dressed.addSweptTube(mini, 0.032, { sides: 6, smooth: true });
+          }
         }
       }
     }

@@ -1,4 +1,6 @@
-import { Mesh, MeshBuilder, TransformNode } from '@babylonjs/core';
+import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder.js';
+import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 
 /**
@@ -75,7 +77,7 @@ function addCastleTower(gb, cx, cz, baseY, r, bodyH, spireH, litWindows = []) {
  */
 export function buildExterior(scene, mats) {
   // 1. Infinite celestial night sky dome
-  const skyDome = MeshBuilder.CreateSphere('skyDome', { diameter: 420, segments: 32, sideOrientation: Mesh.BACKSIDE }, scene);
+  const skyDome = CreateSphere('skyDome', { diameter: 420, segments: 32, sideOrientation: Mesh.BACKSIDE }, scene);
   skyDome.infiniteDistance = true;
   skyDome.material = mats.sky;
   skyDome.isPickable = false;

@@ -16,3 +16,10 @@ When a recording is enabled in `public/audio/manifest.json`, add its attribution
 - License checked on:
 
 No recording entries have been approved yet.
+
+## Development-only browser tooling
+
+The following packages are used only by the optional headless screenshot tool (`tools/shots.mjs`); they are not included in the production runtime bundle:
+
+- `puppeteer-core` 26.3.0 — Apache-2.0 — https://github.com/puppeteer/puppeteer
+- `@sparticuz/chromium` 158.0.1 — MIT — https://github.com/Sparticuz/chromium

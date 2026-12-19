@@ -1,4 +1,10 @@
-import { Color3, Constants, MirrorTexture, Plane, ShaderMaterial, Texture, Vector2, Vector3 } from '@babylonjs/core';
+import { Color3 } from '@babylonjs/core/Maths/math.color.js';
+import { Constants } from '@babylonjs/core/Engines/constants.js';
+import { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture.js';
+import { Plane } from '@babylonjs/core/Maths/math.plane.js';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
+import { Vector2, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { MOON_DIR, MOON_SKY_DIR } from '../config.js';
 import { MAX_LIGHTS, registerShaders } from './shaders.js';
 import {
@@ -29,12 +35,13 @@ const WORLD_UNIFORMS = [
   'uMoonDir', 'uMoonColor', 'uLightPosRange', 'uLightColorInt',
 ];
 
-function loadTex(scene, url, { repeat = true, mipNearest = true, bilinear = false } = {}) {
+function loadTex(scene, url, { repeat = true, mipNearest = true, bilinear = false, hasAlpha = false } = {}) {
   const sampling = bilinear
     ? Texture.BILINEAR_SAMPLINGMODE
     : (mipNearest ? Texture.NEAREST_NEAREST_MIPNEAREST : Texture.NEAREST_SAMPLINGMODE);
   const tex = new Texture(url, scene, !(mipNearest && !bilinear), true, sampling);
   tex.wrapU = tex.wrapV = repeat ? Texture.WRAP_ADDRESSMODE : Texture.CLAMP_ADDRESSMODE;
+  if (hasAlpha) tex.hasAlpha = true;
   return tex;
 }
 
@@ -112,6 +119,13 @@ export function createMaterialLibrary(scene) {
     // Pass 16 bespoke single-panel textures: inscription-field epitaph stele & engraved ledger slabs
     cloisterEpitaph: loadTex(scene, './textures/cloister_epitaph.png', { repeat: false }),
     cloisterLedger: loadTex(scene, './textures/cloister_ledger.png', { repeat: false }),
+    // Lower Necropolis: bespoke dark masonry, wet slate, grave soil and inscription.
+    necroStone: loadTex(scene, './textures/necro_stone.png'),
+    necroSlate: loadTex(scene, './textures/necro_slate.png'),
+    necroSoil: loadTex(scene, './textures/necro_soil.png'),
+    necroInscription: loadTex(scene, './textures/necro_inscription.png', { repeat: false }),
+    necroMoss: loadTex(scene, './textures/cloister_moss.png'),
+    necroWeed: loadTex(scene, './textures/cloister_foliage_herb.png', { repeat: false, mipNearest: false, hasAlpha: true }),
     // Procedural companion textures
     brass: createBrassTexture(scene),
     iron: createIronTexture(scene),
@@ -323,7 +337,18 @@ export function createMaterialLibrary(scene) {
   dustMat.disableDepthWrite = true;
   dustMat.alphaMode = Constants.ALPHA_ADD;
 
-  // Exterior distant castle spires & mountains
+  // Low-lying cemetery fog is a separate transparent world-space shader.  It
+  // deliberately does not use the opaque PSX lighting path or write depth.
+  const necroFogMat = new ShaderMaterial('mat_necroFog', scene, { vertex: 'necroFog', fragment: 'necroFog' }, {
+    attributes: ['position', 'uv'],
+    uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos', 'uColor', 'uOpacity'],
+    needAlphaBlending: true,
+  });
+  necroFogMat.setColor3('uColor', Color3.FromHexString('#8299b2'));
+  necroFogMat.setFloat('uOpacity', 0.82);
+  necroFogMat.backFaceCulling = false;
+  necroFogMat.disableDepthWrite = true;
+
   const silMat = new ShaderMaterial('mat_silhouette', scene, { vertex: 'silhouette', fragment: 'silhouette' }, {
     attributes: ['position', 'normal', 'color'],
     uniforms: ['world', 'viewProjection', 'uMoonSkyDir', 'uClipY'],
@@ -416,6 +441,15 @@ export function createMaterialLibrary(scene) {
     cloisterHerb: makeWorldMat('mat_cloisterHerb', tex.cloisterHerb, { tint: '#c4cec2', bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.36, doubleSided: true, receiveCookie: false }),
     cloisterEpitaph: makeWorldMat('mat_cloisterEpitaph', tex.cloisterEpitaph, { tint: '#ccd4de', bump: 0.55, spec: 0.14, specPower: 18, roughMix: 0.74, receiveCookie: false }), // Pass 17: relief cross baked in texture — stronger bump
     cloisterLedger: makeWorldMat('mat_cloisterLedger', tex.cloisterLedger, { tint: '#c6d0da', bump: 0.40, spec: 0.20, specPower: 20, roughMix: 0.70, receiveCookie: false }),
+    // Lower Necropolis: cold, wet, asymmetric grave markers rather than a second
+    // ordered monastic courtyard.  The fog material is transparent by design.
+    necroStone: makeWorldMat('mat_necroStone', tex.necroStone, { tint: '#bdbdb5', bump: 0.68, spec: 0.20, specPower: 22, roughMix: 0.72, receiveCookie: false }),
+    necroSlate: makeWorldMat('mat_necroSlate', tex.necroSlate, { tint: '#aebfc9', bump: 0.56, spec: 0.46, specPower: 32, roughMix: 0.40, receiveCookie: false }),
+    necroSoil: makeWorldMat('mat_necroSoil', tex.necroSoil, { tint: '#9ca89a', bump: 0.62, spec: 0.06, specPower: 10, roughMix: 0.92, receiveCookie: false }),
+    necroInscription: makeWorldMat('mat_necroInscription', tex.necroInscription, { tint: '#c8c8c0', bump: 0.52, spec: 0.16, specPower: 18, roughMix: 0.74, receiveCookie: false }),
+    necroMoss: makeWorldMat('mat_necroMoss', tex.necroMoss, { tint: '#9fb8a8', bump: 0.52, spec: 0.08, specPower: 10, roughMix: 0.90, receiveCookie: false }),
+    necroWeed: makeWorldMat('mat_necroWeed', tex.necroWeed, { tint: '#a8b9aa', bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.28, doubleSided: true, receiveCookie: false }),
+    necroFog: necroFogMat,
     // Special FX materials
     sky: skyMat,
     glass: makeGlassMat('mat_glass', tex.stainedGlass, false),
@@ -548,6 +582,7 @@ export function createMaterialLibrary(scene) {
     tex.cloisterStone, tex.cloisterCarved, tex.cloisterFlagstone, tex.cloisterGravel,
     tex.cloisterMoss, tex.cloisterSlate, tex.cloisterTimber, tex.cloisterIron,
     tex.cloisterEpitaph, tex.cloisterLedger,
+    tex.necroStone, tex.necroSlate, tex.necroSoil, tex.necroInscription, tex.necroMoss,
   ];
   // Procedural DynamicTextures without mipmaps (BILINEAR in HD, NEAREST in PSX — WebGL1 mipmap-safe!)
   const flatTextures = [tex.brass, tex.iron, tex.velvet, tex.leather, tex.pages, tex.wax, tex.consLilyPad];
@@ -573,6 +608,11 @@ export function createMaterialLibrary(scene) {
     [mats.cloisterSlate, 0.56],
     [mats.cloisterTimber, 0.56],
     [mats.cloisterIron, 0.52],
+    [mats.necroStone, 0.68],
+    [mats.necroSlate, 0.56],
+    [mats.necroSoil, 0.62],
+    [mats.necroInscription, 0.52],
+    [mats.necroMoss, 0.52],
   ]);
 
   function applyRetroParams(snapW, snapH, snapStrength, affine, mirrorNearest = false, smoothHD = false) {
@@ -677,6 +717,8 @@ export function createMaterialLibrary(scene) {
     mats.runeRing.setFloat('uTime', time);
     mats.runeRing.setVector3('uCameraPos', cameraPos);
     mats.runeRing.setFloat('uPulseBoost', pulseBoost);
+    necroFogMat.setFloat('uTime', time);
+    necroFogMat.setVector3('uCameraPos', cameraPos);
     dustMat.setFloat('uTime', time);
   }
 

@@ -1,4 +1,8 @@
-import { Color4, Engine, FreeCamera, Scene, Vector3 } from '@babylonjs/core';
+import { Color4 } from '@babylonjs/core/Maths/math.color.js';
+import { Engine } from '@babylonjs/core/Engines/engine.js';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js';
+import { Scene } from '@babylonjs/core/scene.js';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { ARCH, RETRO_PRESETS } from './config.js';
 import { DungeonSynthAudio } from './audio/dungeonSynth.js';
 import { WalkController } from './gameplay/controller.js';
@@ -6,6 +10,7 @@ import { findNearestTarget } from './gameplay/proximity.js';
 import { RetroPipeline } from './rendering/retroPost.js';
 import { buildCastleScene, getZoneName } from './world/buildScene.js';
 import { isPointInCloister, isPointInCloisterGarth } from './world/cloisterState.js';
+import { isPointInNecropolis, isPointInNecropolisCourt } from './world/necropolisState.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -42,7 +47,8 @@ function boot() {
   const controller = new WalkController(camera, canvas, world.colliders, (fast) => {
     const px = controller.posX, pz = controller.posZ;
     let surf = 'stone';
-    if (isPointInCloister(px, pz)) surf = isPointInCloisterGarth(px, pz) ? 'damp' : 'flagstone';
+    if (isPointInNecropolis(px, pz)) surf = isPointInNecropolisCourt(px, pz) ? 'crypt' : 'stone';
+    else if (isPointInCloister(px, pz)) surf = isPointInCloisterGarth(px, pz) ? 'damp' : 'flagstone';
     else if (px < -37.0 && px > -56.0 && pz > -3.2) surf = 'crypt';
     else if (px < -24.0) surf = 'flagstone';
     else if (px > 33.4) surf = 'marble';
@@ -75,6 +81,14 @@ function boot() {
   const loreClose = $('lore-close');
   const loading = $('loading');
   const touchControls = $('touch-controls');
+
+  // Persistent HUD prompt nodes: rebuilt DOM every frame caused needless style
+  // recalculation while aiming at a target (Pass 19 hot-path cleanup).
+  const proxKey = document.createElement('span');
+  proxKey.className = 'prox-key';
+  proxKey.textContent = 'E';
+  const proxLabel = document.createTextNode('');
+  proximity.replaceChildren(proxKey, proxLabel);
 
   let playing = false;
   let activeLore = null;
@@ -327,10 +341,8 @@ function boot() {
       if (best) {
         const mark = nearestTarget.kind === 'lore' && best.discovered ? ' ✦' : '';
         const prompt = typeof best.prompt === 'function' ? best.prompt() : best.prompt;
-        const key = document.createElement('span');
-        key.className = 'prox-key';
-        key.textContent = 'E';
-        proximity.replaceChildren(key, document.createTextNode(` ${prompt}${mark}`));
+        const text = ` ${prompt}${mark}`;
+        if (proxLabel.nodeValue !== text) proxLabel.nodeValue = text;
         proximity.classList.add('visible');
         document.body.classList.add('has-target');
       } else {
@@ -353,6 +365,47 @@ function boot() {
 
   // Expose minimal debug stats on window for inspection
   window.__CASTLE_STATS__ = world.stats;
+
+  // Curator/QA hook — active ONLY with ?debug=1. Lets the headless screenshot
+  // tool (tools/shots.mjs) skip the intro and pose the camera at fixed working
+  // points; invisible during normal play.
+  if (new URLSearchParams(window.location.search).has('debug')) {
+    window.__CM_DEBUG__ = {
+      camera,
+      controller,
+      world,
+      ready: false,
+      enter() {
+        enterBtn.click();
+        // Freeze the controller so posed cameras never drift or respond to keys.
+        controller.setAttractMode(false);
+        controller.setEnabled(false);
+      },
+      setPreset(i) {
+        presetIndex = ((i % RETRO_PRESETS.length) + RETRO_PRESETS.length) % RETRO_PRESETS.length;
+        const p = RETRO_PRESETS[presetIndex];
+        retro.applyPreset(p);
+        presetBtn.textContent = `◈  ${p.label}`;
+      },
+      pose(pos, target) {
+        controller.setAttractMode(false);
+        controller.setEnabled(false);
+        controller.velX = 0;
+        controller.velZ = 0;
+        controller.ladderClimb = null;
+        controller.posX = pos[0];
+        controller.posZ = pos[2];
+        controller.floorY = pos[1] - ARCH.EYE_H;
+        const dx = target[0] - pos[0];
+        const dy = target[1] - pos[1];
+        const dz = target[2] - pos[2];
+        controller.yaw = Math.atan2(dx, dz);
+        controller.pitch = -Math.atan2(dy, Math.hypot(dx, dz) || 1);
+        controller._applyCamera(0, 0);
+      },
+    };
+    scene.executeWhenReady(() => { window.__CM_DEBUG__.ready = true; });
+  }
 }
 
 boot();

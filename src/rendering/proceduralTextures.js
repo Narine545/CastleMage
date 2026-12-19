@@ -1,4 +1,5 @@
-import { DynamicTexture, Texture } from '@babylonjs/core';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture.js';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 import { createRng } from '../utils/rng.js';
 
 function makeCanvasTex(name, w, h, scene, nearest = true, hasAlpha = false) {
