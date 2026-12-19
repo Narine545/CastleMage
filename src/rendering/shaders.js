@@ -1203,11 +1203,20 @@ export function registerShaders() {
       vec3 base = mix(vec3(0.032, 0.048, 0.095), vec3(0.11, 0.17, 0.30), haze) * vColor.rgb;
       base += vec3(0.18, 0.27, 0.44) * rim * (1.0 - haze * 0.6);
       if(uTextured>.5) {
-        vec3 albedo=texture2D(uSurface,vUV).rgb;
-        float moon=max(dot(normalize(vNormal),normalize(uMoonSkyDir)),0.);
-        vec3 stone=albedo*vColor.rgb*(vec3(.24,.31,.47)+vec3(.32,.39,.52)*moon);
-        float distanceHaze=smoothstep(34.,158.,length(vWorldPos-uCameraPos));
-        base=mix(stone,vec3(.099,.147,.234),distanceHaze*.73);
+        // Treat the albedo as surface detail, not a light source. Preserve a
+        // low silhouette value and let only lunar-facing edges catch light.
+        vec3 n=normalize(vNormal);
+        vec3 moonDir=normalize(uMoonSkyDir);
+        vec3 viewDir=normalize(uCameraPos-vWorldPos);
+        float grain=dot(texture2D(uSurface,vUV).rgb,vec3(.2126,.7152,.0722));
+        float detail=mix(.84,1.15,grain);
+        float lit=max(dot(n,moonDir),0.);
+        float grazing=pow(1.-clamp(dot(n,viewDir),0.,1.),3.);
+        float edge=grazing*lit;
+        vec3 stone=(vec3(.019,.027,.056)+lit*vec3(.015,.019,.029))*detail*vColor.rgb;
+        stone+=vec3(.037,.053,.074)*edge;
+        float distanceHaze=smoothstep(36.,160.,length(vWorldPos-uCameraPos));
+        base=mix(stone,vec3(.054,.077,.133),distanceHaze*.46);
       }
       if(vWorldPos.y < -7.35) {
         vec3 delta=vWorldPos-uCameraPos;

@@ -21,7 +21,7 @@ function addCastleTower(gb, roofs, cx, cz, baseY, r, bodyH, spireH, litWindows =
   gb.addLathe(cx, baseY, cz, bodyProf, 8, { smooth: false, uvScaleU: 8, uvScaleV: 3.4 });
   // Tall needle-sharp Gothic conical slate spire
   roofs.addLathe(cx, baseY + bodyH, cz, [
-    [r * 1.19, 0], [r*1.19,.13],
+    [r * 1.16, -.035], [r * 1.19, 0], [r*1.19,.13],
     [r * 0.62, spireH * 0.35],
     [r * 0.22, spireH * 0.75],
     [0.06, spireH],
