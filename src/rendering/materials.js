@@ -119,6 +119,7 @@ export function createMaterialLibrary(scene) {
     // Pass 16 bespoke single-panel textures: inscription-field epitaph stele & engraved ledger slabs
     cloisterEpitaph: loadTex(scene, './textures/cloister_epitaph.png', { repeat: false }),
     cloisterLedger: loadTex(scene, './textures/cloister_ledger.png', { repeat: false }),
+    skylineCrag: loadTex(scene, './textures/skyline_crag.jpg'),
     skylineStone: loadTex(scene, './textures/skyline_ashlar.jpg'),
     skylineSlate: loadTex(scene, './textures/skyline_slate.jpg'),
     necroCeramic: loadTex(scene, './textures/necro_votive_ceramic.jpg'),
@@ -359,7 +360,7 @@ export function createMaterialLibrary(scene) {
   });
   necroWater.setFloat('uStarVisibility',1);
 
-  function skylineMat(name, texture) {
+  function skylineMat(name, texture, mode=1) {
     const m = new ShaderMaterial(name, scene, { vertex: 'silhouette', fragment: 'silhouette' }, {
       attributes: ['position', 'normal', 'color','uv'],
       uniforms: ['world', 'viewProjection', 'uMoonSkyDir', 'uClipY','uCameraPos','uTime','uTextured'],
@@ -367,12 +368,12 @@ export function createMaterialLibrary(scene) {
     });
     m.setVector3('uMoonSkyDir', moonSkyDir);
     m.setFloat('uClipY', 0);
-    m.setFloat('uTextured', texture ? 1 : 0);
-    m.setTexture('uSurface',texture ?? tex.skylineStone);
+    m.setFloat('uTextured', mode);
+    m.setTexture('uSurface',texture);
     m.backFaceCulling=false;
     return m;
   }
-  const silMat=skylineMat('mat_silhouette'), skylineStone=skylineMat('mat_skylineStone',tex.skylineStone),
+  const silMat=skylineMat('mat_mountainRidge',tex.skylineCrag,2), skylineStone=skylineMat('mat_skylineStone',tex.skylineStone),
     skylineSlate=skylineMat('mat_skylineSlate',tex.skylineSlate);
   const skylineMats=[silMat,skylineStone,skylineSlate];
 
@@ -607,7 +608,7 @@ export function createMaterialLibrary(scene) {
     tex.cloisterStone, tex.cloisterCarved, tex.cloisterFlagstone, tex.cloisterGravel,
     tex.cloisterMoss, tex.cloisterSlate, tex.cloisterTimber, tex.cloisterIron,
     tex.cloisterEpitaph, tex.cloisterLedger,
-    tex.skylineStone,tex.skylineSlate,tex.necroCeramic,
+    tex.skylineCrag,tex.skylineStone,tex.skylineSlate,tex.necroCeramic,
     tex.necroStone, tex.necroSlate, tex.necroPortal, tex.necroCopper, tex.necroFrieze, tex.necroRelief, tex.necroRoots, tex.necroVotive, tex.necroBell, tex.bellOak,
   ];
   // Procedural DynamicTextures without mipmaps (BILINEAR in HD, NEAREST in PSX — WebGL1 mipmap-safe!)

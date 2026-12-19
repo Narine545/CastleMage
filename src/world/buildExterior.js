@@ -154,25 +154,38 @@ export function buildExterior(scene, mats) {
   addCastleTower(towers,roofs, 52, -42, -48, 3.4, 60, 18, [[8.5, 2.1]]);
   sil.resetTint();
 
-  // Two concentric rings of jagged mountain crags descending deep below the chasm floor (no bright sky peeking underneath!)
-  const addRidge = (radius, baseH, amp, segs, tint) => {
+  // Sloped massifs with continuous normals, not a ring of flat panels.
+  // The two profiles use different phases so their summits do not track.
+  const addRidge = (radius, baseH, amp, phase, tint) => {
     sil.setTint(...tint);
-    for (let i = 0; i < segs; i++) {
-      const a0 = (i / segs) * Math.PI * 2;
-      const a1 = ((i + 1) / segs) * Math.PI * 2;
-      const hFn = (a) => baseH + amp * (0.55 * Math.sin(a * 5.0 + 0.4) + 0.30 * Math.cos(a * 11.0 - 1.1) + 0.22 * Math.sin(a * 19.0 + 2.3) + 0.14 * Math.abs(Math.sin(a * 7.0)));
-      const h0 = hFn(a0), h1 = hFn(a1);
-      const p0 = [Math.cos(a0) * radius, -220, Math.sin(a0) * radius];
-      const p1 = [Math.cos(a1) * radius, -220, Math.sin(a1) * radius];
-      const p2 = [Math.cos(a1) * radius, h1, Math.sin(a1) * radius];
-      const p3 = [Math.cos(a0) * radius, h0, Math.sin(a0) * radius];
-      const inN = [-Math.cos((a0 + a1) * 0.5), 0.25, -Math.sin((a0 + a1) * 0.5)];
-      sil.addQuad(p0, p1, p2, p3, inN);
+    const count=192, rings=[[-55,-80],[-37,-25],[-18,-10],[-7,-3],[0,0]];
+    const crest=a=>baseH+amp*(.54*Math.sin(a*5+phase)+.29*Math.cos(a*9-1.7*phase)
+      +.20*Math.sin(a*17+2.3*phase)+.085*Math.cos(a*37-1.1*phase));
+    const point=(a,j)=>{
+      const [offset,drop]=rings[j];
+      const spur=Math.sin(a*11+phase)*3.8+Math.sin(a*23-phase)*1.5;
+      const rr=radius+offset+spur*(j===0?.3:1);
+      const y=crest(a)+drop+(j===0?0:Math.sin(a*19+j*.86)*1.35*(4-j)/3);
+      return [Math.cos(a)*rr,y,Math.sin(a)*rr];
+    };
+    const first=sil.vertexCount, repeat=Math.round(2*Math.PI*radius/23);
+    for(let j=0;j<rings.length;j++) for(let i=0;i<=count;i++) {
+      const a=i/count*2*Math.PI, h=2*Math.PI/count;
+      const p=point(a,j), l=point(a-h,j), r=point(a+h,j);
+      const low=point(a,Math.max(0,j-1)), high=point(a,Math.min(rings.length-1,j+1));
+      const u=r.map((v,k)=>v-l[k]), v=high.map((v,k)=>v-low[k]);
+      const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+      sil.addVertex(...p,...n,i/count*repeat,(p[1]+rings[j][0]*.46)/20);
+    }
+    for(let j=0;j<rings.length-1;j++) for(let i=0;i<count;i++) {
+      const a=first+j*(count+1)+i, b=a+count+1, t=(i+.5)/count*2*Math.PI;
+      const inward=[-Math.cos(t),.2,-Math.sin(t)];
+      sil.pushTri(a,a+1,b+1,inward);sil.pushTri(a,b+1,b,inward);
     }
     sil.resetTint();
   };
-  addRidge(168, 13.0, 14.5, 96, [0.95, 1.0, 1.12]);
-  addRidge(108, 3.0, 6.2, 84, [0.68, 0.74, 0.88]);
+  addRidge(173,9.0,14.5,1.19,[.91,.95,1.0]);
+  addRidge(108,1.4,8.1,2.66,[.80,.88,1.0]);
 
   const silMesh = sil.toMesh(scene, mats.silhouette);
   const towerMeshes=[towers.toMesh(scene,mats.skylineStone),roofs.toMesh(scene,mats.skylineSlate)];

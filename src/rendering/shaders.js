@@ -38,6 +38,31 @@ vec4 abyssMist(vec3 eye, vec3 ray, float depth, float time) {
 }
 `;
 
+const SKY_CLOUD_GLSL = `
+    float skyHash(vec2 p) {
+      p=fract(p*vec2(234.34,435.345));p+=dot(p,p+34.23);return fract(p.x*p.y);
+    }
+    float skyNoise(vec2 p) {
+      vec2 i=floor(p), f=fract(p);f=f*f*(3.0-2.0*f);
+      return mix(mix(skyHash(i),skyHash(i+vec2(1.,0.)),f.x),
+                 mix(skyHash(i+vec2(0.,1.)),skyHash(i+1.),f.x),f.y);
+    }
+    float skyFbm(vec2 p) {
+      float v=0., a=.54;
+      for(int i=0;i<4;i++) {v+=a*skyNoise(p);p=mat2(1.61,1.22,-1.22,1.61)*p+vec2(15.1,23.7);a*=.49;}
+      return v;
+    }
+    float cloudField(vec2 p,float time) {
+      vec2 wind=vec2(time*.006,-time*.0026);
+      float low=skyFbm(p*3.9+wind);
+      float high=skyNoise(p*8.6+vec2(6.2,19.5)-wind*.63);
+      return smoothstep(.44,.74,low*.87+high*.13);
+    }
+    float nightCloud(vec3 d,float time) {
+      return cloudField(d.xz/max(.28,d.y+.41),time)*smoothstep(0.,.16,d.y);
+    }
+  `;
+
 // Shared lighting & atmosphere block (GLSL ES 1.00 compatible)
 const WORLD_LIGHTING_GLSL = `
 uniform vec3 uCameraPos;
@@ -150,6 +175,17 @@ float necropolisMask(vec3 p) {
     *smoothstep(-59.0,-57.0,p.z)*(1.0-smoothstep(-29.8,-22.0,p.z));
 }
 
+// These bounds follow the solid masonry rather than surface height at the
+// spring line. The crypt crown is still indoors, as are its rear wall peaks.
+float necropolisShelter(vec3 p) {
+  float galleryX=max(1.-smoothstep(13.38,14.03,p.x),smoothstep(33.97,34.62,p.x));
+  float galleryZ=smoothstep(-46.23,-45.9,p.z)*(1.-smoothstep(-31.65,-31.21,p.z));
+  float gallery=(1.-smoothstep(-2.67,-2.46,p.y))*galleryX*galleryZ;
+  float vault=(1.-smoothstep(-1.78,-1.29,p.y))*(1.-smoothstep(-47.38,-46.40,p.z));
+  return max(gallery,vault);
+}
+
+${SKY_CLOUD_GLSL}
 vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask) {
   // Hemisphere ambient with baked vertex AO
   float hemi = N.y * 0.5 + 0.5;
@@ -185,15 +221,22 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask) {
   float corrMoonVis = mix(0.46, 0.78, smoothstep(5.5, 9.5, abs(wp.x)));
   float moonVis = mix(mix(hallMoonVis, corrMoonVis, corrT), 0.88 + 0.16 * clamp(wp.y / 6.0, 0.0, 1.0), consT);
   moonVis = mix(moonVis, 1.08 + 0.14 * clamp(wp.y / 5.0, 0.0, 1.0), viaT);
-  float underRoof=1.0-smoothstep(-3.7,-2.2,wp.y);
-  float gallerySide=max(1.0-smoothstep(13.0,14.6,wp.x),smoothstep(33.5,35.3,wp.x));
-  float galleryZ=smoothstep(-47.4,-45.6,wp.z)*(1.0-smoothstep(-31.7,-30.3,wp.z));
-  float cryptCover=1.0-smoothstep(-48.6,-46.7,wp.z);
-  float shelter=underRoof*max(gallerySide*galleryZ,cryptCover);
-  moonVis=mix(moonVis,mix(.82,.24,shelter),necroT);
+  float shelter=necropolisShelter(wp)*necroT;
+  moonVis=mix(moonVis,.82,necroT);
+  moonVis=mix(moonVis,.045,shelter);
+  ambient=mix(ambient,vec3(.080,.096,.126)*ao,shelter);
   moonVis = mix(moonVis, 0.58 + 0.42 * smoothstep(3.0, 10.5, wp.y), obsT);
   moonVis = mix(moonVis, 0.52 + 0.32 * smoothstep(2.0, 11.0, wp.y), greatT);
   moonVis = mix(moonVis, 0.18, cryptT);
+  // Project the moving cloud field in world space along the moon direction.
+  // Modulate only direct moonlight; candles, stained glass and ambient stay put.
+  float bridge=viaT*smoothstep(-14.9,-13.8,wp.z)*(1.-smoothstep(-10.4,-9.5,wp.z));
+  float cloudExposure=max(necroT*(1.-shelter),bridge);
+  if(cloudExposure>.015) {
+    vec3 moonRay=normalize(-uMoonDir);
+    vec2 cloudUV=(wp.xz+moonRay.xz*(19.-wp.y)/moonRay.y)/40.;
+    moonVis*=1.-cloudExposure*.34*cloudField(cloudUV,uTime);
+  }
   vec3 moonTint = mix(uMoonColor, vec3(0.54, 0.86, 0.82), consT * 0.62);
   moonTint = mix(moonTint, vec3(0.66, 0.78, 1.0), viaT * 0.58);
   moonTint = mix(moonTint, vec3(0.70, 0.78, 0.98), necroT * 0.68);
@@ -203,7 +246,7 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask) {
   vec3 diffuse = moonTint * wrapM * moonVis * (0.48 + 0.52 * ao);
 
   // Subtle projected stained-glass moonlight caustics/patterns
-  vec3 cookie = sampleMoonCookie(wp, N);
+  vec3 cookie = sampleMoonCookie(wp, N)*(1.0-shelter);
   diffuse += cookie * (0.55 + 0.45 * ao.b);
 
   // Specular accumulator
@@ -237,7 +280,7 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask) {
 
   // Subtle Fresnel rim from cold moonlight so carved silhouettes pop cleanly
   float fres = pow(1.0 - max(dot(N, V), 0.0), 3.4);
-  vec3 rim = vec3(0.11, 0.17, 0.28) * fres * (0.25 + 0.75 * moonVis) * ao;
+  vec3 rim = vec3(0.11, 0.17, 0.28) * fres * (0.25 + 0.75 * moonVis) * ao * (1.0-.82*shelter);
 
   vec3 col = albedo * (ambient + diffuse) + spec * uSpecStrength * specMask + rim * (0.4 + 0.6 * specMask);
   col += albedo * uEmissiveTint * uEmissiveGain;
@@ -498,30 +541,6 @@ export function registerShaders() {
     }
   `;
 
-  // Cloud coordinates are projected from a 3D direction, never longitude.
-  // Share the opacity between the dome and the separate celestial discs.
-  const skyCloudGLSL = `
-    float skyHash(vec2 p) {
-      p=fract(p*vec2(234.34,435.345));p+=dot(p,p+34.23);return fract(p.x*p.y);
-    }
-    float skyNoise(vec2 p) {
-      vec2 i=floor(p), f=fract(p);f=f*f*(3.0-2.0*f);
-      return mix(mix(skyHash(i),skyHash(i+vec2(1.,0.)),f.x),
-                 mix(skyHash(i+vec2(0.,1.)),skyHash(i+1.),f.x),f.y);
-    }
-    float skyFbm(vec2 p) {
-      float v=0., a=.54;
-      for(int i=0;i<4;i++) {v+=a*skyNoise(p);p=mat2(1.61,1.22,-1.22,1.61)*p+vec2(15.1,23.7);a*=.49;}
-      return v;
-    }
-    float nightCloud(vec3 d,float time) {
-      vec2 p=d.xz/max(.28,d.y+.41);
-      vec2 wind=vec2(time*.006,-time*.0026);
-      float low=skyFbm(p*3.9+wind);
-      float high=skyNoise(p*8.6+vec2(6.2,19.5)-wind*.63);
-      return smoothstep(.44,.74,low*.87+high*.13)*smoothstep(0.,.16,d.y);
-    }
-  `;
   Effect.ShadersStore.skyDomeFragmentShader = `
     precision highp float;
     uniform float uTime;
@@ -529,7 +548,7 @@ export function registerShaders() {
     uniform vec3 uMoonSkyDir;
     uniform float uClipY;
     varying vec3 vDir;
-    ${skyCloudGLSL}
+    ${SKY_CLOUD_GLSL}
     ${ABYSS_GLSL}
     void main() {
       vec3 d=normalize(vDir);
@@ -612,7 +631,7 @@ export function registerShaders() {
     varying vec2 vUV;
     varying vec3 vDir;
     varying vec3 vColor;
-    ${skyCloudGLSL}
+    ${SKY_CLOUD_GLSL}
     void main(){
       vec3 d=normalize(vDir);
       if(uClipY>.5&&d.y<-.02)discard;
@@ -1211,7 +1230,14 @@ export function registerShaders() {
       float rim = pow(max(dot(normalize(vNormal), normalize(uMoonSkyDir)), 0.0), 2.5);
       vec3 base = mix(vec3(0.032, 0.048, 0.095), vec3(0.11, 0.17, 0.30), haze) * vColor.rgb;
       base += vec3(0.18, 0.27, 0.44) * rim * (1.0 - haze * 0.6);
-      if(uTextured>.5) {
+      if(uTextured>1.5) {
+        vec3 n=normalize(vNormal);
+        float grain=dot(texture2D(uSurface,vUV).rgb,vec3(.2126,.7152,.0722));
+        float face=.68+.32*max(dot(n,normalize(uMoonSkyDir)),0.);
+        float layer=smoothstep(94.,173.,length(vWorldPos.xz));
+        vec3 rock=mix(vec3(.045,.057,.086),vec3(.062,.080,.121),layer);
+        base=rock*mix(.71,1.38,grain)*face*vColor.rgb;
+      } else if(uTextured>.5) {
         // Treat the albedo as surface detail, not a light source. Preserve a
         // low silhouette value and let only lunar-facing edges catch light.
         vec3 n=normalize(vNormal);

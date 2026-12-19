@@ -48,6 +48,8 @@ const VIEWPOINTS = [
   { slug: '38-necropolis-upper-stair', pos: [27.3,1.15,-24.4], target: [24,-4.4,-40.2] },
   { slug: '39-necropolis-oblique', pos: [37.7,1.4,-25.5], target: [22.3,-3.7,-42.6] },
   { slug: '16-necropolis-court', pos: [27.3, -5.55, -31.1], target: [22.6, -4.85, -46.85] },
+  { slug: '42-necropolis-crypt-light', pos: [24,-5.55,-43.1], target: [24,-4.7,-56.9] },
+  { slug: '43-necropolis-ossuary-light', pos: [37.1,-5.55,-44.3], target: [37.1,-4.7,-56.9] },
   { slug: '40-necropolis-votives', pos: [11.15,-5.55,-34.6], target: [9.2,-6.48,-35.68] },
   { slug: '17-necropolis-gallery', pos: [10.1, -5.55, -34.0], target: [10.4, -5.05, -43.5] },
   { slug: '19-necropolis-portal-join', pos: [21.22, 1.65, -11.73], target: [22.82, 1.05, -15.72] },
