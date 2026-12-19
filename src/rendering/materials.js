@@ -355,7 +355,7 @@ export function createMaterialLibrary(scene) {
 
   const silMat = new ShaderMaterial('mat_silhouette', scene, { vertex: 'silhouette', fragment: 'silhouette' }, {
     attributes: ['position', 'normal', 'color'],
-    uniforms: ['world', 'viewProjection', 'uMoonSkyDir', 'uClipY'],
+    uniforms: ['world', 'viewProjection', 'uMoonSkyDir', 'uClipY','uCameraPos','uTime'],
   });
   silMat.setVector3('uMoonSkyDir', moonSkyDir);
   silMat.setFloat('uClipY', 0.0);
@@ -679,6 +679,8 @@ export function createMaterialLibrary(scene) {
     }
     skyMat.setFloat('uTime', time);
     skyMat.setVector3('uCameraPos',cameraPos);
+    silMat.setVector3('uCameraPos',cameraPos);
+    silMat.setFloat('uTime',time);
     starsMat.setFloat('uTime',time);
     mats.glass.setVector3('uCameraPos', cameraPos);
     mats.glass.setFloat('uTime', time);

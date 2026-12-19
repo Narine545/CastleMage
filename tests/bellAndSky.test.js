@@ -42,3 +42,22 @@ test('Star discs have bounded angular size and equal-area elevation bands',()=>{
   assert.deepEqual(bins,Array(10).fill(stars.length/10));
   assert.deepEqual(starCatalogue(),stars);
 });
+
+test('A second pull can strike while the bell is still swinging',()=>{
+  const engine=new NullEngine(),scene=new Scene(engine);
+  try {
+    const bell=buildBell(scene,{});
+    let hits=0;
+    const audio={playNecropolisBell:()=>hits++};
+    bell.action.activate({audio});
+    for(let i=1;i<=22;i++) bell.update(i/100);
+    assert.equal(hits,1);
+    assert.ok(bell.action.isEnabled());
+    const before=[bell.axle.rotation.x,bell.clapper.rotation.x];
+    bell.action.activate({audio});
+    bell.update(.22);
+    assert.deepEqual([bell.axle.rotation.x,bell.clapper.rotation.x],before);
+    for(let i=23;i<=55;i++) bell.update(i/100);
+    assert.equal(hits,2);
+  } finally {scene.dispose();engine.dispose();}
+});

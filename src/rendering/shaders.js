@@ -27,9 +27,13 @@ vec4 abyssMist(vec3 eye, vec3 ray, float depth, float time) {
   float b=sin(p.y*.32-p.x*.18-t*.84+1.1*sin(p.x*.22+t*.46));
   float drift=a*.62+b*.38;
   float below=-(eye.y+ray.y*depth);
-  float upper=smoothstep(8.5,18.2,below+drift*1.15);
-  float opaque=max(upper*.88,smoothstep(16.0,23.0,below));
-  vec3 ink=mix(vec3(.031,.047,.088),vec3(.112,.151,.230),.45+.28*drift);
+  // Bridge footings end at -32 m, skyline towers at -48 m, ridges
+  // at -220 m. Hide all cutoffs well before the nearest footing ends.
+  float layer=smoothstep(7.8,17.0,below+drift*.6);
+  float deep=smoothstep(13.0,20.0,below);
+  float opaque=1.0-(1.0-layer*.96)*(1.0-deep);
+  float wisps=sin(p.x*.56+p.y*.29-t*.95+2.1*b);
+  vec3 ink=mix(vec3(.036,.051,.089),vec3(.154,.196,.269),.50+.29*drift+.075*wisps);
   return vec4(ink,opaque);
 }
 `;
@@ -1174,6 +1178,9 @@ export function registerShaders() {
     precision highp float;
     uniform vec3 uMoonSkyDir;
     uniform float uClipY;
+    uniform vec3 uCameraPos;
+    uniform float uTime;
+    ${ABYSS_GLSL}
     varying vec3 vWorldPos;
     varying vec3 vNormal;
     varying vec4 vColor;
@@ -1189,6 +1196,12 @@ export function registerShaders() {
       float rim = pow(max(dot(normalize(vNormal), normalize(uMoonSkyDir)), 0.0), 2.5);
       vec3 base = mix(vec3(0.032, 0.048, 0.095), vec3(0.11, 0.17, 0.30), haze) * vColor.rgb;
       base += vec3(0.18, 0.27, 0.44) * rim * (1.0 - haze * 0.6);
+      if(vWorldPos.y < -7.35) {
+        vec3 delta=vWorldPos-uCameraPos;
+        float range=length(delta);
+        vec4 abyss=abyssMist(uCameraPos,delta/max(range,.001),range,uTime);
+        base=mix(base,abyss.rgb,abyss.a);
+      }
       gl_FragColor = vec4(base, 1.0);
     }
   `;
