@@ -1,3 +1,4 @@
+import { CW } from './counterweightState.js';
 import { pointedArchY, samplePointedArch } from '../utils/archMath.js';
 
 /**
@@ -1486,17 +1487,12 @@ export function buildGreatHall(b, colliders, candleSpots, lanternAnchors, rng) {
           wallT: G.WALL_T, withTrim: true, withJambs: false, centerOffset: 0.84,
         });
       } else if (bi === 3 && zs < 0) {
-        // SW Bay 3: monumental sealed iron-studded oak double doors («Оружейный двор»)
-        addPiercedArchWall(b, (u, y, d) => [bx + u, y, wz - d], [0, 0, 1], [0, 0, -1], [1, 0, 0], {
+        // SW bay: the original arch now opens into the machine bastion.
+        addPiercedArchWall(b, (u, y, d) => [CW.X + u, y, wz - d], [0, 0, 1], [0, 0, -1], [1, 0, 0], {
           uMin: -bhw, uMax: bhw, yBot: 0, yTopFn: G.EAVE_Y,
-          openHW: 1.65, openYBot: 0, openSpring: 3.55, openRise: 1.45,
-          wallT: G.WALL_T, withTrim: true, withExtTrim: true, withExteriorApron: true,
+          openHW: CW.DOOR_HW, openYBot: 0, openSpring: 3.55, openRise: 1.45,
+          wallT: G.WALL_T, withTrim: true, withExtTrim: false, withExteriorApron: true,
         });
-        const dz = wz - G.WALL_T * 0.52;
-        b.ghTimber.addBox(bx, 2.48, dz, 3.30, 4.98, 0.22, 0, 1.8, 0.02);
-        b.iron.addBox(bx, 2.48, dz + 0.13, 0.10, 4.96, 0.08, 0, 1.0, 0.01);
-        for (const hy of [0.85, 2.10, 3.25]) b.iron.addBox(bx, hy, dz + 0.13, 3.16, 0.09, 0.08, 0, 1.0, 0.008);
-        for (const s of [-0.42, 0.42]) b.brass.addBox(bx + s, 1.42, dz + 0.17, 0.16, 0.16, 0.06, 0, 1.0, 0.022);
       } else {
         const yBot = bi === 0 ? ly : 0;
         addPiercedArchWall(b, (u, y, d) => [bx + u, y, wz + zs * d], [0, 0, inZ], [0, 0, zs], [1, 0, 0], {

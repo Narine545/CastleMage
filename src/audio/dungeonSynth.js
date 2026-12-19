@@ -968,6 +968,21 @@ export class DungeonSynthAudio {
     return false;
   }
 
+  playCounterweight(kind) {
+    if (!this.enabled || !this.ctx || this.sfxVol <= .001) return;
+    const t=this.ctx.currentTime;
+    if (kind==='seat') {
+      this._noiseBurst(t,.24,.09,190,'lowpass');
+      this._bell(69,t,.044,1.4,true);
+    } else if(kind==='release') {
+      this._noiseBurst(t,.13,.067,1550,'bandpass');
+      this._noiseBurst(t+.11,.46,.043,320,'lowpass');
+    } else {
+      this._noiseBurst(t,.35,.041,255,'lowpass');
+      for(let i=0;i<3;i++) this._noiseBurst(t+i*.092,.041,.03,2200+i*240,'bandpass');
+    }
+  }
+
   playCloisterWell(kind) {
     if(!this.enabled || !this.ctx || this.sfxVol<=.001) return;
     const t=this.ctx.currentTime;

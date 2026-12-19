@@ -1,3 +1,4 @@
+import { counterweightContour, counterweightFloor } from '../world/counterweightState.js';
 import { ARCH } from '../config.js';
 import { CLOISTER, isPointInCloister } from '../world/cloisterState.js';
 import { isPointInScriptorium, SCRIPTORIUM } from '../world/scriptoriumState.js';
@@ -207,6 +208,8 @@ export function isPointInPolygon(x, z, poly) {
  * Floor elevation at (x, z) including the 3 chamfered northern dais steps and flat conservatory wing.
  */
 export function getFloorHeight(x, z) {
+  const machineFloor = counterweightFloor(x, z);
+  if (machineFloor !== null) return machineFloor;
   // The hidden western room and its throat share Hall 1's flat floor. This early
   // exit also prevents the northern dais heuristic from leaking into the addition.
   if (isPointInScriptorium(x, z)) return 0.0;
@@ -319,6 +322,7 @@ export function getRoomPolygon() {
     [-48.01, -3.20],
     [-55.52, -3.20],
     [-55.52, -21.20],
+    ...counterweightContour(),
     [-24.32, -21.20],
     [-24.32, -14.10],
     [-23.42, -14.10],

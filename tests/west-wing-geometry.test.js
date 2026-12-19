@@ -104,7 +104,7 @@ test('the legitimate sealed top riser is still emitted', () => {
   assert.ok(found, 'the upper landing no longer has its sealed top riser');
 });
 
-test('SW Bay 3 sealed oak doors retain their exterior cliff apron below y = 0', () => {
+test('SW Bay 3 machine portal retains its exterior cliff apron below y = 0', () => {
   const bayX = GREAT.CRYPT_XC;
   const exteriorZ = GREAT.Z_S - GREAT.WALL_T;
   const found = quads.some((quad) => {
@@ -114,7 +114,7 @@ test('SW Bay 3 sealed oak doors retain their exterior cliff apron below y = 0', 
       && b.minX <= bayX && b.maxX >= bayX
       && near(b.minY, GREAT.ABYSS_Y) && near(b.maxY, 0);
   });
-  assert.ok(found, 'SW Bay 3 sealed double doors lost their y = -32..0 exterior cliff skirt');
+  assert.ok(found, 'SW Bay 3 machine portal lost its y = -32..0 exterior cliff skirt');
 });
 
 test('upper Crypt bastion closes its exterior +Z step face (y = 0.20..5.45) while keeping the lower passage open', () => {

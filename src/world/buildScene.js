@@ -1,3 +1,5 @@
+import { buildCounterweight } from './buildCounterweight.js';
+import { CW, counterweightFloor } from './counterweightState.js';
 import { buildBell } from './buildBell.js';
 import { ARCH, LORE_ENTRIES } from '../config.js';
 import { createMaterialLibrary } from '../rendering/materials.js';
@@ -48,6 +50,7 @@ export const LORE_ANCHORS = {
   scriptorium_desks: { x: -9.90, y: 1.10, z: 7.55, radius: 2.35 },
   scriptorium_press: { x: SCRIPTORIUM.press.x + 0.62, y: 1.15, z: SCRIPTORIUM.press.z + 0.35, radius: 2.15 },
   sealed_archive: { x: -8.70, y: 1.02, z: 2.83, radius: 2.20 },
+  counterweight_register: { x: CW.X-4.8, y: .9, z: -25.2, radius: 1.6 },
   cloister_well: { x: CLOISTER.WELL_X, y: 1.25, z: CLOISTER.WELL_Z, radius: 2.55 },
   cloister_epitaph: { x: CLOISTER.X_W + 0.38, y: 1.45, z: CLOISTER.CZ, radius: 2.35 },
   cloister_sundial: { x: CLOISTER.CX + 2.38, y: 1.15, z: CLOISTER.CZ - 2.12, radius: 2.35 },
@@ -81,6 +84,7 @@ export function buildCastleScene(scene) {
     'viaductCobble', 'obsStone', 'obsFloor', 'obsDome', 'obsCopper',
     'obsDarkWood', 'obsBanner', 'obsStarchart', 'obsClockRose',
     // West Wing: Great Hall of Ash & Oaths + Sunken Crypt
+    'cwWall', 'cwTreads', 'cwOak', 'cwIron', 'cwBronze', 'cwBallast',
     'ghStone', 'ghFloor', 'ghTimber', 'ghCarpet', 'ghBanner',
     'ghCryptStone', 'ghRoofSlate', 'ghGlass',
     // Open-Air Cloister (Открытый Клуатр — 12 bespoke austere textures, ZERO gold/brass)
@@ -138,6 +142,7 @@ export function buildCastleScene(scene) {
 
   // 2d. Build West Wing: Ascending Stairs, Upper Landing, «Великий Зал Пепла и Клятв» & Crypt Stairwell!
   const greatHall = buildGreatHall(builders, colliders, candleSpots, lanternAnchors, rng);
+  const counterweight = buildCounterweight(scene, builders, mats, colliders, lanternAnchors);
 
   // 2e. Hidden western Scriptorium & Library. Its moving props own their colliders.
   // A separate RNG keeps this prototype from changing the established wings' random layout.
@@ -153,7 +158,7 @@ export function buildCastleScene(scene) {
   const lighting = buildLightingProps(scene, builders, mats, windows, candleSpots, lanternAnchors, rng, [
     ...observatory.brazierSpots, ...greatHall.brazierSpots, ...necropolis.brazierSpots,
   ]);
-  lighting.lightDefs.push(...scriptorium.lightDefs, ...cloister.lightDefs, ...necropolis.lightDefs);
+  lighting.lightDefs.push(...scriptorium.lightDefs, ...cloister.lightDefs, ...necropolis.lightDefs, ...counterweight.lightDefs);
 
   // 5. Compile batched meshes and populate the planar floor MirrorTexture renderList!
   const meshes = {};
@@ -293,6 +298,7 @@ export function buildCastleScene(scene) {
 
     bell.update(time);
     cloister.wellMechanism.update(time);
+    counterweight.update(time);
     const scriptoriumEvents = scriptorium.update(dt);
     matLib.updateFrame(time, cameraPos, lighting.lightDefs, pulseBoost);
     return scriptoriumEvents;
@@ -303,16 +309,16 @@ export function buildCastleScene(scene) {
     meshes,
     colliders,
     interactables,
-    actions: [...scriptorium.actions,bell.action,cloister.wellMechanism.action],
+    actions: [...scriptorium.actions,bell.action,cloister.wellMechanism.action, counterweight.action],
     bell,
     scriptorium,
     update,
     stats: {
-      drawCalls: Object.keys(meshes).length + lighting.chandeliers.length * 6 + 12 + scriptorium.stats.dynamicDrawCalls,
+      drawCalls: Object.keys(meshes).length + lighting.chandeliers.length * 6 + 12 + scriptorium.stats.dynamicDrawCalls + counterweight.stats.dynamicDrawCalls,
       staticTriangles: totalTris,
       staticVertices: totalVerts,
-      dynamicTriangles: scriptorium.stats.dynamicTriangles,
-      dynamicDrawCalls: scriptorium.stats.dynamicDrawCalls,
+      dynamicTriangles: scriptorium.stats.dynamicTriangles + counterweight.stats.dynamicTriangles,
+      dynamicDrawCalls: scriptorium.stats.dynamicDrawCalls + counterweight.stats.dynamicDrawCalls,
       candles: candleSpots.length + 18 + 8 + 8 + 72 + lighting.floatingCandles.length,
     },
   };
@@ -342,6 +348,7 @@ export function getZoneName(x, z) {
     }
     return 'ОТКРЫТЫЙ КЛУАТР · ТИХИЕ АРКАДЫ';
   }
+  if (counterweightFloor(x,z) !== null) return z<CW.LANDING ? 'ПАЛАТА ПРОТИВОВЕСОВ · НИЖНИЙ ПОСТ' : 'ПАЛАТА ПРОТИВОВЕСОВ';
   if (x < -15.4) {
     if (z > -3.2 && x < -37.0 && x > -56.0) {
       if (z >= 20.0) return 'НИЖНЯЯ УСЫПАЛЬНИЦА КАСТЕЛЯНОВ';
