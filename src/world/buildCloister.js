@@ -1,4 +1,4 @@
-import { buildCloisterWell } from './buildCloisterWell.js';
+import { addWellWaterSurface, buildCloisterWell, WELL_WATER_Y } from './buildCloisterWell.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 import { pointedArchY, samplePointedArch } from '../utils/archMath.js';
 import { CLOISTER } from './cloisterState.js';
@@ -1080,11 +1080,11 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
   // =========================================================================
   const wx = C.WELL_X, wz = C.WELL_Z;
   const wR = C.WELL_R; // 0.84
-  // Low octagonal stepped carved-stone paving apron
-  carved.addLathe(wx, -0.004, wz, [
-    [C.WELL_APRON_R, 0], [C.WELL_APRON_R, 0.055], [C.WELL_APRON_R - 0.08, 0.078],
-  ], 8, { rotY: Math.PI / 8, smooth: false, capTop: true });
   const innerR=wR-.20;
+  // Ring-shaped apron, not a solid lid across the shaft.
+  carved.addLathe(wx, -0.004, wz, [
+    [C.WELL_APRON_R, 0], [C.WELL_APRON_R, 0.055], [C.WELL_APRON_R - 0.08, 0.078], [wR+.055*(1-.014/.075), 0.078],
+  ], 8, { rotY: Math.PI / 8, smooth: false, capTop: false, capBottom: false });
   const oct={rotY:Math.PI/8,smooth:false,capTop:false,capBottom:false};
   // Separate exterior and shaft lining meet the coping on exact bearing
   // edges. No stone rim is hidden inside a second, competing stone rim.
@@ -1095,24 +1095,8 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
     [innerR+.014,.125],[innerR,.094],[innerR,0]],8,oct);
   // Calm dark moonlit rainwater surface inside the well shaft (distinct vertices via addTri -> 0 degen tris!)
   const waterGb = new GeoBuilder('cloisterWellWater', null);
-  const wSegs = 8;
-  const wr = wR - 0.199;
-  const wy = 0.38;
-  for (let i = 0; i < wSegs; i++) {
-    const a0 = (i / wSegs) * Math.PI * 2 + Math.PI/8;
-    const a1 = ((i + 1) / wSegs) * Math.PI * 2 + Math.PI/8;
-    const c0 = Math.cos(a0), s0 = Math.sin(a0);
-    const c1 = Math.cos(a1), s1 = Math.sin(a1);
-    waterGb.addTri(
-      [wx, wy, wz],
-      [wx + c1 * wr, wy, wz + s1 * wr],
-      [wx + c0 * wr, wy, wz + s0 * wr],
-      [0, 1, 0],
-      [[0.5, 0.5], [0.5 + 0.5 * c1, 0.5 + 0.5 * s1], [0.5 + 0.5 * c0, 0.5 + 0.5 * s0]],
-    );
-  }
+  addWellWaterSurface(waterGb,wx,WELL_WATER_Y,wz,innerR+.001,8,Math.PI/8);
   const wellWaterMesh = scene ? waterGb.toMesh(scene, mats.cloisterWater) : null;
-  if (wellWaterMesh) wellWaterMesh.alphaIndex = 1;
 
   // Forged blackened wrought-iron arch & weathered-oak windlass drum (open sky above, ZERO gold!)
   const postZ = wR - 0.08;

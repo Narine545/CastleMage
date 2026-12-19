@@ -464,7 +464,7 @@ export function createMaterialLibrary(scene) {
     cloisterTimber: makeWorldMat('mat_cloisterTimber', tex.cloisterTimber, { tint: '#7d7468', bump: 0.56, spec: 0.12, specPower: 14, roughMix: 0.84, receiveCookie: false }), // Pass 17: dark oak — pale tint read as plastic/show-through
     cloisterIron: makeWorldMat('mat_cloisterIron', tex.cloisterIron, { tint: '#b8c0cc', bump: 0.52, spec: 0.48, specPower: 30, roughMix: 0.44, receiveCookie: false }),
     cloisterBark: makeWorldMat('mat_cloisterBark', tex.cloisterBark, { tint: '#ad9e90', bump: .39, spec: .07, receiveCookie: false }),
-    cloisterYew: makeWorldMat('mat_cloisterYew', tex.cloisterYew, { tint: '#b1c3b6', thinFoliage: .88, bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.22, doubleSided: true, receiveCookie: false }),
+    cloisterYew: makeWorldMat('mat_cloisterYew', tex.cloisterYew, { tint: '#b1c3b6', thinFoliage: 1, bump: 0.0, spec: 0.0, specPower: 10, alphaCutoff: 0.44, sway: -0.22, doubleSided: true, receiveCookie: false }),
     cloisterHerb: makeWorldMat('mat_cloisterHerb', tex.cloisterHerb, { tint: '#c4cec2', bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.36, doubleSided: true, receiveCookie: false }),
     cloisterEpitaph: makeWorldMat('mat_cloisterEpitaph', tex.cloisterEpitaph, { tint: '#ccd4de', bump: 0.55, spec: 0.14, specPower: 18, roughMix: 0.74, receiveCookie: false }), // Pass 17: relief cross baked in texture — stronger bump
     cloisterLedger: makeWorldMat('mat_cloisterLedger', tex.cloisterLedger, { tint: '#c6d0da', bump: 0.40, spec: 0.20, specPower: 20, roughMix: 0.70, receiveCookie: false }),
@@ -511,14 +511,14 @@ export function createMaterialLibrary(scene) {
     const m = new ShaderMaterial(name, scene, { vertex: 'fountainWater', fragment: 'fountainWater' }, {
       attributes: ['position', 'uv'],
       uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos', 'uPulseBoost', 'uSplashRadius', 'uSplashCount','uWellRippleAge'],
-      needAlphaBlending: true,
+      needAlphaBlending: splashCount >= 0,
     });
     m.setFloat('uSplashRadius', splashRadius);
     m.setFloat('uSplashCount', splashCount);
     m.setFloat('uWellRippleAge',99);
     m.setFloat('uPulseBoost', 0.0);
     m.backFaceCulling = false;
-    m.disableDepthWrite = true;
+    m.disableDepthWrite = splashCount >= 0;
     return m;
   };
   const fountainWaterMats = [
@@ -526,11 +526,13 @@ export function createMaterialLibrary(scene) {
     makeFountainWaterMat('mat_fountainWaterMid', 0.419, 4.0),
     makeFountainWaterMat('mat_fountainWaterTop', 0.0, 0.0),
     makeFountainWaterMat('mat_cloisterWater', 0.0, -1.0),
+    makeFountainWaterMat('mat_wellBucketWater', 0.0, -1.0),
   ];
   mats.fountainWaterMain = fountainWaterMats[0];
   mats.fountainWaterMid = fountainWaterMats[1];
   mats.fountainWaterTop = fountainWaterMats[2];
   mats.cloisterWater = fountainWaterMats[3];
+  mats.wellBucketWater = fountainWaterMats[4];
 
   // Dedicated scrolling translucent parabolic fountain water-jet shader (no diamond grid!)
   const waterJetMat = new ShaderMaterial('mat_waterJet', scene, { vertex: 'waterJet', fragment: 'waterJet' }, {

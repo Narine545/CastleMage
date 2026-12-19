@@ -448,10 +448,9 @@ export function registerShaders() {
 
       vec3 N = normalize(vNormal);
       bool front = (uClipY > 0.5) ? !gl_FrontFacing : gl_FrontFacing;
-      if (!front) N = mix(-N, N, uThinFoliage);
-      // Needle sprays scatter light through the canopy. Avoid black
-      // rectangular undersides while retaining shading between the tiers.
-      N=normalize(mix(N,vec3(0.,1.,0.),uThinFoliage*.33));
+      // Thin needle cards use the authored canopy-facing normal on both sides.
+      // Ordinary double-sided surfaces still flip their normal on the back.
+      N = normalize(mix(front ? N : -N, N, uThinFoliage));
       N = computeBumpNormal(N, vWorldPos, uv, uDiffuseTex, uBumpStrength);
       vec3 V = normalize(uCameraPos - vWorldPos);
 
@@ -1360,7 +1359,7 @@ export function registerShaders() {
         float spM = pow(max(dot(N, normalize(Lmoon + V)), 1e-4), 72.0);
         col += vec3(0.68, 0.78, 0.92) * (spM * 0.75 + ring * 0.14);
         col *= 1.0 - smoothstep(0.36, 0.50, r) * 0.55;
-        gl_FragColor = vec4(col, 0.94);
+        gl_FragColor = vec4(col, 1.0);
         return;
       }
 
