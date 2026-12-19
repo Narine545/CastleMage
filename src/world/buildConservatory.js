@@ -556,8 +556,6 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
       const pLo = CLOISTER.CZ - CLOISTER.THROAT_HW;
       const pHi = CLOISTER.CZ + CLOISTER.THROAT_HW;
       for (const [za, zb] of [[NORTH_Z, pHi], [pLo, SOUTH_Z]]) {
-        const segL = za - zb;
-        const segMid = (za + zb) * 0.5;
         const right=za===NORTH_Z;
         const xa=za-CLOISTER.CZ, xb=zb-CLOISTER.CZ;
         const narrow=right?xb:xa, outer=narrow+(right?portalBand:-portalBand);
@@ -569,8 +567,13 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
           [ewx, -32.0, ezb], [ewx, -32.0, eza], [ewx, DWARF_H, eza], [ewx, DWARF_H, ezb],
           [-1, 0, 0], [[0, 0], [((eza - ezb) / 14.16) * 4.6, 0], [((eza - ezb) / 14.16) * 4.6, 11.0], [0, 11.0]]
         );
-        b.dressed.addBox(wx + 0.06, DWARF_H + 0.07, segMid, 0.28, 0.14, segL, 0, 2.0, 0.02);
-        b.dressed.addBox(wx + 0.04, 0.09, segMid, 0.16, 0.18, segL, 0, 2.0, 0.015);
+        // Stop both projecting courses on the green masonry. Their end
+        // faces must not share a plane with the portal's throat lining.
+        const end=CLOISTER.CZ+outer+(right ? .035 : -.035);
+        const far=right?za:zb;
+        const length=Math.abs(far-end), mid=(far+end)*.5;
+        b.dressed.addBox(wx + 0.06, DWARF_H + 0.07, mid, 0.28, 0.14, length, 0, 2.0, 0.02);
+        b.dressed.addBox(wx + 0.04, 0.09, mid, 0.16, 0.18, length, 0, 2.0, 0.015);
       }
       // Grounded exterior stone skirt strictly beneath the open Cloister doorway threshold
       b.consStone.addQuad(

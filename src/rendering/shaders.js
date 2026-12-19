@@ -206,7 +206,7 @@ float burialContact(vec3 p, vec3 n) {
 }
 
 ${SKY_CLOUD_GLSL}
-vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask) {
+vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, float rimStrength) {
   // Hemisphere ambient with baked vertex AO
   float hemi = N.y * 0.5 + 0.5;
   vec3 ambient = mix(uAmbientGround, uAmbientSky, hemi) * ao;
@@ -304,7 +304,7 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask) {
   float fres = pow(1.0 - max(dot(N, V), 0.0), 3.4);
   vec3 rim = vec3(0.11, 0.17, 0.28) * fres * (0.25 + 0.75 * moonVis) * ao * (1.0-.82*shelter);
 
-  vec3 col = albedo * (ambient + diffuse) + spec * uSpecStrength * specMask + rim * (0.4 + 0.6 * specMask);
+  vec3 col = albedo * (ambient + diffuse) + spec * uSpecStrength * specMask + rim * rimStrength * (0.4 + 0.6 * specMask);
   col += albedo * uEmissiveTint * uEmissiveGain;
   return col;
 }
@@ -457,7 +457,9 @@ export function registerShaders() {
       float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
       float specMask = mix(1.0, smoothstep(0.18, 0.68, luma), uRoughMix);
       vec3 albedo = tex.rgb * uTint;
-      vec3 col = shadeWorld(albedo, vColor, vWorldPos, N, V, specMask);
+      // The stone-style additive moon rim bleaches an entire needle card at
+      // grazing angles (or from below), even with specular disabled.
+      vec3 col = shadeWorld(albedo, vColor, vWorldPos, N, V, specMask, 1.0 - uThinFoliage);
       col = applyAtmosphere(col, vWorldPos, uCameraPos);
       gl_FragColor = vec4(col, 1.0);
     }
@@ -526,7 +528,7 @@ export function registerShaders() {
       vec3 V = normalize(uCameraPos - vWorldPos);
 
       vec3 albedo = tex.rgb * uTint;
-      vec3 col = shadeWorld(albedo, vColor, vWorldPos, N, V, 0.25 + 0.75 * polish);
+      vec3 col = shadeWorld(albedo, vColor, vWorldPos, N, V, 0.25 + 0.75 * polish, 1.0);
 
       // Subtle Lunacid/Cainhurst planar reflection on worn smooth slate centers
       if (uReflectStrength > 0.005) {
