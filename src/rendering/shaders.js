@@ -428,6 +428,7 @@ export function registerShaders() {
     uniform vec3 uTint;
     uniform float uAffine;
     uniform float uAlphaCutoff;
+    uniform float uThinFoliage;
     uniform vec2 uUvScale;
 
     varying vec3 vWorldPos;
@@ -447,7 +448,10 @@ export function registerShaders() {
 
       vec3 N = normalize(vNormal);
       bool front = (uClipY > 0.5) ? !gl_FrontFacing : gl_FrontFacing;
-      if (!front) N = -N;
+      if (!front) N = mix(-N, N, uThinFoliage);
+      // Needle sprays scatter light through the canopy. Avoid black
+      // rectangular undersides while retaining shading between the tiers.
+      N=normalize(mix(N,vec3(0.,1.,0.),uThinFoliage*.33));
       N = computeBumpNormal(N, vWorldPos, uv, uDiffuseTex, uBumpStrength);
       vec3 V = normalize(uCameraPos - vWorldPos);
 

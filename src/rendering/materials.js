@@ -28,7 +28,7 @@ import {
 
 const WORLD_UNIFORMS = [
   'world', 'viewProjection', 'uSnapRes', 'uSnapStrength', 'uTime', 'uSway',
-  'uTint', 'uAffine', 'uAlphaCutoff', 'uUvScale',
+  'uTint', 'uAffine', 'uAlphaCutoff','uThinFoliage', 'uUvScale',
   'uCameraPos', 'uBumpStrength', 'uSpecStrength', 'uSpecPower', 'uRoughMix',
   'uEmissiveGain', 'uEmissiveTint', 'uClipY', 'uReceiveCookie',
   'uFogColor', 'uMistColor', 'uFogDensity', 'uAmbientSky', 'uAmbientGround',
@@ -114,7 +114,8 @@ export function createMaterialLibrary(scene) {
     cloisterSlate: loadTex(scene, './textures/cloister_slate.png'),
     cloisterTimber: loadTex(scene, './textures/cloister_timber.png'),
     cloisterIron: loadTex(scene, './textures/cloister_iron.png'),
-    cloisterYew: loadTex(scene, './textures/cloister_foliage_yew.png', { repeat: false, mipNearest: false }),
+    cloisterBark: loadTex(scene, './textures/cloister_yew_bark.jpg'),
+    cloisterYew: loadTex(scene, './textures/cloister_yew_spray.png', { repeat: false, mipNearest: false }),
     cloisterHerb: loadTex(scene, './textures/cloister_foliage_herb.png', { repeat: false, mipNearest: false }),
     // Pass 16 bespoke single-panel textures: inscription-field epitaph stele & engraved ledger slabs
     cloisterEpitaph: loadTex(scene, './textures/cloister_epitaph.png', { repeat: false }),
@@ -188,6 +189,7 @@ export function createMaterialLibrary(scene) {
     m.setFloat('uEmissiveGain', opts.emissiveGain ?? 0.0);
     m.setColor3('uEmissiveTint', Color3.FromHexString(opts.emissiveTint || '#ffffff'));
     m.setFloat('uAlphaCutoff', opts.alphaCutoff ?? 0.0);
+    m.setFloat('uThinFoliage',opts.thinFoliage ?? 0);
     m.setFloat('uSway', opts.sway ?? 0.0);
     m.setFloat('uReceiveCookie', opts.receiveCookie === false ? 0.0 : 1.0);
     m.setVector2('uUvScale', new Vector2(opts.uvScaleU ?? 1.0, opts.uvScaleV ?? 1.0));
@@ -457,7 +459,8 @@ export function createMaterialLibrary(scene) {
     cloisterSlate: makeWorldMat('mat_cloisterSlate', tex.cloisterSlate, { tint: '#d0d8e2', bump: 0.56, spec: 0.36, specPower: 30, roughMix: 0.46, receiveCookie: false }),
     cloisterTimber: makeWorldMat('mat_cloisterTimber', tex.cloisterTimber, { tint: '#7d7468', bump: 0.56, spec: 0.12, specPower: 14, roughMix: 0.84, receiveCookie: false }), // Pass 17: dark oak — pale tint read as plastic/show-through
     cloisterIron: makeWorldMat('mat_cloisterIron', tex.cloisterIron, { tint: '#b8c0cc', bump: 0.52, spec: 0.48, specPower: 30, roughMix: 0.44, receiveCookie: false }),
-    cloisterYew: makeWorldMat('mat_cloisterYew', tex.cloisterYew, { tint: '#d3ded4', bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.22, doubleSided: true, receiveCookie: false }),
+    cloisterBark: makeWorldMat('mat_cloisterBark', tex.cloisterBark, { tint: '#ad9e90', bump: .39, spec: .07, receiveCookie: false }),
+    cloisterYew: makeWorldMat('mat_cloisterYew', tex.cloisterYew, { tint: '#b1c3b6', thinFoliage: .88, bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.22, doubleSided: true, receiveCookie: false }),
     cloisterHerb: makeWorldMat('mat_cloisterHerb', tex.cloisterHerb, { tint: '#c4cec2', bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.36, doubleSided: true, receiveCookie: false }),
     cloisterEpitaph: makeWorldMat('mat_cloisterEpitaph', tex.cloisterEpitaph, { tint: '#ccd4de', bump: 0.55, spec: 0.14, specPower: 18, roughMix: 0.74, receiveCookie: false }), // Pass 17: relief cross baked in texture — stronger bump
     cloisterLedger: makeWorldMat('mat_cloisterLedger', tex.cloisterLedger, { tint: '#c6d0da', bump: 0.40, spec: 0.20, specPower: 20, roughMix: 0.70, receiveCookie: false }),
@@ -606,7 +609,7 @@ export function createMaterialLibrary(scene) {
     tex.viaductCobble, tex.obsStone, tex.obsFloor, tex.obsDome, tex.obsCopper, tex.obsBanner,
     tex.ghStone, tex.ghFloor, tex.ghTimber, tex.ghCarpet, tex.ghCryptStone, tex.ghRoofSlate,
     tex.cloisterStone, tex.cloisterCarved, tex.cloisterFlagstone, tex.cloisterGravel,
-    tex.cloisterMoss, tex.cloisterSlate, tex.cloisterTimber, tex.cloisterIron,
+    tex.cloisterMoss, tex.cloisterBark, tex.cloisterYew, tex.cloisterSlate, tex.cloisterTimber, tex.cloisterIron,
     tex.cloisterEpitaph, tex.cloisterLedger,
     tex.skylineCrag,tex.skylineStone,tex.skylineSlate,tex.necroCeramic,
     tex.necroStone, tex.necroSlate, tex.necroPortal, tex.necroCopper, tex.necroFrieze, tex.necroRelief, tex.necroRoots, tex.necroVotive, tex.necroBell, tex.bellOak,

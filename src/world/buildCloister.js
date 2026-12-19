@@ -52,7 +52,7 @@ export function computeCloisterRoofStations() {
 export const CLOISTER_LEDGERS = [
   { x: -17.45, z: -20.15, w: 0.98, d: 1.32, rot: 0 },  // NW quadrant
   { x: -13.45, z: -20.15, w: 0.98, d: 1.32, rot: 0 },  // NE quadrant
-  { x: -17.35, z: -24.35, w: 0.98, d: 1.32, rot: 0 },  // SW quadrant
+  { x: -17.35, z: -24.35, w: 0.98, d: 1.32, rot: 0, turnPanel: true },  // SW quadrant: cross faces the north path
 ];
 
 /**
@@ -167,6 +167,7 @@ function addPiercedCloisterWall(b, at, inN, outN, uDir, opts) {
     tracery = 'none', // 'none' | 'twin' | 'lancet'
     withExtTrim = true,
     withInTrim = true,
+    stoneJamb = false,
   } = opts;
   const stone = b.cloisterStone;
   const carved = b.cloisterCarved;
@@ -207,10 +208,13 @@ function addPiercedCloisterWall(b, at, inN, outN, uDir, opts) {
   for (const s of [-1, 1]) {
     const ju = s * openHW;
     const jn = [-s * uDir[0], 0, -s * uDir[2]];
-    carved.addQuad(
+    const lining=stoneJamb?stone:carved;
+    const uvS=stoneJamb?UV_STONE:UV_CARVED;
+    const u0=stoneJamb?.18-wallT/uvS:0;
+    lining.addQuad(
       at(ju, openYBot, 0), at(ju, openYBot, wallT),
       at(ju, openSpring, wallT), at(ju, openSpring, 0),
-      jn, [[0, openYBot / UV_CARVED], [wallT / UV_CARVED, openYBot / UV_CARVED], [wallT / UV_CARVED, openSpring / UV_CARVED], [0, openSpring / UV_CARVED]],
+      jn, [[u0,openYBot/uvS],[u0+wallT/uvS,openYBot/uvS],[u0+wallT/uvS,openSpring/uvS],[u0,openSpring/uvS]],
     );
   }
 
@@ -328,8 +332,8 @@ function addStonePier(b, x, z, sizeX, sizeZ, height, colliders, tag = 'cloister-
   const shaftH = height - 0.56;
   stone.addBox(x, 0.30 + shaftH * 0.5, z, sizeX, shaftH, sizeZ, 0, 2.0, 0.022);
   // Simple stone necking band & flaring carved abacus block (strictly stone, zero brass!)
-  carved.addBox(x, height - 0.23, z, sizeX + 0.05, 0.07, sizeZ + 0.05, 0, 1.4, 0.010);
-  carved.addBox(x, height - 0.11, z, sizeX + 0.14, 0.14, sizeZ + 0.14, 0, 1.4, 0.014);
+  carved.addBox(x, height - 0.22, z, sizeX + 0.05, 0.08, sizeZ + 0.05, 0, 1.4, 0.010);
+  carved.addBox(x, height - 0.09, z, sizeX + 0.14, 0.18, sizeZ + 0.14, 0, 1.4, 0.014);
   if (colliders) {
     colliders.push({
       type: 'box',
@@ -360,9 +364,9 @@ function addCloisterBiforaBay(b, at, walkN, garthN, uDir, spanLen, colliders) {
   const [mx, , mz] = at(0, 0, 0);
   // Low stone dwarf parapet wall (y = 0..0.70) + overhanging chamfered carved stone coping sill (0.70..0.78)
   stone.addBox(mx, 0.35, mz, spanLen, 0.70, wallT, rotY, 1.8, 0.014);
-  carved.addBox(mx, 0.74, mz, spanLen + 0.04, 0.085, wallT + 0.14, rotY, 1.4, 0.016);
+  carved.addBox(mx, 0.74, mz, spanLen, 0.085, wallT + 0.14, rotY, 1.4, 0.016);
   // Subtle base plinth along the dwarf parapet
-  carved.addBox(mx, 0.055, mz, spanLen + 0.02, 0.11, wallT + 0.06, rotY, 1.4, 0.010);
+  carved.addBox(mx, 0.055, mz, spanLen - 0.126, 0.11, wallT + 0.06, rotY, 1.4, 0.010);
 
   // Coupled (paired) central slender stone colonnettes — spaced across wall thickness (d = ±0.095)
   const colY0 = paraH;
@@ -378,9 +382,9 @@ function addCloisterBiforaBay(b, at, walkN, garthN, uDir, spanLen, colliders) {
       [0.072, colH - 0.16], [0.064, colH - 0.13], [0.094, colH - 0.02],
     ], 12, { smooth: true, capTop: true });
   }
-  // Engaged slender colonnettes against the flanking pier ends (u = ±(hw - 0.04))
+  // Engaged slender colonnettes against the flanking pier ends (u = ±(hw - 0.135))
   for (const us of [-1, 1]) {
-    const eu = us * (hw - 0.04);
+    const eu = us * (hw - 0.135);
     const [ex, , ez] = at(eu, 0, 0);
     carved.addBox(ex, colY0 + 0.045, ez, 0.14, 0.09, 0.34, rotY, 1.0, 0.010);
     carved.addBox(ex, springY - 0.065, ez, 0.18, 0.13, 0.38, rotY, 1.0, 0.012);
@@ -393,7 +397,7 @@ function addCloisterBiforaBay(b, at, walkN, garthN, uDir, spanLen, colliders) {
   }
 
   // Twin pointed sub-arches (smooth: false -> zero flipped miter tris!)
-  const archHW = hw - 0.02;
+  const archHW = hw - 0.135;
   const subHW = archHW * 0.5;
   const subRise = 0.44;
   const relArchY = (u) => springY + archRise * pointedArchY(Math.min(1, Math.abs(u) / archHW), 0.86);
@@ -435,7 +439,7 @@ function addCloisterBiforaBay(b, at, walkN, garthN, uDir, spanLen, colliders) {
     );
     const du = ub - ua, dy = yb - ya, dl = Math.hypot(du, dy) || 1;
     const sn = [(dy / dl) * uDir[0], -Math.abs(du / dl), (dy / dl) * uDir[2]];
-    carved.addQuad(
+    stone.addQuad(
       at(ua, ya, -halfT), at(ub, yb, -halfT), at(ub, yb, halfT), at(ua, ya, halfT),
       sn, [[i * 0.2, 0], [(i + 1) * 0.2, 0], [(i + 1) * 0.2, 0.25], [i * 0.2, 0.25]],
     );
@@ -476,17 +480,27 @@ function addCloisterArcadePortal(b, at, walkN, garthN, uDir, openSpan) {
   const [mx, , mz] = at(0, 0, 0);
   carved.addBox(mx, 0.003, mz, openSpan, 0.008, wallT + 0.08, rotY, 1.4, 0.003);
 
-  // Double-sided molded stone archivolts
-  const aPts = samplePointedArch(hw, springY, rise, 14, 0.86);
-  for (const ds of [-halfT - 0.015, halfT + 0.015]) {
-    carved.addSweptTube(aPts.map(([u, y]) => at(u, y, ds)), 0.075, { sides: 6, smooth: hw >= 1.05 });
+  // The archivolt is part of the masonry face. Its straight jambs and
+  // curved voussoirs share spring points; there is no freestanding tube.
+  const band=.115;
+  const radius=hw-band;
+  const lowerY=u=>springY+rise*pointedArchY(Math.min(1,Math.abs(u)/radius),.86);
+  for(const [d,n] of [[-halfT,walkN],[halfT,garthN]]) for(const side of [-1,1]) {
+    const a=side*radius, c=side*hw;
+    carved.addQuad(at(a,0,d),at(c,0,d),at(c,springY,d),at(a,springY,d),n,
+      [[0,0],[.15,0],[.15,1.8],[0,1.8]]);
+  }
+  for(const side of [-1,1]) {
+    const u=side*radius, n=uDir.map(v=>-side*v);
+    stone.addQuad(at(u,0,-halfT),at(u,0,halfT),at(u,springY,halfT),at(u,springY,-halfT),n,
+      [[0,0],[.25,0],[.25,springY/UV_STONE],[0,springY/UV_STONE]]);
   }
   const segs = 16;
   for (let i = 0; i < segs; i++) {
     const ua = -hw + (i / segs) * openSpan;
     const ub = -hw + ((i + 1) / segs) * openSpan;
-    const ya = archY(ua);
-    const yb = archY(ub);
+    const ya = archY(ua)+.115*(1-Math.abs(ua)/hw);
+    const yb = archY(ub)+.115*(1-Math.abs(ub)/hw);
     stone.addQuad(
       at(ua, ya, -halfT), at(ub, yb, -halfT), at(ub, topY, -halfT), at(ua, topY, -halfT),
       walkN, [[ua / UV_STONE, ya / UV_STONE], [ub / UV_STONE, yb / UV_STONE], [ub / UV_STONE, topY / UV_STONE], [ua / UV_STONE, topY / UV_STONE]],
@@ -495,13 +509,17 @@ function addCloisterArcadePortal(b, at, walkN, garthN, uDir, openSpan) {
       at(ub, yb, halfT), at(ua, ya, halfT), at(ua, topY, halfT), at(ub, topY, halfT),
       garthN, [[ub / UV_STONE, yb / UV_STONE], [ua / UV_STONE, ya / UV_STONE], [ua / UV_STONE, topY / UV_STONE], [ub / UV_STONE, topY / UV_STONE]],
     );
-    const du = ub - ua, dy = yb - ya, dl = Math.hypot(du, dy) || 1;
-    const sn = [(dy / dl) * uDir[0], -Math.abs(du / dl), (dy / dl) * uDir[2]];
-    // Dark stone masonry soffit (Pass 18, same rule as outer-wall portals)
-    stone.addQuad(
-      at(ua, ya, -halfT), at(ub, yb, -halfT), at(ub, yb, halfT), at(ua, ya, halfT),
-      sn, [[ua / UV_STONE, 0.35], [ub / UV_STONE, 0.35], [ub / UV_STONE, 0.35 + wallT / 0.85], [ua / UV_STONE, 0.35 + wallT / 0.85]],
-    );
+    const ia=ua*radius/hw, ib=ub*radius/hw;
+    const la=lowerY(ia), lb=lowerY(ib);
+    // Raise the outer ring slightly at the apex without breaking the spring.
+    const rA=ya, rB=yb;
+    for(const [d,n] of [[-halfT,walkN],[halfT,garthN]]) {
+      carved.addQuad(at(ia,la,d),at(ib,lb,d),at(ub,rB,d),at(ua,rA,d),n,
+        [[i*.16,0],[(i+1)*.16,0],[(i+1)*.16,.15],[i*.16,.15]]);
+    }
+    const du=ib-ia, dy=lb-la, dl=Math.hypot(du,dy);
+    stone.addQuad(at(ia,la,-halfT),at(ib,lb,-halfT),at(ib,lb,halfT),at(ia,la,halfT),
+      [dy/dl*uDir[0],-du/dl,dy/dl*uDir[2]],[[0,0],[.15,0],[.15,.4],[0,.4]]);
   }
   stone.addQuad(
     at(-hw, topY, -halfT), at(hw, topY, -halfT), at(hw, topY, halfT), at(-hw, topY, halfT),
@@ -515,63 +533,48 @@ function addCloisterArcadePortal(b, at, walkN, garthN, uDir, openSpan) {
  * layers, so needle sprays grow out of the wood instead of hanging as detached vertical
  * ribbons beside it. Root edge (uv.y = 0) stays on the branch, matching sway < 0.
  */
-function addBranchFoliage(builder, p0, p1, height, rng, cards = 4) {
-  const u = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
-  const len = Math.hypot(...u) || 1;
-  u[0] /= len; u[1] /= len; u[2] /= len;
-  // Horizontal perpendicular (w) and up-ish perpendicular (v0) around the bough axis
-  let w = [-u[2], 0, u[0]];
-  const wl = Math.hypot(...w);
-  if (wl < 1e-4) w = [1, 0, 0]; else { w[0] /= wl; w[2] /= wl; }
-  const v0 = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
-  const atF = (f) => [p0[0] + u[0] * len * f, p0[1] + u[1] * len * f, p0[2] + u[2] * len * f];
-  const phase = rng() * Math.PI;
-  for (let i = 0; i < cards; i++) {
-    const th = phase + (i / cards) * Math.PI + (rng() - 0.5) * 0.55;
-    const cs = Math.cos(th), sn = Math.sin(th);
-    // Spray direction: perpendicular to the bough, rotated around it, then tilted
-    // down-outward — layered tiers billow in 3D instead of one flattened fin (Pass 18)
-    let hx = w[0] * cs + v0[0] * sn, hy = w[1] * cs + v0[1] * sn, hz = w[2] * cs + v0[2] * sn;
-    hy -= 0.30 + rng() * 0.35;
-    const hl = Math.hypot(hx, hy, hz) || 1; hx /= hl; hy /= hl; hz /= hl;
-    // Staggered root span along the bough so sprays overlap like real yew tiers;
-    // the root edge (uv.y = 0) stays glued to the wood axis
-    const f0 = 0.10 + rng() * 0.32;
-    const f1 = Math.min(f0 + 0.55 + rng() * 0.30, 1.10); // Pass 18 densify: longer overlap along the bough
-    const pA = atF(f0), pB = atF(f1);
-    const hh = height * (0.76 + rng() * 0.5);
-    const droop = 0.16 + rng() * 0.22;
-    const pD = [pA[0] + hx * hh * 0.80, pA[1] + hy * hh * 0.80 - droop * 0.5, pA[2] + hz * hh * 0.80];
-    const pC = [pB[0] + hx * hh - u[0] * droop * 0.35, pB[1] + hy * hh - droop, pB[2] + hz * hh - u[2] * droop * 0.35];
-    const n = [
-      u[1] * hz - u[2] * hy,
-      u[2] * hx - u[0] * hz,
-      u[0] * hy - u[1] * hx,
-    ];
-    const shade = 0.78 + rng() * 0.26;
-    builder.setTint(shade * 0.96, shade, shade * 1.03);
-    builder.addQuad(pA, pB, pC, pD, n, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+function addBranchFoliage(builder, p0, p1, width, rng, cards=4) {
+  const C=CLOISTER;
+  const dx=p1[0]-p0[0], dz=p1[2]-p0[2], span=Math.hypot(dx,dz);
+  const angle=span>.03?Math.atan2(dz,dx):rng()*Math.PI*2;
+  const along=f=>p0.map((v,i)=>v+(p1[i]-v)*f);
+  const bounded=p=>[Math.max(C.GX_W+.055,Math.min(C.GX_E-.055,p[0])),p[1],
+    Math.max(C.GZ_S+.055,Math.min(C.GZ_N-.055,p[2]))];
+  for(let i=0;i<cards;i++) {
+    const pos=along(.25+.71*(i+.5)/cards);
+    const side=i%2?1:-1;
+    const a=angle+side*(.38+rng()*1.1), u=[Math.cos(a),0,Math.sin(a)], v=[-u[2],0,u[0]];
+    const reach=width*(.54+rng()*.24), half=width*(.40+rng()*.16);
+    // Fan-shaped, nearly horizontal pads with varied pitch. Keep the root
+    // edge on the bough and shape the far edge toward the outside of the tree.
+    const tipY=(i%3===0?-.92:i%3===1?.74:-.04)*reach+(rng()-.5)*.24;
+    const crossY=(rng()-.5)*.72;
+    const p=(x,z)=>bounded([pos[0]+u[0]*x+v[0]*z,pos[1]+x/reach*tipY+z*crossY,pos[2]+u[2]*x+v[2]*z]);
+    const shade=.58+rng()*.26;
+    builder.setTint(shade*.94,shade,shade*.96);
+    const root=p(0,0), corners=[p(0,-half),p(0,half),p(reach,half*.92),p(reach,-half*.92)];
+    const uv=[[0,0],[1,0],[1,1],[0,1]], n=[-tipY*u[0]-crossY*v[0],1,-tipY*u[2]-crossY*v[2]];
+    for(let j=1;j<=3;j++) {
+      const k=(j+1)%4;
+      builder.addTri(root,corners[j],corners[k],n,[[.5,0],uv[j],uv[k]]);
+    }
   }
   builder.resetTint();
 }
 
-/**
- * Helper: sculpted somber Gothic churchyard yew tree (gnarled tapered weathered oak trunk,
- * ascending crooked boughs, and layered dark crossed-card `cloisterYew` foliage — ZERO glow!).
- */
 function addCloisterYewTree(b, x, baseY, z, height, rng, colliders) {
-  const timber = b.cloisterTimber;
+  const timber = b.cloisterBark;
   const leanX = (rng() - 0.5) * 0.22;
   const leanZ = (rng() - 0.5) * 0.22;
-  const trunkR = 0.105 * (height / 3.0);
-  const trunkTopY = baseY + height * 0.62;
+  const trunkR = 0.135 * (height / 3.0);
+  const trunkTopY = baseY + height * 0.74;
   const trunkPts = [
     [x, baseY - 0.04, z],
     [x + leanX * 0.35, baseY + height * 0.20, z + leanZ * 0.35],
     [x - leanX * 0.20, baseY + height * 0.42, z + leanZ * 0.65],
     [x + leanX * 0.55, trunkTopY, z + leanZ * 0.85],
   ];
-  timber.addSweptTube(trunkPts, trunkR, { sides: 8, radiusEnd: trunkR * 0.32, smooth: true });
+  timber.addSweptTube(trunkPts, trunkR, { sides: 8, radiusEnd: trunkR * 0.32, smooth: true,uvScaleV:1.6 });
 
   // 3 short exposed gnarled root flares gripping the damp moss
   for (let i = 0; i < 3; i++) {
@@ -585,36 +588,36 @@ function addCloisterYewTree(b, x, baseY, z, height, rng, colliders) {
     timber.addSweptTube(rPts, trunkR * 0.38, { sides: 6, radiusEnd: trunkR * 0.58, smooth: true });
   }
 
-  // 5 ascending crooked dark boughs; needle sprays are glued ALONG each bough (never
-  // detached vertical cards at the tip), plus one slender sub-twig per bough. (Pass 18:
-  // denser five-bough crown — four limbs read too bare from the garth.)
+  // Staggered tapering boughs and forked twigs support layered alpha sprays.
+  const bx=v=>Math.min(CLOISTER.GX_E-.16,Math.max(CLOISTER.GX_W+.16,v));
+  const bz=v=>Math.min(CLOISTER.GZ_N-.16,Math.max(CLOISTER.GZ_S+.16,v));
   const branchSegs = []; // exported for the foliage-attachment regression test
-  const crownW = 0.92 * (height / 3.0);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + rng() * 0.45;
-    const by0 = baseY + height * (0.28 + i * 0.09);
-    const reach = crownW * (0.62 + rng() * 0.30); // Pass 18: longer, more horizontal boughs for a spread crown
-    const bx1 = x + Math.cos(a) * reach;
-    const bz1 = z + Math.sin(a) * reach;
-    const by1 = by0 + height * (0.10 + rng() * 0.07);
-    const midX = x + Math.cos(a) * reach * 0.55, midZ = z + Math.sin(a) * reach * 0.55, midY = by0 + 0.12;
+  const crownW = 1.08 * (height / 3.0);
+  for (let i = 0; i < 8; i++) {
+    const a = i * 2.399963 + rng() * 0.45;
+    const by0 = baseY + height * (0.28 + i * 0.065);
+    const reach = crownW * (0.78-i*.053+rng()*.18); // Pass 18: longer, more horizontal boughs for a spread crown
+    const bx1 = bx(x + Math.cos(a) * reach);
+    const bz1 = bz(z + Math.sin(a) * reach);
+    const by1 = by0 + height * (0.055 + rng() * 0.06);
+    const midX = x+(bx1-x)*.55, midZ = z+(bz1-z)*.55, midY = by0 + 0.12;
     timber.addSweptTube(
       sampleQuad3([x, by0, z], [midX, midY, midZ], [bx1, by1, bz1], 5),
-      trunkR * 0.42, { sides: 5, radiusEnd: 0.014, smooth: true },
+      trunkR * 0.42, { sides: 5, radiusEnd: 0.006, smooth: true },
     );
     // Foliage rooted along the whole bough axis, root edge on the wood
     branchSegs.push([[x, by0 + 0.05, z], [bx1, by1, bz1]]);
-    addBranchFoliage(b.cloisterYew, [x, by0 + 0.05, z], [bx1, by1, bz1], crownW * 0.68, rng, 7);
+    addBranchFoliage(b.cloisterYew, [x, by0 + 0.05, z], [bx1, by1, bz1], crownW * .91, rng, 9);
     // Slender secondary twig branching off the bough mid-point, carrying its own spray
     const ta = a + 0.55 + rng() * 0.3;
     const tLen = reach * (0.42 + rng() * 0.15);
-    const tx1 = midX + Math.cos(ta) * tLen, tz1 = midZ + Math.sin(ta) * tLen, ty1 = midY + height * (0.13 + rng() * 0.05);
+    const tx1 = bx(midX + Math.cos(ta) * tLen), tz1 = bz(midZ + Math.sin(ta) * tLen), ty1 = midY + height * (0.035 + rng() * 0.043);
     timber.addSweptTube(
       sampleQuad3([midX, midY, midZ], [(midX + tx1) * 0.5, (midY + ty1) * 0.5 + 0.05, (midZ + tz1) * 0.5], [tx1, ty1, tz1], 4),
       trunkR * 0.20, { sides: 5, radiusEnd: 0.008, smooth: true },
     );
     branchSegs.push([[midX, midY, midZ], [tx1, ty1, tz1]]);
-    addBranchFoliage(b.cloisterYew, [midX, midY, midZ], [tx1, ty1, tz1], crownW * 0.46, rng, 5);
+    addBranchFoliage(b.cloisterYew, [midX, midY, midZ], [tx1, ty1, tz1], crownW * .78, rng, 7);
   }
   // Terminal leader twig rising past the trunk top, fully dressed along its length
   const apexX = x + leanX * 0.72, apexZ = z + leanZ * 1.05, apexY = baseY + height * 1.0;
@@ -624,7 +627,7 @@ function addCloisterYewTree(b, x, baseY, z, height, rng, colliders) {
     trunkR * 0.26, { sides: 5, radiusEnd: 0.010, smooth: true },
   );
   branchSegs.push([leadBase, [apexX, apexY, apexZ]]);
-  addBranchFoliage(b.cloisterYew, leadBase, [apexX, apexY, apexZ], crownW * 0.44, rng, 5);
+  addBranchFoliage(b.cloisterYew, leadBase, [apexX, apexY, apexZ], crownW * .69, rng, 8);
 
   if (colliders) {
     colliders.push({ type: 'circle', x, z, r: Math.max(0.22, trunkR * 2.1), tag: 'cloister-yew' });
@@ -657,7 +660,7 @@ function addCloisterBench(b, x, z, length, rotY, colliders) {
 
 /**
  * Build the complete Open-Air Cloister («Открытый Клуатр · Тихие Аркады»).
- * Uses ONLY the 12 bespoke `cloister*` materials + `mats.cloisterWater` (ZERO brass, copper, or candles!).
+ * Uses ONLY the 13 bespoke `cloister*` materials + `mats.cloisterWater` (ZERO brass, copper, or candles!).
  */
 export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
   const C = CLOISTER;
@@ -707,14 +710,18 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
   ];
   for (const q of quads) {
     emitFloor(moss, q.x0, q.x1, q.z0, q.z1, -0.030, 2.8, 1.4);
-    const qmx = (q.x0 + q.x1) * 0.5, qmz = (q.z0 + q.z1) * 0.5;
-    const qw = q.x1 - q.x0, qd = q.z1 - q.z0;
-    const curbW = 0.13, curbH = 0.085, curbY = 0.012;
-    // Only curb the 2 interior edges bordering the gravel walkways (outer edges meet the arcade parapet!)
-    const pathEdgeX = q.x0 < C.CX ? q.x1 - curbW * 0.5 : q.x0 + curbW * 0.5;
-    const pathEdgeZ = q.z0 < C.CZ ? q.z1 - curbW * 0.5 : q.z0 + curbW * 0.5;
-    carved.addBox(pathEdgeX, curbY, qmz, curbW, curbH, qd, 0, 1.2, 0.012);
-    carved.addBox(qmx, curbY, pathEdgeZ, qw, curbH, curbW, 0, 1.2, 0.012);
+    const sx=q.x0<C.CX?-1:1, sz=q.z0<C.CZ?-1:1;
+    const x=sx<0?q.x1:q.x0, z=sz<0?q.z1:q.z0;
+    const dx=q.x1-q.x0, dz=q.z1-q.z0, w=.13, low=-.030, high=.054;
+    const p=(u,v,y)=>[x+sx*u,y,z+sz*v];
+    const top=(a,d,e,f)=>carved.addQuad(...[a,d,e,f].map(([u,v])=>p(u,v,high)),[0,1,0],
+      [a,d,e,f].map(([u,v])=>[u/1.2,v/1.2]));
+    top([0,0],[0,dz],[w,dz],[w,w]);
+    top([0,0],[w,w],[dx,w],[dx,0]);
+    const edge=(a,d,n)=>carved.addQuad(p(...a,low),p(...d,low),p(...d,high),p(...a,high),n,
+      [[0,0],[Math.hypot(d[0]-a[0],d[1]-a[1])/1.2,0],[Math.hypot(d[0]-a[0],d[1]-a[1])/1.2,.07],[0,.07]]);
+    edge([0,0],[0,dz],[-sx,0,0]); edge([w,w],[w,dz],[sx,0,0]);
+    edge([0,0],[dx,0],[0,0,-sz]); edge([w,w],[dx,w],[0,0,sz]);
   }
 
   // Solid underside plinth cap beneath the whole cloister so steep chasm views never see hollow floors
@@ -734,7 +741,8 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
   const tRise = C.THROAT_RISE;
   const tLen = C.THROAT_X1 - C.THROAT_X0; // 1.60
   const tWallT = 0.46;
-  const tMidX = (C.THROAT_X0 + C.THROAT_X1) * 0.5;
+  const throatJoin=C.THROAT_X0+C.WALL_T;
+  const tMidX=(C.THROAT_X0+C.THROAT_X1)*.5;
   for (const zs of [-1, 1]) {
     const iz = C.CZ + zs * tHW;
     const oz = iz + zs * tWallT;
@@ -752,8 +760,6 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
       [C.THROAT_X1 - 0.24, tSp + 0.26, oz], [C.X_E + C.WALL_T, tSp + 0.26, oz],
       [0, 0, zs], [[0, 0], [0.5, 0], [0.5, 14.0], [0, 14.0]],
     );
-    // Carved stone impost stringcourse along throat springing line
-    carved.addBox(tMidX, tSp - 0.03, iz - zs * 0.04, tLen + 0.04, 0.11, 0.12, 0, 1.4, 0.012);
     // Pitched slate exterior roof cap over the short throat bridge
     slate.addQuad(
       [C.X_E + C.WALL_T - 0.04, tSp + 0.24, oz + zs * 0.12],
@@ -764,54 +770,39 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
     );
   }
   // Throat pointed barrel vault intrados + central transverse stone rib
-  const tVaultPts = samplePointedArch(tHW, tSp, tRise, 14, 0.84);
+  const tVaultPts = samplePointedArch(tHW, tSp, tRise, 10, 0.84);
   for (let i = 0; i < tVaultPts.length - 1; i++) {
     const [u0, y0] = tVaultPts[i], [u1, y1] = tVaultPts[i + 1];
     const du = u1 - u0, dy = y1 - y0, dl = Math.hypot(du, dy) || 1;
     const nIn = [0, -Math.abs(du / dl), dy / dl];
     stone.addQuad(
-      [C.THROAT_X0, y0, C.CZ + u0], [C.THROAT_X1, y0, C.CZ + u0],
-      [C.THROAT_X1, y1, C.CZ + u1], [C.THROAT_X0, y1, C.CZ + u1],
+      [throatJoin, y0, C.CZ + u0], [C.THROAT_X1, y0, C.CZ + u0],
+      [C.THROAT_X1, y1, C.CZ + u1], [throatJoin, y1, C.CZ + u1],
       nIn, [[0, i * 0.2], [tLen / UV_STONE, i * 0.2], [tLen / UV_STONE, (i + 1) * 0.2], [0, (i + 1) * 0.2]],
     );
   }
-  stone.addSweptTube(tVaultPts.map(([u, y]) => [tMidX, y - 0.02, C.CZ + u]), 0.075, { sides: 6, smooth: true }); // Pass 18: dark stone rib, not pale carved
-  // Pure carved stone archivolts & engaged jamb colonnettes framing BOTH ends of the portal throat (NO brass!)
-  for (const [fx, dirX] of [[C.THROAT_X1, 1], [C.THROAT_X0, -1]]) {
-    carved.addSweptTube(
-      samplePointedArch(tHW + 0.02, tSp, tRise + 0.02, 16, 0.84).map(([u, y]) => [fx + dirX * 0.03, y, C.CZ + u]),
-      0.11, { sides: 8, smooth: true },
-    );
-    carved.addSweptTube(
-      samplePointedArch(tHW + 0.22, tSp, tRise + 0.20, 16, 0.84).map(([u, y]) => [fx + dirX * 0.06, y, C.CZ + u]),
-      0.065, { sides: 6, smooth: true },
-    );
-    for (const zs of [-1, 1]) {
-      const jz = C.CZ + zs * (tHW + 0.04);
-      carved.addLathe(fx + dirX * 0.05, 0, jz, [
-        [0.19, 0], [0.19, 0.18], [0.14, 0.28], [0.13, tSp - 0.16],
-        [0.18, tSp - 0.02], [0.20, tSp + 0.04],
-      ], 12, { smooth: true, capTop: true });
-      carved.addBox(fx + dirX * 0.05, tSp + 0.06, jz, 0.30, 0.12, 0.42, 0, 1.4, 0.014);
-    }
-  }
-
-  // Wide-open heavy weathered-oak & blackened-iron cloister gates folded back flat inside East ambulatory
+  // Parked leaves sit off the jamb face, supported by offset pintles.
   for (const zs of [-1, 1]) {
-    const gx = C.X_E - 0.12;
-    const zHinge = C.CZ + zs * (tHW + 0.10);
-    const leafW = 1.05;
+    const gx = C.X_E - 0.31;
+    const zHinge = C.CZ + zs * (tHW + 0.145);
+    const leafW = 1.12;
     const zEnd = zHinge + zs * leafW;
     const zMid = (zHinge + zEnd) * 0.5;
-    const y0 = 0.04, y1 = 2.92;
+    const y0 = 0.075, y1 = 2.92;
     timber.addBox(gx, (y0 + y1) * 0.5, zMid, 0.075, y1 - y0, leafW, 0, 1.2, 0.008);
     // Blackened forged iron perimeter frame, 3 strap hinges bolted to jamb & dark iron ring pull (NO brass!)
     iron.addBox(gx - 0.042, (y0 + y1) * 0.5, zHinge, 0.03, y1 - y0, 0.08, 0, 0.8, 0.004);
     iron.addBox(gx - 0.042, (y0 + y1) * 0.5, zEnd, 0.03, y1 - y0, 0.08, 0, 0.8, 0.004);
     for (const hy of [0.46, 1.48, 2.52]) {
       iron.addBox(gx - 0.042, hy, zMid, 0.032, 0.085, leafW + 0.02, 0, 0.9, 0.004);
-      iron.addStrut([C.X_E, hy, zHinge], [gx - 0.04, hy, zHinge], 0.026, 0.026, 6);
+      // Wall plate, projecting pintle arm and a visible vertical hinge barrel.
+      iron.addBox(C.X_E-.019,hy,zHinge,.038,.16,.17,0,.8,.009);
+      iron.addSweptTube([[C.X_E-.04,hy-.037,zHinge],[gx+.025,hy-.037,zHinge],[gx-.055,hy-.034,zHinge]],.024,{sides:8});
+      iron.addStrut([gx-.055,hy-.085,zHinge],[gx-.055,hy+.085,zHinge],.038,.038,10);
+      for(const dy of [-.05,.05]) for(const dz of [-.045,.045])
+        iron.addStrut([C.X_E-.048,hy+dy,zHinge+dz],[C.X_E-.035,hy+dy,zHinge+dz],.016,.016,6);
     }
+    colliders.push({type:'box',minX:gx-.081,maxX:gx+.038,minZ:Math.min(zHinge,zEnd),maxZ:Math.max(zHinge,zEnd),tag:'cloister-open-gate'});
     const rz = zEnd - zs * 0.20, ry = 1.32;
     iron.addBox(gx - 0.052, ry + 0.05, rz, 0.03, 0.18, 0.11, 0, 0.8, 0.004);
     const ringPts = Array.from({ length: 10 }, (_, i) => {
@@ -888,7 +879,7 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
       addPiercedCloisterWall(b, (u, y, d) => [C.X_E + d, y, zm + u], [-1, 0, 0], [1, 0, 0], [0, 0, 1], {
         uMin: -bhw, uMax: bhw, yBot: 0, yTop: outH,
         openHW: tHW, openYBot: 0, openSpring: tSp, openRise: tRise,
-        tracery: 'none', withInTrim: false, withExtTrim: false, // double-order throat archivolts frame this
+        tracery: 'none', withInTrim: false, withExtTrim: false, stoneJamb: true,
       });
     } else {
       addPiercedCloisterWall(b, (u, y, d) => [C.X_E + d, y, zm + u], [-1, 0, 0], [1, 0, 0], [0, 0, 1], {
@@ -1192,7 +1183,7 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
   // =========================================================================
   // 3 asymmetric dark sculpted churchyard yew trees in NW, SW, NE quadrants
   const yewBranches = [];
-  yewBranches.push(...addCloisterYewTree(b, C.GX_W + 1.05, -0.025, C.GZ_N - 0.88, 3.65, rng, colliders)); // NW tall sentinel
+  yewBranches.push(...addCloisterYewTree(b, C.GX_W + 1.05, -0.025, C.GZ_N - 0.88, 3.25, rng, colliders)); // NW tall sentinel
   yewBranches.push(...addCloisterYewTree(b, C.GX_W + 1.25, -0.025, C.GZ_S + 0.92, 2.95, rng, colliders)); // SW leaning yew
   yewBranches.push(...addCloisterYewTree(b, C.GX_E - 1.15, -0.025, C.GZ_N - 0.92, 2.45, rng, colliders)); // NE modest yew
 
@@ -1213,14 +1204,19 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
   // aligned to their quadrants and sunk into the moss, clear of kerbs, yews and herbs.
   for (const slab of CLOISTER_LEDGERS) {
     const { x: lx, z: lz, w: lw, d: ld, rot } = slab;
-    carved.addBox(lx, 0.020, lz, lw, 0.09, ld, rot, 1.2, 0.018);
+    carved.addBox(lx, 0.020, lz, lw, 0.09, ld, rot, 1.2, 0.018, 47);
     const cs = Math.cos(rot), sn = Math.sin(rot);
-    const topY = 0.0675; // 2.5 mm above the chamfered top face — no coplanar fight
+    const topY = 0.065;
     const hw2 = lw * 0.5 - 0.07, hd2 = ld * 0.5 - 0.07;
     const pt = (ux, uz) => [lx + ux * cs + uz * sn, topY, lz - ux * sn + uz * cs];
+    const rail=(ax,az,bx,bz)=>carved.addQuad(pt(ax,az),pt(bx,az),pt(bx,bz),pt(ax,bz),[0,1,0],
+      [[ax,az],[bx,az],[bx,bz],[ax,bz]]);
+    const ex=lw*.5-.018, ez=ld*.5-.018;
+    rail(-ex,-ez,ex,-hd2); rail(-ex,hd2,ex,ez);
+    rail(-ex,-hd2,-hw2,hd2); rail(hw2,-hd2,ex,hd2);
     b.cloisterLedger.addQuad(
       pt(-hw2, -hd2), pt(hw2, -hd2), pt(hw2, hd2), pt(-hw2, hd2),
-      [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]],
+      [0, 1, 0], slab.turnPanel ? [[1,1],[0,1],[0,0],[1,0]] : [[0,0],[1,0],[1,1],[0,1]],
     );
   }
 

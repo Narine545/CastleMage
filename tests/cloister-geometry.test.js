@@ -14,7 +14,7 @@ import { DungeonSynthAudio } from '../src/audio/dungeonSynth.js';
 function makeCloisterBuilders() {
   const keys = [
     'cloisterStone', 'cloisterCarved', 'cloisterFlagstone', 'cloisterGravel', 'cloisterMoss',
-    'cloisterSlate', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
+    'cloisterSlate', 'cloisterBark', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
     'cloisterEpitaph', 'cloisterLedger',
     // Forbidden decoration buckets — included to assert ZERO geometry is ever added to them!
     'brass', 'obsCopper', 'wax', 'iron',
@@ -26,7 +26,7 @@ function makeCloisterBuilders() {
   return b;
 }
 
-test('Open Cloister uses strictly zero brass/copper/wax/candles and populates all 12 unique buckets', () => {
+test('Open Cloister uses strictly zero brass/copper/wax/candles and populates all 13 unique buckets', () => {
   const src = readFileSync(new URL('../src/world/buildCloister.js', import.meta.url), 'utf8');
   assert.equal(/\bb\.(brass|obsCopper|wax|iron)\b/.test(src), false, 'buildCloister must not reference brass/copper/wax/iron');
   assert.equal(/\bcandleSpots\b/.test(src), false, 'buildCloister must not spawn candles');
@@ -45,7 +45,7 @@ test('Open Cloister uses strictly zero brass/copper/wax/candles and populates al
 
   for (const k of [
     'cloisterStone', 'cloisterCarved', 'cloisterFlagstone', 'cloisterGravel', 'cloisterMoss',
-    'cloisterSlate', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
+    'cloisterSlate', 'cloisterBark', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
     'cloisterEpitaph', 'cloisterLedger',
   ]) {
     assert.ok(b[k].indices.length > 0, `Expected non-empty geometry for ${k}`);
@@ -290,13 +290,16 @@ test('Pass 16: roof carpentry stations mirror the arcade (piers, bifora centers,
 test('Pass 16: East throat has zero coplanar overlaps (no duplicate skin, no buried thresholds)', () => {
   const { b } = buildCloisterFixture();
   const C = CLOISTER;
-  let offenders = 0;
-  for (const tri of builderTriangles(b.cloisterStone)) {
-    const [cx, cy, cz] = centroid(tri);
-    const onSide = Math.abs(Math.abs(cz - C.CZ) - C.THROAT_HW) < 0.02;
-    if (onSide && cx > C.X_E - 0.01 && cx < C.X_E + C.WALL_T - 0.01 && cy > 0.1 && cy < 3.0) offenders++;
+  const lining=[...builderTriangles(b.cloisterStone),...builderTriangles(b.cloisterCarved)];
+  for(const side of [-1,1]) for(const x of [C.X_E+.119,C.X_E+C.WALL_T+.143,C.THROAT_X1-.13]) {
+    const z=C.CZ+side*C.THROAT_HW, y=1.123;
+    const covers=lining.filter(t=>{
+      if(!t.every(p=>Math.abs(p[2]-z)<1e-7)) return false;
+      const d=t.map((p,i)=>{const q=t[(i+1)%3];return (q[0]-p[0])*(y-p[1])-(q[1]-p[1])*(x-p[0]);});
+      return d.every(v=>v>1e-8)||d.every(v=>v< -1e-8);
+    });
+    assert.equal(covers.length,1,'the jamb and throat must each own one segment of the shared plane');
   }
-  assert.equal(offenders, 0, 'inner throat wall must start at the jamb reveal x=-8.44, never duplicate it');
   let minY = Infinity;
   for (const tri of builderTriangles(b.cloisterCarved)) {
     const [cx, cy, cz] = centroid(tri);
@@ -484,5 +487,40 @@ test('Pass 18: no timber member crosses any gate-arch sightline from the garth',
     const tTimber = raycastTriangles(timberTris, eye, dir);
     const tStone = raycastTriangles(stoneCarved, eye, dir);
     assert.ok(tStone < tTimber, `timber crosses gate sightline ${eye} -> ${apex} (timber ${tTimber} vs stone ${tStone})`);
+  }
+});
+
+test('Open gate leaves stay off the masonry and clear the surveyed throat', () => {
+  const b=makeCloisterBuilders(), colliders=[];
+  buildCloister(null,b,{},colliders,[],createRng(0x7c105));
+  const doors=colliders.filter(c=>c.tag==='cloister-open-gate');
+  assert.equal(doors.length,2);
+  const C=CLOISTER;
+  for(const d of doors) {
+    assert.ok(d.maxX<C.X_E-.24);
+    assert.ok(d.maxZ<C.CZ-C.THROAT_HW || d.minZ>C.CZ+C.THROAT_HW);
+  }
+  const iron=builderTriangles(b.cloisterIron);
+  for(const s of [-1,1]) {
+    const z=C.CZ+s*(C.THROAT_HW+.145);
+    assert.ok(raycastTriangles(iron,[C.X_E-.6,1.48,z],[1,0,0])<.30,'visible hinge barrel');
+    assert.ok(raycastTriangles(iron,[C.X_E-.08,1.53,z+.05],[1,0,0])<.08,'wall plate and anchor');
+  }
+});
+
+test('Garth kerbs have one top surface at each mitre; only the south ledger reverses its UVs',()=>{
+  const {b}=buildCloisterFixture(), C=CLOISTER;
+  const tops=builderTriangles(b.cloisterCarved).filter(tri=>tri.every(p=>Math.abs(p[1]-.054)<1e-7));
+  for(const sx of [-1,1]) for(const sz of [-1,1]) for(const [dx,dz] of [[.026,.090],[.093,.029]]) {
+    const x=C.CX+sx*(C.PATH_HW+dx), z=C.CZ+sz*(C.PATH_HW+dz);
+    const count=tops.filter(tri=>{
+      const signs=tri.map((a,i)=>{const v=tri[(i+1)%3];return (v[0]-a[0])*(z-a[2])-(v[2]-a[2])*(x-a[0]);});
+      return signs.every(s=>s>1e-8)||signs.every(s=>s< -1e-8);
+    }).length;
+    assert.equal(count,1);
+  }
+  for(let i=0;i<CLOISTER_LEDGERS.length;i++) {
+    const [u,v]=b.cloisterLedger.uvs.slice(i*8,i*8+2);
+    assert.deepEqual([u,v],i===2?[1,1]:[0,0]);
   }
 });

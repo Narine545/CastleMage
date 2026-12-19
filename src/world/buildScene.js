@@ -85,7 +85,7 @@ export function buildCastleScene(scene) {
     'ghCryptStone', 'ghRoofSlate', 'ghGlass',
     // Open-Air Cloister (Открытый Клуатр — 12 bespoke austere textures, ZERO gold/brass)
     'cloisterStone', 'cloisterCarved', 'cloisterFlagstone', 'cloisterGravel', 'cloisterMoss',
-    'cloisterSlate', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
+    'cloisterSlate', 'cloisterBark', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
     'cloisterEpitaph', 'cloisterLedger',
     // Lower Necropolis: turning stair, burial galleries, crypt and star basin
     'necroStone', 'necroSlate', 'necroCeramic', 'necroPortal', 'necroCopper', 'necroFrieze', 'necroRelief', 'necroBell', 'necroVotive', 'necroRoots', 'necroWater',

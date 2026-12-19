@@ -597,7 +597,7 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
           b.consStone.addQuad([ewx, DWARF_H, zb], [ewx, DWARF_H, za], [ewx, EAVE_Y, za], [ewx, EAVE_Y, zb],
             [-1, 0, 0], [[0, 0], [sl / 2.4, 0], [sl / 2.4, (EAVE_Y - DWARF_H) / 2.4], [0, (EAVE_Y - DWARF_H) / 2.4]]);
         }
-        const segs = 18;
+        const segs = 20;
         for (let k = 0; k < segs; k++) {
           const ua = -hw + (k / segs) * (hw * 2);
           const ub = -hw + ((k + 1) / segs) * (hw * 2);
