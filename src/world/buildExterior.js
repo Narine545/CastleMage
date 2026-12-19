@@ -1,3 +1,4 @@
+import { createRng } from '../utils/rng.js';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
@@ -71,6 +72,32 @@ function addCastleTower(gb, cx, cz, baseY, r, bodyH, spireH, litWindows = []) {
   }
 }
 
+// An equal-area star catalogue on the celestial hemisphere. Each point is
+// a tangent disc with a bounded angular radius, not a dot in longitude UVs.
+export function starCatalogue(count=2150) {
+  const rng=createRng(0x8bd427);
+  return Array.from({length:count},(_,i)=> {
+    const y=(i+.15+rng()*.7)/count;
+    const t=i*2.399963229728653 + (rng()-.5)*.060;
+    const q=Math.sqrt(1-y*y);
+    return {dir:[q*Math.cos(t),y,q*Math.sin(t)], radius:.00066+.00128*rng()**5, warmth:rng(), flux:.17+.77*rng()**2};
+  });
+}
+function buildStarField(scene,mat) {
+  const g=new GeoBuilder('star-catalogue',null);
+  for(const {dir:[x,y,z],radius,warmth,flux} of starCatalogue()) {
+    const r=Math.hypot(x,z);
+    const ax=z/r,az=-x/r, bx=y*az,by=z*ax-x*az,bz=-y*ax;
+    const p=(a,b)=>[202*(x+radius*(ax*a+bx*b)),202*(y+radius*by*b),202*(z+radius*(az*a+bz*b))];
+    g.addQuad(p(-1,-1),p(1,-1),p(1,1),p(-1,1),[-x,-y,-z],[[0,0],[1,0],[1,1],[0,1]],
+      [flux*(.70+.30*warmth),flux*(.82+.11*warmth),flux*(1-.22*warmth),1]);
+  }
+  const mesh=g.toMesh(scene,mat);
+  mesh.infiniteDistance=true;
+  mesh.alphaIndex=-100;
+  return mesh;
+}
+
 /**
  * Build the celestial starry sky dome, distant silhouetted Gothic castle spires with glowing windows
  * (providing true 3D parallax through the arched windows!), jagged mountain crags, and circling ravens!
@@ -81,6 +108,7 @@ export function buildExterior(scene, mats) {
   skyDome.infiniteDistance = true;
   skyDome.material = mats.sky;
   skyDome.isPickable = false;
+  const stars=buildStarField(scene,mats.stars);
 
   // 2. Silhouetted Gothic castle wings & distant mountain crags
   const sil = new GeoBuilder('exteriorSilhouettes', null);
@@ -157,5 +185,5 @@ export function buildExterior(scene, mats) {
     }
   }
 
-  return { skyDome, silMesh, ravens };
+  return { skyDome, stars, silMesh, ravens };
 }

@@ -57,6 +57,12 @@ const VIEWPOINTS = [
   { slug: '28-stair-foot', pos: [27.0,-5.55,-31.4], target: [26.95,-4.09,-26.35] },
   { slug: '29-bell-interior', pos: [30.79,-5.55,-39.37], target: [30.8,-4.97,-37.8] },
   { slug: '30-crypt-pediment', pos: [24,-5.55,-42.76], target: [24,-3.27,-46.45] },
+  { slug: '31-armillary', pos: [25.8,-5.55,-49.1], target: [25.8,-6.26,-50.67] },
+  { slug: '32-keeper-fight', pos: [19.0,-5.55,-39.0], target: [17.6,-6.02,-42], encounter: true },
+  { slug: '33-bell-roof', pos: [32.58,-5.55,-35.08], target: [30.68,-3.44,-37.8] },
+  { slug: '34-gallery-exterior-return', pos: [22.12,-1.59,-21.0], target: [15.11,-1.35,-14.78] },
+  { slug: '35-night-sky-zenith', pos: [26.96,-4.7,-25.6], target: [27.04,10.8,-29.15] },
+  { slug: '36-night-sky-moon', pos: [26.96,-4.7,-25.6], target: [34.4,11.2,-7.0] },
   { slug: '18-necropolis-basin', pos: [24.5, -5.55, -49.66], target: [24, -6.8, -53.5] },
 ];
 
@@ -102,7 +108,7 @@ async function main() {
   const outDir = path.resolve(args.out);
   fs.mkdirSync(outDir, { recursive: true });
 
-  const viewpoints = VIEWPOINTS.filter((v) => !args.only || args.only.has(v.slug));
+  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.encounter && v.slug !== '31-armillary');
   if (viewpoints.length === 0) {
     console.error('No viewpoints match --only filter.');
     process.exit(2);
@@ -158,7 +164,8 @@ async function main() {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
 
-    const url = `${args.url.replace(/\/$/, '')}/?debug=1`;
+    const keeper = viewpoints.some(v => v.encounter || v.slug === '31-armillary');
+    const url = `${args.url.replace(/\/$/, '')}/?debug=1${keeper ? '&keeper=1' : ''}`;
     console.log(`Loading ${url}`);
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
 
@@ -190,6 +197,26 @@ async function main() {
 
     for (const vp of viewpoints) {
       await page.evaluate((p, t) => window.__CM_DEBUG__.pose(p, t), vp.pos, vp.target);
+      if (vp.encounter) {
+        // Check the real crosshair ray, ward phase and scene/UI integration.
+        await page.evaluate(() => {
+          const d=window.__CM_DEBUG__, e=d.encounter;
+          e.action.activate({});
+          const s=e.state;
+          s.timer=.001;
+          e.update(0,.01,{x:19,z:-39},true);
+          if (s.phase!=='warning') throw new Error('Keeper did not start the warning phase');
+          d.pose([19,-5.55,-39],[s.enemy[0],-6.0,s.enemy[1]]);
+          if (!e.cast()) throw new Error('Spark did not start');
+          e.update(.02,.01,{x:19,z:-39},true);
+          if (s.phase!=='exposed') throw new Error('Clear spark ray did not interrupt the Keeper');
+          s.cooldown=0;
+          e.select('seal');
+          e.cast();
+          e.update(.66,.60,{x:19,z:-39},true);
+          if (s.shade!==2) throw new Error('Charged seal did not reach the exposed Keeper');
+        });
+      }
       const file = path.join(outDir, `${vp.slug}.png`);
       if (args.canvas) {
         // Read on the render callback while the WebGL drawing buffer is still

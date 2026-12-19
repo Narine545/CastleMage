@@ -1,3 +1,4 @@
+import { bellPose, emitBellShell } from '../src/world/buildBell.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARCH, LORE_ENTRIES } from '../src/config.js';
@@ -10,7 +11,7 @@ import { LORE_ANCHORS } from '../src/world/buildScene.js';
 import { buildNecropolis } from '../src/world/buildNecropolis.js';
 import { NECROPOLIS as n, NECROPOLIS_RECTS as r, NECROPOLIS_FIRES, getNecropolisFloorHeight } from '../src/world/necropolisState.js';
 
-const builders = Object.fromEntries(['necroStone','necroSlate','necroRelief','necroBell','necroVotive','necroRoots','necroWater','iron','wax','ember'].map(k => [k,new GeoBuilder(k)]));
+const builders = Object.fromEntries(['necroStone','necroSlate','necroRelief','necroVotive','necroRoots','necroWater','iron','wax','ember'].map(k => [k,new GeoBuilder(k)]));
 const colliders = [], lanterns = [];
 const scene = buildNecropolis(builders, colliders, lanterns);
 const poly = getRoomPolygon();
@@ -94,7 +95,7 @@ test('Parapets and crypt piers constrain movement but not door clearance', () =>
 
 test('All new lore anchors are readable from clear floor positions', () => {
   const interactables=LORE_ENTRIES.map(entry=>({...entry,...LORE_ANCHORS[entry.id]}));
-  for (const [id,x,z] of [['necro_landing',24.65,landingZ],['necro_tomb',11.1,-40.2],['necro_basin',24,-49.65]]) {
+  for (const [id,x,z] of [['necro_tomb',11.1,-40.2],['necro_basin',24,-49.65]]) {
     const target=LORE_ANCHORS[id], y=getFloorHeight(x,z)+1.65;
     const c=controllerAt(x,z);
     assert.deepEqual(c._resolveCollisions(x,z),[x,z]);
@@ -224,15 +225,25 @@ test('Landing portal and wall-mounted tomb have closed exposed returns', () => {
 });
 
 test('The bell mesh has both radial orientations, a lip and a closed crown', () => {
-  const {positions,normals}=builders.necroBell;
+  const g=new GeoBuilder('test-bell',null);emitBellShell(g);
+  const {positions,normals}=g;
   let inner=0,outer=0,lip=0;
   for(let i=0;i<positions.length;i+=3) {
-    const dx=positions[i]-30.8,dz=positions[i+2]+37.8;
+    const dx=positions[i],dz=positions[i+2];
     const r=Math.hypot(dx,dz),radial=dx*normals[i]+dz*normals[i+2];
     if(r>.25 && radial<-.08) inner++;
     if(r>.25 && radial>.08) outer++;
     if(r>.59 && normals[i+1]<-.9) lip++;
   }
   assert.ok(inner>48 && outer>48 && lip>48);
-  assert.ok(positions.some((v,i)=>i%3===0 && Math.abs(v-30.8)<1e-6 && Math.abs(positions[i+1]-(n.COURT_FLOOR_Y+3.08))<1e-6));
+  assert.ok(positions.some((v,i)=>i%3===0 && Math.abs(v)<1e-6 && Math.abs(positions[i+1]+.06)<1e-6));
+});
+
+
+test('Clapper reaches each soundbow, rebounds and comes back to rest',()=>{
+  const poses=Array.from({length:600},(_,i)=>bellPose(i/100));
+  assert.ok(poses.some(p=>p.contact&&p.clapper>0));
+  assert.ok(poses.some(p=>p.contact&&p.clapper<0));
+  assert.ok(poses.slice(280).every(p=>!p.contact));
+  assert.deepEqual(bellPose(6),{axle:0,clapper:0,contact:false});
 });

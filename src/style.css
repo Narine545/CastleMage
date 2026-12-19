@@ -586,3 +586,22 @@ body.has-target .reticle {
   .intro { left: 6vw; top: 48%; }
   .btn-chip { padding: 8px 10px; font-size: 9px; }
 }
+
+
+/* Armillary encounter is hidden during ordinary exploration. */
+.spell-hud {
+  position: fixed;
+  z-index: 7;
+  bottom: max(4.35rem, calc(3.9rem + env(safe-area-inset-bottom)));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: .65rem .85rem;
+  border: 1px solid #ab8b5870;
+  background: #11101de6;
+  text-align: center;
+  color: #f1d298;
+}
+.spell-hud output { display: block; white-space: pre-line; font-size: .72rem; line-height: 1.5; }
+.spell-controls { display: flex; justify-content: center; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }

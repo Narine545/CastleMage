@@ -1,0 +1,102 @@
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
+import { GeoBuilder } from '../utils/geoBuilder.js';
+import { NECROPOLIS } from './necropolisState.js';
+
+const X=30.8, Z=-37.8, FLOOR=NECROPOLIS.COURT_FLOOR_Y;
+const AXLE=FLOOR+3.14;
+const BELL_MOUTH=-1.33;
+const PENDULUM_PIVOT=BELL_MOUTH+1.09;
+const BALL_DROP=1.16;
+const STRIKE=.424;
+const DURATION=6.0;
+export const BELL_PERIOD=1.92;
+const OMEGA=2*Math.PI/BELL_PERIOD;
+
+/** Return the hinge and relative clapper angles of the damped ringing cycle.
+ * Contact is limited at the soundbow. Rebound is eased, not a pass-through. */
+export function bellPose(t) {
+  if(t<=0||t>=DURATION) return { axle:0, clapper:0, contact:false };
+  const ramp=Math.min(1,t/.34);
+  const fade=1-Math.max(0,(t-5.1)/.9);
+  const axle=Math.sin(OMEGA*t)*.41*ramp*Math.exp(-.40*t)*fade;
+  const force=.66*Math.sin(OMEGA*t+.38)*ramp*Math.exp(-.25*t)*fade;
+  return {axle,clapper:Math.max(-STRIKE,Math.min(STRIKE,force)),contact:Math.abs(force)>=STRIKE};
+}
+
+export function emitBellShell(builder) {
+  builder.addLathe(0,BELL_MOUTH,0,[[.64,0],[.665,.047],[.657,.082],[.616,.109],
+    [.522,.205],[.466,.37],[.420,.55],[.407,.567],[.405,.586],[.391,.61],
+    [.344,.94],[.305,1.083],[.237,1.154],[.128,1.21],[.105,1.27],
+    [0,1.27],[0,1.09],[.144,1.081],[.218,1.026],[.285,.904],[.335,.577],
+    [.378,.345],[.44,.18],[.541,.064],[.578,.017],[.604,0],[.64,0]],48,
+  {capBottom:false,capTop:false,uvScaleU:2,uvScaleV:1.85,smooth:true,creaseDeg:37});
+}
+
+export function buildBell(scene, mats) {
+  let start=NaN, contact=false, now=0, sound=null, sampled=0;
+  const nodes=[];
+  const mount=new TransformNode('necropolis-bell-bearings',scene);mount.position.set(X,AXLE,Z);
+  const axle=new TransformNode('necropolis-bell-axle',scene);axle.parent=mount;
+  const clapper=new TransformNode('necropolis-bell-clapper',scene);clapper.parent=axle;clapper.position.y=PENDULUM_PIVOT;
+  function build(name,mat,parent,emit) {
+    const b=new GeoBuilder(name,null);emit(b);
+    const m=b.toMesh(scene,mat);m.parent=parent;nodes.push(m);return m;
+  }
+  build('bell-headstock',mats.bellOak,axle,b=>{
+    b.addBox(0,0,0,2.30,.30,.36,0,1.38,.034);
+    // A visible lever fixed to the headstock takes the pull from the rope.
+    b.addSweptTube([[.74,0,0],[.74,.055,.25],[.74,.035,.56],[.74,-.035,.68]],.054,{sides:8,smooth:true});
+  });
+  build('bell-ironwork',mats.iron,axle,b=>{
+    for(const x of [-.106,.106]) {
+      b.addSweptTube([[x,.158,-.128],[x,-.15,-.128],[x,-.208,0],[x,-.15,.128],[x,.158,.128]],.025,{sides:8,smooth:true});
+      for(const z of [-.125,.125]) b.addLathe(x,.152,z,[[.043,0],[.038,.028],[.025,.041]],6);
+    }
+    for(const s of [-1,1]) b.addStrut([s*1.10,0,0],[s*1.32,0,0],.074,.073,12);
+  });
+  build('bell-bearing-caps',mats.necroBell,mount,b=>{
+    for(const s of [-1,1]) {
+      b.addBox(s*1.22,-.073,0,.29,.11,.33,0,1.2,.016);
+      b.addSweptTube(Array.from({length:17},(_,i)=>{const t=i*Math.PI/16;return [s*1.24,Math.sin(t)*.115,Math.cos(t)*.12];}),.035,{sides:8});
+    }
+  });
+  build('bell-bronze-shell',mats.necroBell,axle,emitBellShell);
+  build('bell-clapper-shaft',mats.iron,clapper,b=>b.addStrut([0,0,0],[0,-BALL_DROP,0],.023,.027,10));
+  build('bell-clapper-ball',mats.necroBell,clapper,b=>b.addLathe(0,-BALL_DROP,0,[[.012,-.09],[.061,-.067],[.09,-.021],[.083,.039],[.044,.070],[.022,.081]],16));
+  const rope=new TransformNode('bell-pull-rope',scene);rope.parent=mount;
+  build('bell-hemp-rope',mats.bellOak,rope,b=>{
+    b.addSweptTube([[0,0,0],[.04,-.32,.064],[-.05,-1.15,.08],[-.02,-1.86,.13]],.021,{sides:8,smooth:true});
+    b.addSweptTube([[0,-1.69,.12],[.091,-1.81,.12],[.084,-1.97,.16],[-.026,-1.995,.135],[-.066,-1.864,.127],[0,-1.69,.12]],.020,{sides:8,smooth:true});
+  });
+  const action={ id:'necro_bell_pull', x:X+.74,y:AXLE-1.78,z:Z+.82,radius:2.5,maxDy:1.25,
+    prompt:'ПОТЯНУТЬ ЗА ВЕРЁВКУ КОЛОКОЛА', isEnabled:()=>!Number.isFinite(start),
+    activate({audio,toast}={}) {
+      if(Number.isFinite(start)) return;
+      start=now;contact=false;sampled=0;sound=audio;
+      toast?.('ПОГРЕБАЛЬНЫЙ КОЛОКОЛ');
+    }};
+  function update(time) {
+    now=time;
+    const t=Number.isFinite(start)?time-start:0;
+    const p=bellPose(t);
+    axle.rotation.x=p.axle;clapper.rotation.x=p.clapper;
+    rope.position.set(.74,-.035*Math.cos(p.axle)-.68*Math.sin(p.axle),.68*Math.cos(p.axle)-.035*Math.sin(p.axle));
+    rope.rotation.z=.065*Math.sin(OMEGA*t)*Math.exp(-.4*t);
+    if(t>sampled && t<DURATION) {
+      let hit=0;
+      // Catch contact transitions between render frames. Do not replay an
+      // entire peal when the tab returns after a long pause.
+      const from=Math.max(sampled,t-.18);
+      for(let at=from+.01;at<t+.01;at+=.01) {
+        const touch=bellPose(Math.min(at,t)).contact;
+        if(touch&&!contact) hit=Math.max(hit,1-at*.20);
+        contact=touch;
+      }
+      if(hit>0) sound?.playNecropolisBell?.(Math.max(.30,hit));
+      sampled=t;
+    }
+    if(t>=DURATION) {start=NaN;sound=null;}
+  }
+  update(0);
+  return {action,update,nodes,axle,clapper};
+}

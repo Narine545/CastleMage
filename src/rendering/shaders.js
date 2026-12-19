@@ -464,138 +464,110 @@ export function registerShaders() {
     }
   `;
 
+  // Cloud coordinates are projected from a 3D direction, never longitude.
+  // Share the opacity between the dome and the separate celestial discs.
+  const skyCloudGLSL = `
+    float skyHash(vec2 p) {
+      p=fract(p*vec2(234.34,435.345));p+=dot(p,p+34.23);return fract(p.x*p.y);
+    }
+    float skyNoise(vec2 p) {
+      vec2 i=floor(p), f=fract(p);f=f*f*(3.0-2.0*f);
+      return mix(mix(skyHash(i),skyHash(i+vec2(1.,0.)),f.x),
+                 mix(skyHash(i+vec2(0.,1.)),skyHash(i+1.),f.x),f.y);
+    }
+    float skyFbm(vec2 p) {
+      float v=0., a=.54;
+      for(int i=0;i<4;i++) {v+=a*skyNoise(p);p=mat2(1.61,1.22,-1.22,1.61)*p+vec2(15.1,23.7);a*=.49;}
+      return v;
+    }
+    float nightCloud(vec3 d,float time) {
+      vec2 p=d.xz/max(.28,d.y+.41);
+      vec2 wind=vec2(time*.006,-time*.0026);
+      float low=skyFbm(p*3.9+wind);
+      float high=skyNoise(p*8.6+vec2(6.2,19.5)-wind*.63);
+      return smoothstep(.44,.74,low*.87+high*.13)*smoothstep(0.,.16,d.y);
+    }
+  `;
   Effect.ShadersStore.skyDomeFragmentShader = `
     precision highp float;
     uniform float uTime;
     uniform vec3 uMoonSkyDir;
     uniform float uClipY;
     varying vec3 vDir;
-    varying vec3 vWorldPos;
-
-    float hash21(vec2 p) {
-      p = fract(p * vec2(234.34, 435.345));
-      p += dot(p, p + 34.23);
-      return fract(p.x * p.y);
-    }
-
-    float noise(vec2 p) {
-      vec2 i = floor(p);
-      vec2 f = fract(p);
-      f = f * f * (3.0 - 2.0 * f);
-      return mix(
-        mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
-        mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
-        f.y
-      );
-    }
-
-    float fbm(vec2 p) {
-      float v = 0.0;
-      float a = 0.5;
-      for (int i = 0; i < 4; i++) {
-        v += a * noise(p);
-        p = p * 2.03 + vec2(17.1, 31.7);
-        a *= 0.5;
-      }
-      return v;
-    }
-
-    // Crisp angular-cell stars that stay readable even at 256p/360p!
-    float starLayer(vec2 uv, float scale, float density, float timeOff) {
-      vec2 gv = fract(uv * scale) - 0.5;
-      vec2 id = floor(uv * scale);
-      float h = hash21(id + timeOff);
-      if (h > density) return 0.0;
-      vec2 off = vec2(hash21(id * 1.7 + 3.1), hash21(id * 2.3 + 7.9)) - 0.5;
-      float d = length(gv - off * 0.58);
-      float size = mix(0.06, 0.19, fract(h * 19.7));
-      float core = smoothstep(size, size * 0.15, d);
-      float twinkle = 0.62 + 0.38 * sin(uTime * (1.4 + fract(h * 71.3) * 3.2) + h * 120.0);
-      return core * twinkle * mix(0.45, 1.35, fract(h * 43.1));
-    }
-
+    ${skyCloudGLSL}
     void main() {
-      if (uClipY > 0.5 && vDir.y < -0.02) discard;
-      vec3 d = normalize(vDir);
-      float h = clamp(d.y, 0.0, 1.0);
-
-      // Deep velvet midnight zenith -> slate-indigo lunar horizon -> bottomless abyssal chasm nadir
-      vec3 zenith = vec3(0.02, 0.035, 0.095);
-      vec3 mid = vec3(0.065, 0.115, 0.24);
-      vec3 horizon = vec3(0.13, 0.195, 0.33);
-      vec3 nadir = vec3(0.022, 0.036, 0.082);
-      vec3 col = mix(horizon, mid, smoothstep(0.0, 0.28, h));
-      col = mix(col, zenith, smoothstep(0.22, 0.78, h));
-      col = mix(col, nadir, smoothstep(0.02, -0.22, d.y));
-
-      // Spherical sky coordinates (avoid pole pinch near viewing elevations)
-      float az = atan(d.x, d.z);
-      float el = asin(clamp(d.y, -1.0, 1.0));
-      vec2 suv = vec2(az / 3.14159, el / 1.5708);
-
-      // Diagonal faint Milky Way / astral nebula ribbon
-      float band = exp(-pow((suv.y - 0.26 - suv.x * 0.38) * 5.2, 2.0));
-      float neb = fbm(suv * vec2(7.0, 5.0) + vec2(0.0, uTime * 0.004));
-      col += vec3(0.09, 0.13, 0.24) * band * neb * smoothstep(0.02, 0.2, h);
-
-      // Three star layers (warm ivory & cool sapphire-white tints)
-      float s1 = starLayer(suv, 44.0, 0.22, 1.0);
-      float s2 = starLayer(suv + vec2(0.37, 0.19), 78.0, 0.26, 13.7);
-      float s3 = starLayer(suv + vec2(0.71, 0.53), 24.0, 0.09, 29.3); // bright beacon stars!
-      float horizonFade = smoothstep(-0.02, 0.16, d.y);
-      col += vec3(0.82, 0.90, 1.0) * (s1 * 0.85 + s2 * 0.55) * horizonFade;
-      col += vec3(1.0, 0.93, 0.80) * s3 * 1.45 * horizonFade;
-
-      // Occasional subtle shooting star gliding across northern sky
-      float cycle = mod(uTime * 0.14, 1.0);
-      if (cycle < 0.08) {
-        float st = cycle / 0.08;
-        vec2 start = vec2(-0.18, 0.42);
-        vec2 head = start + vec2(0.28, -0.14) * st;
-        vec2 pa = suv - head;
-        vec2 dirS = normalize(vec2(-0.28, 0.14));
-        float proj = clamp(dot(pa, dirS), 0.0, 0.09);
-        float perp = length(pa - dirS * proj);
-        float streak = smoothstep(0.0035, 0.0005, perp) * (1.0 - proj / 0.09) * sin(st * 3.14159);
-        col += vec3(0.95, 0.97, 1.0) * streak * 1.8;
+      vec3 d=normalize(vDir);
+      if(uClipY>.5 && d.y<-.02) discard;
+      float height=max(d.y,0.);
+      vec3 horizon=vec3(.078,.116,.205);
+      vec3 zenith=vec3(.012,.022,.066);
+      vec3 col=mix(horizon,zenith,smoothstep(0.,.79,height));
+      col=mix(vec3(.018,.031,.060),col,smoothstep(-.28,.018,d.y));
+      // A great-circle dust band: stationary relative to the moon and sky,
+      // with no azimuth wrap and no pole compression.
+      vec3 axis=normalize(vec3(.29,.65,-.70));
+      float plane=dot(d,axis);
+      vec2 g=vec2(dot(d,vec3(.89,.12,.47)),dot(d,vec3(.35,-.75,-.55)));
+      float dust=skyFbm(g*8.7+vec2(17.,-19.));
+      float ribbon=exp(-pow((plane+(dust-.5)*.09)*6.6,2.));
+      float split=1.-.53*exp(-pow((plane+(dust-.41)*.13)*22.,2.));
+      col+=vec3(.055,.069,.12)*ribbon*split*(.37+.76*dust)*smoothstep(.01,.19,height);
+      vec3 moon=normalize(uMoonSkyDir);
+      float dist=length(d-moon);
+      col+=vec3(.35,.47,.66)*(exp(-dist*12.)*.32+exp(-dist*3.1)*.075);
+      float radius=.054;
+      float edge=max(fwidth(dist)*.67,.00055);
+      float disc=1.-smoothstep(radius-edge,radius+edge,dist);
+      if(disc>.001) {
+        vec3 right=normalize(cross(vec3(0.,1.,0.),moon));
+        vec3 up=cross(moon,right);
+        vec2 p=vec2(dot(d,right),dot(d,up))/radius;
+        float mare=skyFbm(p*2.25+vec2(2.7,-4.6));
+        float micro=skyNoise(p*16.+2.1);
+        vec3 rock=mix(vec3(.60,.67,.82),vec3(.99,.94,.84),smoothstep(.23,.70,mare));
+        col=mix(col,rock*(.92+.26*micro)*(1.06-.19*dot(p,p)),disc);
       }
-
-      // Luminous full moon with soft craters & wide atmospheric lunar halo!
-      vec3 mDir = normalize(uMoonSkyDir);
-      float mDot = dot(d, mDir);
-      float mAngle = acos(clamp(mDot, -1.0, 1.0));
-      float moonR = 0.056; // slightly heroic dark-fantasy scale (like Bloodborne!)
-      float moonDisc = smoothstep(moonR + 0.004, moonR - 0.004, mAngle);
-      if (moonDisc > 0.001) {
-        vec3 mRight = normalize(cross(vec3(0.0, 1.0, 0.0), mDir));
-        vec3 mUp = cross(mDir, mRight);
-        vec2 muv = vec2(dot(d - mDir, mRight), dot(d - mDir, mUp)) / moonR;
-        float mare = fbm(muv * 2.4 + vec2(2.3, 1.1));
-        vec3 moonCol = mix(vec3(0.76, 0.83, 0.93), vec3(1.0, 0.98, 0.92), smoothstep(0.32, 0.68, mare));
-        // Subtle limb softening
-        float limb = 0.88 + 0.12 * sqrt(max(0.0, 1.0 - dot(muv, muv)));
-        col = mix(col, moonCol * limb * 1.65, moonDisc);
-      }
-      // Layered atmospheric halo + subtle mystic ice-ring
-      float halo1 = exp(-mAngle * 9.5) * 0.68;
-      float halo2 = exp(-mAngle * 2.8) * 0.24;
-      float ring = exp(-pow((mAngle - 0.145) * 42.0, 2.0)) * 0.10;
-      col += vec3(0.55, 0.72, 0.98) * (halo1 + halo2 + ring);
-
-      // Slowly drifting layered nocturnal gothic clouds (silver-lined near moon)
-      if (d.y > -0.02) {
-        vec2 cuv = d.xz / (d.y + 0.28);
-        float c1 = fbm(cuv * 1.15 + vec2(uTime * 0.009, uTime * 0.003));
-        float c2 = fbm(cuv * 2.4 - vec2(uTime * 0.005, -uTime * 0.004));
-        float cloud = smoothstep(0.47, 0.76, c1 * 0.72 + c2 * 0.28) * smoothstep(0.0, 0.18, d.y) * smoothstep(0.92, 0.35, d.y);
-        float silver = exp(-mAngle * 4.2) * 0.52;
-        vec3 cloudDark = vec3(0.045, 0.075, 0.145);
-        vec3 cloudLit = vec3(0.28, 0.39, 0.58);
-        vec3 cCol = mix(cloudDark, cloudLit, silver + (1.0 - cloud) * 0.18);
-        col = mix(col, cCol, cloud * 0.68);
-      }
-
-      gl_FragColor = vec4(col, 1.0);
+      float cloud=nightCloud(d,uTime);
+      vec3 rim=mix(vec3(.021,.033,.072),vec3(.23,.30,.42),exp(-dist*4.6));
+      col=mix(col,rim,cloud*.88);
+      gl_FragColor=vec4(col,1.);
+    }
+  `;
+  Effect.ShadersStore.skyStarsVertexShader = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec2 uv;
+    attribute vec4 color;
+    uniform mat4 world;
+    uniform mat4 viewProjection;
+    varying vec2 vUV;
+    varying vec3 vDir;
+    varying vec3 vColor;
+    void main(){
+      vUV=uv;vDir=position;vColor=color.rgb;
+      gl_Position=viewProjection*world*vec4(position,1.);
+    }
+  `;
+  Effect.ShadersStore.skyStarsFragmentShader = `
+    precision highp float;
+    uniform float uTime;
+    uniform vec3 uMoonSkyDir;
+    uniform float uClipY;
+    varying vec2 vUV;
+    varying vec3 vDir;
+    varying vec3 vColor;
+    ${skyCloudGLSL}
+    void main(){
+      vec3 d=normalize(vDir);
+      if(uClipY>.5&&d.y<-.02)discard;
+      float rr=length(vUV*2.-1.);
+      if(rr>=1.)discard;
+      float m=length(d-normalize(uMoonSkyDir));
+      float absorb=(1.-nightCloud(d,uTime)*.91)*smoothstep(.054,.24,m)*smoothstep(.015,.18,d.y);
+      float phase=dot(floor(d*400.+.5),vec3(.96,1.55,2.23));
+      float twinkle=.89+.11*sin(phase+uTime*.92);
+      float core=exp(-rr*rr*4.4)*(1.-smoothstep(.65,1.,rr));
+      gl_FragColor=vec4(vColor,core*twinkle*absorb*.81);
     }
   `;
 
@@ -1372,6 +1344,7 @@ export function registerShaders() {
     precision highp float;
     uniform vec3 uCameraPos;
     uniform float uTime;
+    uniform float uStarVisibility;
     varying vec3 vWorld;
     float hash(vec2 p) {
       return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -1396,7 +1369,7 @@ export function registerShaders() {
       float f = pow(1.0 - max(0.0, dot(n, v)), 3.0);
       float lights = stars(sky * 33.0) + 0.45 * stars(sky * 57.0 + 44.0);
       vec3 col = vec3(0.007, 0.014, 0.037) * (0.63 + band * 1.4)
-        + vec3(0.33, 0.58, 0.96) * lights * (0.44 + f * 0.31);
+        + vec3(0.33, 0.58, 0.96) * lights * uStarVisibility * (0.44 + f * 0.31);
       col += vec3(0.025, 0.04, 0.066) * f;
       gl_FragColor = vec4(col, 1.0);
     }

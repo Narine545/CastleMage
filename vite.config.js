@@ -22,7 +22,8 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            { name: 'babylon', test: /@babylonjs\/core/ },
+            { name: 'babylon-picking', test: /[\/]Culling[\/]ray\.core\.js$/ },
+            { name: 'babylon', test: /@babylonjs\/core(?!\/Culling\/ray\.core\.js)/ },
           ],
         },
       },

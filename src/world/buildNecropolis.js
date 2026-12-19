@@ -171,7 +171,6 @@ function stair(b,lights,lanterns) {
   landingWall(b,l.x0,c.x0,l.z0-LOWER_WALL,l.z0,LANDING_WALL_TOP,4);
   aboveLowerStringer(b,c.x0,l.z0-LOWER_WALL,l.z0,LANDING_WALL_TOP,1);
   landingWall(b,a.x1,l.x1+LOWER_WALL,l.z1,l.z1+.48,LANDING_HIGH_TOP,8);
-  panel(b.necroRelief,24.68,l.z0+.002,y+.23,1.1,.76);
   lantern(b,lanterns,x-1.51,1.84,a.z1+.19,a.z1);
   lantern(b,lanterns,24.75,y+1.45,l.z1-.19,l.z1);
   lamp(lights,x-1.51,1.88,a.z1+.21,3.1);
@@ -305,24 +304,20 @@ function bellShrine(b,c) {
   for(const s of [-1,1]) {
     b.necroStone.addLathe(x+s*1.19,base,z,[[.35,0],[.32,.15],[.26,.25],[.24,2.83],[.32,3.03],[.34,3.10]],8,{capBottom:false});
   }
-  masonry(b.necroSlate,x-1.58,x+1.58,z-.55,z+.55,head,head+.26,.035);
-  const e=head+.26,r=head+.91;
-  for(const s of [-1,1]) {
-    quad(b.necroSlate,[[x-1.64,e,z+s*.65],[x+1.64,e,z+s*.65],[x+1.64,r,z],[x-1.64,r,z]],[0,1,0],[[0,0],[3.28,0],[3.28,.92],[0,.92]]);
-    b.necroStone.addTri([x+s*1.64,e,z-.65],[x+s*1.64,e,z+.65],[x+s*1.64,r,z],[s,0,0]);
+  const e=head+.27,r=e+.64, x0=x-1.66,x1=x+1.66, z0=z-.70,z1=z+.70;
+  // Closed triangular prism. The wall plate is integrated into the bottom
+  // edge; the fascia, soffit and gables all share the exact same arrises.
+  for(const sx of [-1,1]) {
+    const xx=sx<0?x0:x1;
+    b.necroStone.addTri([xx,e,z0],[xx,e,z1],[xx,r,z],[sx,0,0],[[0,0],[1,0],[.5,.55]]);
+    quad(b.necroStone,[[xx,head,z0],[xx,head,z1],[xx,e,z1],[xx,e,z0]],[sx,0,0],[[0,0],[1.4,0],[1.4,e-head],[0,e-head]]);
   }
-  b.iron.addStrut([x,head,z],[x,head-.32,z],.042,.04,8);
-  // One continuous lathed shell, from outside skirt over the crown, then
-  // down the inner wall and across the lip. Reverse travel gives inward normals.
-  const bellY=head-1.57;
-  b.necroBell.addLathe(x,bellY,z,[[.64,0],[.665,.047],[.657,.082],[.616,.109],
-    [.522,.205],[.466,.37],[.420,.55],[.407,.567],[.405,.586],[.391,.61],
-    [.344,.94],[.305,1.083],[.237,1.154],[.128,1.21],[.105,1.27],
-    [0,1.27],[0,1.09],[.144,1.081],[.218,1.026],[.285,.904],[.335,.577],
-    [.378,.345],[.44,.18],[.541,.064],[.578,.017],[.604,0],[.64,0]],48,
-  {capBottom:false,capTop:false,uvScaleU:2,uvScaleV:1.85,smooth:true,creaseDeg:37});
-  b.iron.addStrut([x,bellY+1.11,z],[x,bellY-.012,z],.025,.032,10);
-  b.necroBell.addLathe(x,bellY-.16,z,[[.023,0],[.074,.032],[.099,.091],[.088,.151],[.042,.188]],16);
+  for(const s of [-1,1]) {
+    const zz=z+s*.70;
+    quad(b.necroSlate,[[x0,e,zz],[x1,e,zz],[x1,r,z],[x0,r,z]],[0,1,0],[[0,0],[3.32,0],[3.32,.95],[0,.95]]);
+    quad(b.necroStone,[[x0,head,zz],[x1,head,zz],[x1,e,zz],[x0,e,zz]],[0,0,s],[[0,0],[3.32,0],[3.32,e-head],[0,e-head]]);
+  }
+  quad(b.necroStone,[[x0,head,z0],[x1,head,z0],[x1,head,z1],[x0,head,z1]],[0,-1,0],[[0,0],[3.32,0],[3.32,1.4],[0,1.4]]);
   collision(c,x-1.52,x+1.52,z-.87,z+.87,'funerary-bell');
 }
 

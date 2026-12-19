@@ -408,6 +408,14 @@ function buildSealedWingGate(b, xEnd, side, lanternAnchors) {
   // Solid exterior end-wall cheeks & upper spandrel grounded to -32 (wing connects directly at x = xBack = ±15.42!)
   const xEndFace = xEnd + outX * 0.56;
   const zMainS = CORR.Z_S - 0.56, zMainN = CORR.Z_N + 0.56;
+  // Side elevation ends at xEnd; the end cheeks are another .56 m out.
+  // Close that exposed return on the existing wall planes, not with an
+  // overlapping buttress. Leave the arch opening and reveal untouched.
+  for (const [z,normal] of [[zMainS,-1],[zMainN,1]]) {
+    const cap=CORR.SPRING_Y + .05;
+    b.corrStone.addQuad([xEnd,-32,z],[xEndFace,-32,z],[xEndFace,cap,z],[xEnd,cap,z],
+      [0,0,normal],[[xEnd/2.6,-32/2.6],[xEndFace/2.6,-32/2.6],[xEndFace/2.6,cap/2.6],[xEnd/2.6,cap/2.6]]);
+  }
   b.corrStone.addQuad([xEndFace, -32.0, zMainS], [xEndFace, -32.0, zc - hw], [xEndFace, CORR.SPRING_Y + 0.08, zc - hw], [xEndFace, CORR.SPRING_Y + 0.08, zMainS], [outX, 0, 0]);
   b.corrStone.addQuad([xEndFace, -32.0, zc + hw], [xEndFace, -32.0, zMainN], [xEndFace, CORR.SPRING_Y + 0.08, zMainN], [xEndFace, CORR.SPRING_Y + 0.08, zc + hw], [outX, 0, 0]);
   for (let i = 0; i < archPts.length - 1; i++) {

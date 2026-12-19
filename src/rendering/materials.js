@@ -122,6 +122,7 @@ export function createMaterialLibrary(scene) {
     necroStone: loadTex(scene, './textures/necropolis_ashlar.jpg'),
     necroSlate: loadTex(scene, './textures/necropolis_paving.jpg'),
     necroRelief: loadTex(scene, './textures/necropolis_relief.jpg', { repeat: false }),
+    bellOak: loadTex(scene, './textures/bell_headstock_oak.jpg'),
     necroBell: loadTex(scene, './textures/necropolis_bell.jpg'),
     necroVotive: loadTex(scene, './textures/necropolis_votive.png', { repeat: false, hasAlpha: true }),
     necroRoots: loadTex(scene, './textures/necropolis_roots.png', { repeat: false, hasAlpha: true }),
@@ -241,6 +242,16 @@ export function createMaterialLibrary(scene) {
   skyMat.setFloat('uClipY', 0.0);
   skyMat.backFaceCulling = false;
   skyMat.disableDepthWrite = true;
+  const starsMat = new ShaderMaterial('mat_stars', scene, { vertex: 'skyStars', fragment: 'skyStars' }, {
+    attributes: ['position','uv','color'],
+    uniforms: ['world','viewProjection','uTime','uMoonSkyDir','uClipY'],
+    needAlphaBlending: true,
+  });
+  starsMat.setVector3('uMoonSkyDir',moonSkyDir);
+  starsMat.backFaceCulling=false;
+  starsMat.disableDepthWrite=true;
+  starsMat.alphaMode=Constants.ALPHA_ADD;
+
 
   // Stained glass shader (lancets & rose = opaque depth-writing so distant wing windows &
   // candle flames never bleed through; conservatory/clear/cloche = transparent alpha-blended)
@@ -338,8 +349,9 @@ export function createMaterialLibrary(scene) {
 
   const necroWater = new ShaderMaterial('mat_necroWater', scene, 'necroWater', {
     attributes: ['position'],
-    uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos'],
+    uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos', 'uStarVisibility'],
   });
+  necroWater.setFloat('uStarVisibility',1);
 
   const silMat = new ShaderMaterial('mat_silhouette', scene, { vertex: 'silhouette', fragment: 'silhouette' }, {
     attributes: ['position', 'normal', 'color'],
@@ -436,12 +448,14 @@ export function createMaterialLibrary(scene) {
     necroStone: makeWorldMat('mat_necroStone', tex.necroStone, { tint: '#c4c4bf', bump: 0.48, spec: 0.18, roughMix: 0.75, receiveCookie: false }),
     necroSlate: makeWorldMat('mat_necroSlate', tex.necroSlate, { tint: '#babecb', bump: 0.34, spec: 0.41, roughMix: 0.46, receiveCookie: false }),
     necroRelief: makeWorldMat('mat_necroRelief', tex.necroRelief, { tint: '#dbd0be', bump: 0.52, spec: 0.12, receiveCookie: false }),
+    bellOak: makeWorldMat('mat_bellOak', tex.bellOak, { tint: '#d1b895', bump: .48, spec: .10, roughMix: .85, receiveCookie: false }),
     necroBell: makeWorldMat('mat_necroBell', tex.necroBell, { tint: '#d5b083', bump: .49, spec: .38, specPower: 25, roughMix: .55, receiveCookie: false }),
     necroVotive: makeWorldMat('mat_necroVotive', tex.necroVotive, { tint: '#e1ccb1', alphaCutoff: 0.39, spec: 0.32, doubleSided: true, receiveCookie: false }),
     necroRoots: makeWorldMat('mat_necroRoots', tex.necroRoots, { tint: '#a59b91', alphaCutoff: 0.42, doubleSided: true, receiveCookie: false }),
     necroWater,
     // Special FX materials
     sky: skyMat,
+    stars: starsMat,
     glass: makeGlassMat('mat_glass', tex.stainedGlass, false),
     glassRose: makeGlassMat('mat_glassRose', tex.stainedRose, true),
     obsClockRose: makeGlassMat('mat_obsClockRose', tex.obsClockRose, true),
@@ -539,6 +553,7 @@ export function createMaterialLibrary(scene) {
       m.setFloat('uSnapStrength', 0.0);
     }
     skyMat.setFloat('uClipY', 1.0);
+    starsMat.setFloat('uClipY',1.0);
     mats.glass.setFloat('uClipY', 1.0);
     mats.glassRose.setFloat('uClipY', 1.0);
     mats.obsClockRose.setFloat('uClipY', 1.0);
@@ -552,6 +567,7 @@ export function createMaterialLibrary(scene) {
       m.setFloat('uSnapStrength', currentSnapStrength);
     }
     skyMat.setFloat('uClipY', 0.0);
+    starsMat.setFloat('uClipY',0.0);
     mats.glass.setFloat('uClipY', 0.0);
     mats.glassRose.setFloat('uClipY', 0.0);
     mats.obsClockRose.setFloat('uClipY', 0.0);
@@ -572,7 +588,7 @@ export function createMaterialLibrary(scene) {
     tex.cloisterStone, tex.cloisterCarved, tex.cloisterFlagstone, tex.cloisterGravel,
     tex.cloisterMoss, tex.cloisterSlate, tex.cloisterTimber, tex.cloisterIron,
     tex.cloisterEpitaph, tex.cloisterLedger,
-    tex.necroStone, tex.necroSlate, tex.necroRelief, tex.necroRoots, tex.necroVotive, tex.necroBell,
+    tex.necroStone, tex.necroSlate, tex.necroRelief, tex.necroRoots, tex.necroVotive, tex.necroBell, tex.bellOak,
   ];
   // Procedural DynamicTextures without mipmaps (BILINEAR in HD, NEAREST in PSX — WebGL1 mipmap-safe!)
   const flatTextures = [tex.brass, tex.iron, tex.velvet, tex.leather, tex.pages, tex.wax, tex.consLilyPad];
@@ -662,6 +678,7 @@ export function createMaterialLibrary(scene) {
       m.setArray4('uLightColorInt', colIntBuf);
     }
     skyMat.setFloat('uTime', time);
+    starsMat.setFloat('uTime',time);
     mats.glass.setVector3('uCameraPos', cameraPos);
     mats.glass.setFloat('uTime', time);
     mats.glassRose.setVector3('uCameraPos', cameraPos);

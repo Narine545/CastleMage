@@ -968,6 +968,15 @@ export class DungeonSynthAudio {
     return false;
   }
 
+  playNecropolisBell(strength = 1) {
+    if (!this.enabled || !this.ctx || this.sfxVol <= 0.001) return;
+    const t=this.ctx.currentTime;
+    const amp=Math.max(.1,Math.min(1,strength));
+    this._noiseBurst(t,.09,.073*amp,2350,'bandpass');
+    this._bell(92.5,t,.15*amp,6.9,true);
+    this._bell(244.7,t,.029*amp,2.3,true);
+  }
+
   playChime() {
     if (!this.enabled || !this.ctx || this.sfxVol <= 0.001) return;
     if (this.samples.play('sfx.chime')) return;

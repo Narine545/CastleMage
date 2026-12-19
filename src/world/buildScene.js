@@ -1,3 +1,4 @@
+import { buildBell } from './buildBell.js';
 import { ARCH, LORE_ENTRIES } from '../config.js';
 import { createMaterialLibrary } from '../rendering/materials.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
@@ -50,7 +51,6 @@ export const LORE_ANCHORS = {
   cloister_well: { x: CLOISTER.WELL_X, y: 1.25, z: CLOISTER.WELL_Z, radius: 2.55 },
   cloister_epitaph: { x: CLOISTER.X_W + 0.38, y: 1.45, z: CLOISTER.CZ, radius: 2.35 },
   cloister_sundial: { x: CLOISTER.CX + 2.38, y: 1.15, z: CLOISTER.CZ - 2.12, radius: 2.35 },
-  necro_landing: { x: 24.68, y: NECROPOLIS.STAIR_LANDING_Y + .61, z: NECROPOLIS.STAIR_LANDING_Z0 + .012, radius: 2.5 },
   necro_tomb: { x: 8.14, y: NECROPOLIS.COURT_FLOOR_Y + 1.6, z: -40.2, radius: 3.3 },
   necro_basin: { x: 24, y: NECROPOLIS.COURT_FLOOR_Y + .44, z: -51, radius: 2.6 },
 };
@@ -134,6 +134,7 @@ export function buildCastleScene(scene) {
   // 2c-1. Lower Necropolis: a real exterior stair and open grave court beyond
   // the Viaduct's south parapet opening.
   const necropolis = buildNecropolis(builders, colliders, lanternAnchors);
+  const bell = buildBell(scene,mats);
 
   // 2d. Build West Wing: Ascending Stairs, Upper Landing, «Великий Зал Пепла и Клятв» & Crypt Stairwell!
   const greatHall = buildGreatHall(builders, colliders, candleSpots, lanternAnchors, rng);
@@ -184,7 +185,7 @@ export function buildCastleScene(scene) {
   }
   // Include sky, exterior spires, chandeliers, flames, halos, floating candles & armillary in floor reflection!
   for (const mesh of scriptorium.reflectMeshes) mirror.renderList.push(mesh);
-  if (exterior.skyDome) mirror.renderList.push(exterior.skyDome);
+  if (exterior.skyDome) mirror.renderList.push(exterior.skyDome,exterior.stars);
   if (exterior.silMesh) mirror.renderList.push(exterior.silMesh);
   for (const ch of lighting.chandeliers) {
     for (const m of ch.meshes) mirror.renderList.push(m);
@@ -290,6 +291,7 @@ export function buildCastleScene(scene) {
     if (lighting.lightDefs[17]) lighting.lightDefs[17].intensity *= (1.0 + pulseBoost * 0.65);
     if (lighting.lightDefs[25]) lighting.lightDefs[25].intensity *= (1.0 + pulseBoost * 0.72);
 
+    bell.update(time);
     const scriptoriumEvents = scriptorium.update(dt);
     matLib.updateFrame(time, cameraPos, lighting.lightDefs, pulseBoost);
     return scriptoriumEvents;
@@ -300,7 +302,8 @@ export function buildCastleScene(scene) {
     meshes,
     colliders,
     interactables,
-    actions: scriptorium.actions,
+    actions: [...scriptorium.actions,bell.action],
+    bell,
     scriptorium,
     update,
     stats: {

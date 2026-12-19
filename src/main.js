@@ -8,6 +8,7 @@ import { DungeonSynthAudio } from './audio/dungeonSynth.js';
 import { WalkController } from './gameplay/controller.js';
 import { findNearestTarget } from './gameplay/proximity.js';
 import { RetroPipeline } from './rendering/retroPost.js';
+import { buildKeeperEncounter } from './world/buildKeeperEncounter.js';
 import { buildCastleScene, getZoneName } from './world/buildScene.js';
 import { isPointInCloister, isPointInCloisterGarth } from './world/cloisterState.js';
 import { isPointInNecropolis, isPointInNecropolisCourt } from './world/necropolisState.js';
@@ -36,6 +37,11 @@ function boot() {
 
   // Build world
   const world = buildCastleScene(scene);
+  const params = new URLSearchParams(window.location.search);
+  // Park the prototype; the normal game remains a peaceful architectural walk.
+  const encounter = params.has('debug') && params.get('keeper') === '1'
+    ? buildKeeperEncounter(scene,camera,world,$('spell-hud')) : null;
+  const actions = encounter ? [...world.actions,encounter.action] : world.actions;
 
   // Retro PSX post-processing pipeline (default: PSX 360p)
   let presetIndex = 0;
@@ -249,7 +255,11 @@ function boot() {
   loreClose.addEventListener('click', closeLore);
 
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyE' && !e.repeat && playing && !activeLore && nearestTarget) {
+    if (playing && !activeLore && (e.code === 'Digit1' || e.code === 'Digit2')) {
+      encounter?.select(e.code === 'Digit1' ? 'spark' : 'seal');
+    } else if (e.code === 'Space' && playing && !activeLore && !e.repeat && encounter?.cast()) {
+      e.preventDefault();
+    } else if (e.code === 'KeyE' && !e.repeat && playing && !activeLore && nearestTarget) {
       activateNearest();
     } else if (e.code === 'Escape' && activeLore) {
       closeLore();
@@ -281,6 +291,12 @@ function boot() {
   };
   bindTouch($('touch-fwd'), 1);
   bindTouch($('touch-back'), -1);
+  $('spark-select').addEventListener('click',()=>encounter?.select('spark'));
+  $('seal-select').addEventListener('click',()=>encounter?.select('seal'));
+  $('spell-cast').addEventListener('click',()=>encounter?.cast());
+  canvas.addEventListener('pointerdown',e=>{
+    if (e.button===0 && e.pointerType==='mouse' && playing && !activeLore) encounter?.cast();
+  });
   canvas.addEventListener('dblclick', () => {
     if (playing && !activeLore && nearestTarget) activateNearest();
   });
@@ -318,6 +334,7 @@ function boot() {
       }
     }
     retro.update(t);
+    encounter?.update(t,dt,{x:controller.posX,z:controller.posZ},playing && !activeLore);
 
     if (playing && !activeLore) {
       const px = controller.posX, pz = controller.posZ;
@@ -331,7 +348,7 @@ function boot() {
       // One 3D crosshair-aligned proximity system for lore entries and mechanism actions.
       nearestTarget = findNearestTarget({
         interactables: world.interactables,
-        actions: world.actions,
+        actions,
         x: px,
         y: camera.position.y,
         z: pz,
@@ -374,6 +391,7 @@ function boot() {
       camera,
       controller,
       world,
+      encounter,
       ready: false,
       enter() {
         enterBtn.click();

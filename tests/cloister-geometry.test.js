@@ -170,7 +170,7 @@ test('Cloister lore entries and audio zone isolation are wired', () => {
   assert.ok(ids.has('cloister_well'));
   assert.ok(ids.has('cloister_epitaph'));
   assert.ok(ids.has('cloister_sundial'));
-  assert.equal(LORE_ENTRIES.length, 29);
+  assert.equal(LORE_ENTRIES.length, 28);
 
   const audio = new DungeonSynthAudio();
   audio.setEnvironment(-18.0, -22.2);
