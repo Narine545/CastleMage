@@ -1,3 +1,4 @@
+import { CLOISTER_PRAYER } from './cloisterGarth.js';
 import { buildCounterweight } from './buildCounterweight.js';
 import { CW, counterweightFloor } from './counterweightState.js';
 import { buildBell } from './buildBell.js';
@@ -54,7 +55,7 @@ export const LORE_ANCHORS = {
   counterweight_register: { x: CW.X-4.8, y: CW.Y_SHIFT+.9, z: CW.Z_SHIFT-25.2, radius: 1.6 },
   cloister_well: { x: CLOISTER.WELL_X, y: 1.25, z: CLOISTER.WELL_Z, radius: 2.55 },
   cloister_epitaph: { x: CLOISTER.X_W + 0.38, y: 1.45, z: CLOISTER.CZ, radius: 2.35 },
-  cloister_sundial: { x: CLOISTER.CX + 2.38, y: 1.15, z: CLOISTER.CZ - 2.12, radius: 2.35 },
+  cloister_prayer: { ...CLOISTER_PRAYER, radius: 1.85, maxDy:.85 },
   necro_tomb: { x: 8.14, y: NECROPOLIS.COURT_FLOOR_Y + 1.6, z: -40.2, radius: 3.3 },
   necro_basin: { x: 24, y: NECROPOLIS.COURT_FLOOR_Y + .44, z: -51, radius: 2.6 },
 };
@@ -89,6 +90,7 @@ export function buildCastleScene(scene) {
     'ghStone', 'ghFloor', 'ghTimber', 'ghCarpet', 'ghBanner',
     'ghCryptStone', 'ghRoofSlate', 'ghGlass',
     // Open-Air Cloister (Открытый Клуатр — 12 bespoke austere textures, ZERO gold/brass)
+    'cloisterNightflowers', 'cloisterLilac', 'cloisterFern', 'cloisterIvy', 'cloisterSilverShrub', 'cloisterGarthStone', 'cloisterPrayer',
     'cloisterStone', 'cloisterCarved', 'cloisterPortal', 'cloisterFlagstone', 'cloisterGravel', 'cloisterMoss',
     'cloisterSlate', 'cloisterBark', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
     'cloisterEpitaph', 'cloisterLedger',
@@ -116,6 +118,7 @@ export function buildCastleScene(scene) {
   builders.consIvy.defaultAoFn = null;
   builders.cloisterYew.defaultAoFn = null;
   builders.cloisterHerb.defaultAoFn = null;
+  for(const key of ['Nightflowers','Lilac','Fern','Ivy','SilverShrub']) builders['cloister'+key].defaultAoFn=null;
   builders.necroRoots.defaultAoFn = null;
   builders.ember.defaultAoFn = null;
 

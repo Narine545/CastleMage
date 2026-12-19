@@ -35,6 +35,10 @@ const VIEWPOINTS = [
   { slug: '05-conservatory-fountain', pos: [0.0, 1.65, -18.4], target: [0.0, 1.35, -22.2] },
   { slug: '06-cloister-well', pos: [-15.4, 1.65, -17.7], target: [-15.4, 1.0, -22.2] },
   { slug: '49-cloister-portal', pos: [-4.8,1.65,-21.0], target: [-8.5,2.05,-22.2] },
+  { slug: '57-cloister-wild-garth', pos: [-14.96,1.65,-18.7], target: [-14.21,.84,-23.8] },
+  { slug: '58-cloister-rain-bowl', pos: [-14.12,1.65,-24.94], target: [-12.37,.53,-24.14] },
+  { slug: '59-cloister-prayer', pos: [-20.37,1.65,-20.74], target: [-21.75,1.50,-20.745] },
+  { slug: '60-cloister-well-lowered', pos: [-15.12,1.65,-19.96], target: [-15.42,.57,-22.20], wellCycle: true },
   { slug: '46-cloister-hinges', pos: [-10.06,1.65,-23.70], target: [-8.60,1.60,-22.87] },
   { slug: '47-cloister-garth-arch', pos: [-10.21,1.65,-22.2], target: [-15.4,1.8,-22.2] },
   { slug: '48-cloister-yew-ledger', pos: [-15.80,1.65,-23.30], target: [-17.85,1.08,-24.55] },
@@ -128,7 +132,7 @@ async function main() {
   const outDir = path.resolve(args.out);
   fs.mkdirSync(outDir, { recursive: true });
 
-  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.encounter && !v.docked && !v.lower && !v.torch && v.slug !== '31-armillary');
+  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.encounter && !v.docked && !v.lower && !v.torch && !v.wellCycle && v.slug !== '31-armillary');
   if (viewpoints.length === 0) {
     console.error('No viewpoints match --only filter.');
     process.exit(2);
@@ -263,6 +267,18 @@ async function main() {
         console.log('Rode the lift down with E and verified access to the service landing.');
       }
       await page.evaluate((p, t) => window.__CM_DEBUG__.pose(p, t), vp.pos, vp.target);
+      if(vp.wellCycle) {
+        const poseCrank=()=>window.__CM_DEBUG__.pose([-15.12,1.65,-19.96],[-15.15,1.67,-21.11]);
+        await page.evaluate(poseCrank);
+        await page.waitForFunction(()=>document.body.innerText.includes('ОПУСТИТЬ ВЕДРО'),{timeout:25000});
+        await page.keyboard.press('e');
+        await page.waitForFunction(()=>document.body.innerText.includes('ПОДНЯТЬ ВЕДРО'),{timeout:25000});
+        // Confirm that the second prompt remains available well beyond the
+        // old automatic return time, then capture the submerged state.
+        await new Promise(r=>setTimeout(r,4000));
+        if(!(await page.evaluate(()=>document.body.innerText.includes('ПОДНЯТЬ ВЕДРО')))) throw new Error('Bucket rose before a second interaction');
+        await page.evaluate((p,t)=>window.__CM_DEBUG__.pose(p,t),vp.pos,vp.target);
+      }
       if (vp.torch) {
         await page.keyboard.press('t');
         const on=await page.$eval('#torch-btn', el=>el.getAttribute('aria-pressed'));
@@ -311,6 +327,13 @@ async function main() {
         return `${c.posX.toFixed(2)},${c.posZ.toFixed(2)}`;
       });
       console.log(`  saved ${vp.slug}.png  (controller ${pos})`);
+      if(vp.wellCycle) {
+        await page.evaluate(()=>window.__CM_DEBUG__.pose([-15.12,1.65,-19.96],[-15.15,1.67,-21.11]));
+        await page.waitForFunction(()=>document.body.innerText.includes('ПОДНЯТЬ ВЕДРО'),{timeout:25000});
+        await page.keyboard.press('e');
+        await page.waitForFunction(()=>document.body.innerText.includes('ОПУСТИТЬ ВЕДРО'),{timeout:25000});
+        console.log('Well lowered, retained and raised on separate E presses.');
+      }
       if(vp.torch) {
         await page.keyboard.press('t');
         const off=await page.$eval('#torch-btn',el=>el.getAttribute('aria-pressed'));

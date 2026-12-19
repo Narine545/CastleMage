@@ -8,6 +8,7 @@ import { getFloorHeight, getRoomPolygon, isPointInPolygon, roomVertexAO } from '
 import { GeoBuilder } from '../src/utils/geoBuilder.js';
 import { createRng } from '../src/utils/rng.js';
 import { buildCloister, computeCloisterRoofStations, CLOISTER_LEDGERS } from '../src/world/buildCloister.js';
+import { CLOISTER_RAIN_BOWL } from '../src/world/cloisterGarth.js';
 import { CLOISTER, isPointInCloister, isPointInCloisterGarth } from '../src/world/cloisterState.js';
 import { DungeonSynthAudio } from '../src/audio/dungeonSynth.js';
 
@@ -15,7 +16,8 @@ function makeCloisterBuilders() {
   const keys = [
     'cloisterStone', 'cloisterCarved', 'cloisterFlagstone', 'cloisterGravel', 'cloisterMoss',
     'cloisterSlate', 'cloisterBark', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
-    'cloisterEpitaph', 'cloisterLedger',
+    'cloisterEpitaph', 'cloisterLedger', 'cloisterPrayer', 'cloisterGarthStone',
+    'cloisterNightflowers', 'cloisterLilac', 'cloisterFern', 'cloisterIvy', 'cloisterSilverShrub',
     // Forbidden decoration buckets — included to assert ZERO geometry is ever added to them!
     'brass', 'obsCopper', 'wax', 'iron',
   ];
@@ -26,7 +28,7 @@ function makeCloisterBuilders() {
   return b;
 }
 
-test('Open Cloister uses strictly zero brass/copper/wax/candles and populates all 13 unique buckets', () => {
+test('Open Cloister uses strictly zero brass/copper/wax/candles and populates courtyard and wild-garth buckets', () => {
   const src = readFileSync(new URL('../src/world/buildCloister.js', import.meta.url), 'utf8');
   assert.equal(/\bb\.(brass|obsCopper|wax|iron)\b/.test(src), false, 'buildCloister must not reference brass/copper/wax/iron');
   assert.equal(/\bcandleSpots\b/.test(src), false, 'buildCloister must not spawn candles');
@@ -46,7 +48,8 @@ test('Open Cloister uses strictly zero brass/copper/wax/candles and populates al
   for (const k of [
     'cloisterStone', 'cloisterCarved', 'cloisterFlagstone', 'cloisterGravel', 'cloisterMoss',
     'cloisterSlate', 'cloisterBark', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
-    'cloisterEpitaph', 'cloisterLedger',
+    'cloisterEpitaph', 'cloisterLedger', 'cloisterPrayer', 'cloisterGarthStone',
+    'cloisterNightflowers', 'cloisterLilac', 'cloisterFern', 'cloisterIvy', 'cloisterSilverShrub',
   ]) {
     assert.ok(b[k].indices.length > 0, `Expected non-empty geometry for ${k}`);
   }
@@ -169,7 +172,8 @@ test('Cloister lore entries and audio zone isolation are wired', () => {
   const ids = new Set(LORE_ENTRIES.map((e) => e.id));
   assert.ok(ids.has('cloister_well'));
   assert.ok(ids.has('cloister_epitaph'));
-  assert.ok(ids.has('cloister_sundial'));
+  assert.ok(ids.has('cloister_prayer'));
+  assert.ok(!ids.has('cloister_sundial'));
   assert.equal(ids.size, LORE_ENTRIES.length, 'lore IDs must remain unique');
 
   const audio = new DungeonSynthAudio();
@@ -191,8 +195,9 @@ test('Cloister lore entries and audio zone isolation are wired', () => {
 
 function buildCloisterFixture() {
   const b = makeCloisterBuilders();
-  const res = buildCloister(null, b, {}, [], [], createRng(0x7c105));
-  return { b, res };
+  const colliders=[];
+  const res = buildCloister(null, b, {}, colliders, [], createRng(0x7c105));
+  return { b, res, colliders };
 }
 
 function builderTriangles(builder) {
@@ -394,7 +399,7 @@ test('Pass 17: all cloister windows are OPEN (Pass 16 blind panels reverted), si
   assert.ok(Math.min(...eastSills) > 2.0, 'east sills must span past both jamb colonnette feet');
 });
 
-test('Pass 16: ledger slabs are grid-aligned, clear of kerbs/paths/yews/sundial, with bespoke panels', () => {
+test('Pass 16: ledger slabs are grid-aligned, clear of kerbs/paths/yews/rain bowl, with bespoke panels', () => {
   const { b } = buildCloisterFixture();
   const C = CLOISTER;
   assert.equal(CLOISTER_LEDGERS.length, 3);
@@ -405,7 +410,7 @@ test('Pass 16: ledger slabs are grid-aligned, clear of kerbs/paths/yews/sundial,
     [C.GX_W + 1.25, C.GZ_S + 0.92],
     [C.GX_E - 1.15, C.GZ_N - 0.92],
   ];
-  const sundial = [C.CX + 2.38, C.CZ - 2.12];
+  const bowl=CLOISTER_RAIN_BOWL;
   const rectDist = (x, z, ex, ez, px, pz) => {
     const dx = Math.max(Math.abs(px - x) - ex, 0);
     const dz = Math.max(Math.abs(pz - z) - ez, 0);
@@ -423,7 +428,7 @@ test('Pass 16: ledger slabs are grid-aligned, clear of kerbs/paths/yews/sundial,
     assert.ok(Math.abs(slab.z - C.CZ) - ez > 0.78, `slab ${slab.z} must clear the cross paths/kerbs`);
     assert.ok(Math.abs(slab.x - C.CX) - ex > 0.78, `slab ${slab.x} must clear the cross paths/kerbs`);
     assert.ok(rectDist(slab.x, slab.z, ex, ez, C.WELL_X, C.WELL_Z) > C.WELL_R + 0.30, 'slab must clear the well ring');
-    assert.ok(rectDist(slab.x, slab.z, ex, ez, sundial[0], sundial[1]) > 1.0, 'slab must clear the sundial');
+    assert.ok(rectDist(slab.x, slab.z, ex, ez, bowl.x,bowl.z) > bowl.r+.52, 'slab must clear the rain bowl');
     for (const [yx, yz] of yewSpots) {
       assert.ok(rectDist(slab.x, slab.z, ex, ez, yx, yz) > 0.45, `slab at ${slab.x},${slab.z} must clear yew at ${yx},${yz}`);
     }
@@ -523,4 +528,22 @@ test('Garth kerbs have one top surface at each mitre; only the south ledger reve
     const [u,v]=b.cloisterLedger.uvs.slice(i*8,i*8+2);
     assert.deepEqual([u,v],i===2?[1,1]:[0,0]);
   }
+});
+
+test('Wild garth preserves open crossroads and replaces the sundial with a solid rain bowl', () => {
+  const { b, colliders } = buildCloisterFixture();
+  const C=CLOISTER;
+  for(const key of ['Nightflowers','Lilac','Fern','SilverShrub']) {
+    const plants=b['cloister'+key].positions;
+    assert.ok(plants.length>0);
+    for(let i=0;i<plants.length;i+=3) {
+      const [x,,z]=plants.slice(i,i+3);
+      assert.ok(Math.abs(x-C.CX)>C.PATH_HW-.16 && Math.abs(z-C.CZ)>C.PATH_HW-.16,
+        `${key} intrudes on the clear walking surface (${x}, ${z})`);
+    }
+  }
+  assert.ok(b.cloisterIvy.positions.some((v,i)=>i%3===1&&v>2));
+  const bowl=colliders.find(c=>c.tag==='cloister-rain-bowl');
+  assert.deepEqual([bowl.x,bowl.z,bowl.r],[CLOISTER_RAIN_BOWL.x,CLOISTER_RAIN_BOWL.z,CLOISTER_RAIN_BOWL.r]);
+  assert.equal(colliders.some(c=>c.tag==='cloister-sundial'),false);
 });

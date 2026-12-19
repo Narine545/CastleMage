@@ -1,3 +1,4 @@
+import { addWildGarth } from './cloisterGarth.js';
 import { addWellWaterSurface, buildCloisterWell, WELL_WATER_Y } from './buildCloisterWell.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 import { pointedArchY, samplePointedArch } from '../utils/archMath.js';
@@ -639,18 +640,25 @@ function addCloisterYewTree(b, x, baseY, z, height, rng, colliders) {
 /**
  * Helper: simple austere monastic weathered-stone & oak cloister bench (zero gold!).
  */
-function addCloisterBench(b, x, z, length, rotY, colliders) {
+function addCloisterBench(b, x, z, length, rotY, colliders, monolith=false) {
   const depth = 0.44;
   const seatH = 0.46;
   const cs = Math.cos(rotY), sn = Math.sin(rotY);
-  // Thick weathered oak seat plank with subtle overhang
-  b.cloisterTimber.addBox(x, seatH, z, length, 0.075, depth, rotY, 1.4, 0.010);
+  const seat=monolith?b.cloisterGarthStone:b.cloisterTimber;
+  if(monolith) seat.addBox(x,seatH+.020,z,length,.122,depth+.03,rotY,1.06,.024);
+  else seat.addBox(x,seatH,z,length,.075,depth,rotY,1.4,.010);
   // Twin carved stone slab legs
   for (const s of [-1, 1]) {
     const off = s * (length * 0.36);
     const lx = x + cs * off, lz = z - sn * off;
-    b.cloisterCarved.addBox(lx, seatH * 0.5 - 0.02, lz, 0.14, seatH - 0.04, depth - 0.04, rotY, 1.2, 0.014);
-    b.cloisterCarved.addBox(lx, 0.045, lz, 0.20, 0.09, depth + 0.02, rotY, 1.2, 0.010);
+    if(monolith) {
+      seat.addBox(lx,.045,lz,.27,.09,depth+.01,rotY,1.1,.018);
+      seat.addBox(lx,.2215,lz,.19,.263,depth-.10,rotY,1.02,.022);
+      seat.addBox(lx,.386,lz,.25,.066,depth-.035,rotY,1.11,.012);
+    } else {
+      b.cloisterCarved.addBox(lx, seatH * 0.5 - 0.02, lz, 0.14, seatH - 0.04, depth - 0.04, rotY, 1.2, 0.014);
+      b.cloisterCarved.addBox(lx, 0.045, lz, 0.20, 0.09, depth + 0.02, rotY, 1.2, 0.010);
+    }
   }
   if (colliders) {
     const hx = Math.abs(cs) * (length * 0.5 + 0.04) + Math.abs(sn) * (depth * 0.5 + 0.04);
@@ -661,7 +669,7 @@ function addCloisterBench(b, x, z, length, rotY, colliders) {
 
 /**
  * Build the complete Open-Air Cloister («Открытый Клуатр · Тихие Аркады»).
- * Uses ONLY the 13 bespoke `cloister*` materials + `mats.cloisterWater` (ZERO brass, copper, or candles!).
+ * Uses bespoke `cloister*` materials and rainwater (ZERO brass, copper, or candles!).
  */
 export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
   const C = CLOISTER;
@@ -1134,18 +1142,6 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
   yewBranches.push(...addCloisterYewTree(b, C.GX_W + 1.25, -0.025, C.GZ_S + 0.92, 2.95, rng, colliders)); // SW leaning yew
   yewBranches.push(...addCloisterYewTree(b, C.GX_E - 1.15, -0.025, C.GZ_N - 0.92, 2.45, rng, colliders)); // NE modest yew
 
-  // SE quadrant: weathered octagonal carved-stone monastic sundial with blackened-iron gnomon (Lore #26, ZERO brass!)
-  const sdx = C.CX + 2.38, sdz = C.CZ - 2.12;
-  carved.addLathe(sdx, -0.02, sdz, [
-    [0.42, 0], [0.42, 0.10], [0.30, 0.18], [0.22, 0.26],
-    [0.16, 0.42], [0.145, 0.92], [0.24, 1.04], [0.36, 1.10], [0.36, 1.16],
-  ], 8, { rotY: Math.PI / 8, smooth: false, capTop: true });
-  // Triangular blackened-iron gnomon blade bolted onto the carved stone dial plate
-  iron.addBox(sdx, 1.175, sdz, 0.04, 0.025, 0.30, 0, 0.6, 0.004);
-  iron.addTri([sdx, 1.17, sdz - 0.14], [sdx, 1.17, sdz + 0.14], [sdx, 1.38, sdz + 0.14], [1, 0, 0]);
-  iron.addTri([sdx, 1.17, sdz + 0.14], [sdx, 1.17, sdz - 0.14], [sdx, 1.38, sdz + 0.14], [-1, 0, 0]);
-  colliders.push({ type: 'circle', x: sdx, z: sdz, r: 0.40, tag: 'cloister-sundial' });
-
   // Sunken weathered monastic ledger slabs: chamfered carved-stone bodies with a dedicated
   // engraved-cross ledger texture on the top face (Pass 16 — never a masonry offcut),
   // aligned to their quadrants and sunk into the moss, clear of kerbs, yews and herbs.
@@ -1167,29 +1163,12 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
     );
   }
 
-  // Dark wild wormwood & fern clumps rooted strictly inside the moss (zero glow!)
-  // Dark wild wormwood & fern clumps rooted strictly inside the moss (zero glow!).
-  // Pass 16 placement: every clump keeps >= 0.5 m plan clearance from ledger slabs,
-  // yew trunks, the sundial pedestal, path kerbs and dwarf parapets — no card ever
-  // slices through stone (the old scatter overlapped slabs and the sundial base).
-  const herbSpots = [
-    [-18.90, -20.50, 0.84, 0.52], // NW west strip (sole NW clump: yew + ledger own the rest)
-    [-11.90, -20.48, 0.82, 0.50], // NE east strip, south
-    [-11.92, -19.55, 0.80, 0.48], // NE east strip, north
-    [-18.90, -24.92, 0.86, 0.52], // SW west strip, south
-    [-18.90, -23.95, 0.82, 0.50], // SW west strip, north
-    [-11.90, -24.92, 0.84, 0.50], // SE east strip, south
-    [-11.90, -23.95, 0.82, 0.50], // SE east strip, north
-    [-13.66, -24.90, 0.72, 0.44], // SE south-west corner, clear of the sundial
-  ];
-  for (const [hx, hz, hw, hh] of herbSpots) {
-    addFoliageClump(b.cloisterHerb, hx, -0.045, hz, hw, hh, rng, 3, 0.76, 1.02);
-  }
+  addWildGarth(scene,b,mats,colliders,addFoliageClump,rng);
 
   // =========================================================================
   // 8. AMBULATORY BENCHES & RESTRAINED CORNER IRON LANTERNS (2 lit, 2 unlit)
   // =========================================================================
-  addCloisterBench(b, C.CX - 4.25, C.Z_N - 0.30, 1.56, 0, colliders);
+  addCloisterBench(b, C.CX - 4.25, C.Z_N - 0.33, 1.67, 0, colliders, true);
   addCloisterBench(b, C.CX + 4.25, C.Z_N - 0.30, 1.56, 0, colliders);
   addCloisterBench(b, C.X_W + 0.30, C.CZ - 3.65, 1.48, Math.PI / 2, colliders);
   addCloisterBench(b, C.X_W + 0.30, C.CZ + 3.65, 1.48, Math.PI / 2, colliders);
@@ -1210,14 +1189,14 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
   // =========================================================================
   const lightDefs = [
     // Cold silver-blue open-sky moonlight pouring into the central garth & well
-    { x: C.CX, y: 7.4, z: C.CZ, range: 23.0, r: 0.58, g: 0.70, b: 0.90, base: 3.8, fl: 0.015, sp: 1.4 },
+    { x: C.CX, y: 7.4, z: C.CZ, range: 23.0, r: 0.76, g: 0.80, b: 0.88, base: 3.12, fl: 0.015, sp: 1.4 },
     // Soft pale moonlight bounce across the South viewing loggia
-    { x: C.CX, y: 3.4, z: C.Z_S + 1.0, range: 13.5, r: 0.52, g: 0.65, b: 0.86, base: 2.0, fl: 0.015, sp: 1.2 },
+    { x: C.CX, y: 3.4, z: C.Z_S + 1.0, range: 13.5, r: 0.65, g: 0.71, b: 0.82, base: 1.64, fl: 0.015, sp: 1.2 },
     // Cool transitional spill in the East portal throat linking Conservatory & Cloister
     { x: tMidX, y: 2.85, z: C.CZ, range: 9.5, r: 0.64, g: 0.74, b: 0.82, base: 1.9, fl: 0.025, sp: 1.8 },
     // 2 muted warm-pale oil-lantern pools (NE & SW corners) contrasting gently with the cold moon
-    { x: (C.X_E + C.GX_E) * 0.5, y: 2.82, z: (C.Z_N + C.GZ_N) * 0.5, range: 9.2, r: 0.92, g: 0.72, b: 0.46, base: 1.95, fl: 0.08, sp: 5.8 },
-    { x: (C.X_W + C.GX_W) * 0.5, y: 2.82, z: (C.Z_S + C.GZ_S) * 0.5, range: 9.2, r: 0.92, g: 0.72, b: 0.46, base: 1.85, fl: 0.08, sp: 6.2 },
+    { x: (C.X_E + C.GX_E) * 0.5, y: 2.82, z: (C.Z_N + C.GZ_N) * 0.5, range: 7.2, r: 1.00, g: 0.70, b: 0.40, base: 2.30, fl: 0.08, sp: 5.8 },
+    { x: (C.X_W + C.GX_W) * 0.5, y: 2.82, z: (C.Z_S + C.GZ_S) * 0.5, range: 7.2, r: 1.00, g: 0.70, b: 0.40, base: 2.16, fl: 0.08, sp: 6.2 },
     // Pale austere highlight on the West Memorial Niche
     { x: C.X_W + 0.85, y: 2.15, z: C.CZ, range: 7.8, r: 0.60, g: 0.68, b: 0.82, base: 1.55, fl: 0.015, sp: 1.6 },
   ].map((l, i) => ({ ...l, intensity: l.base, phase: 4.1 + i * 2.17 }));

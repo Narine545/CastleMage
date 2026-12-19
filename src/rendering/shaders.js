@@ -1,3 +1,4 @@
+import { CLOISTER as C } from '../world/cloisterState.js';
 import { NECROPOLIS_CRYPT_BAYS } from '../world/necropolisState.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
 
@@ -206,8 +207,17 @@ float burialContact(vec3 p, vec3 n) {
 }
 
 ${SKY_CLOUD_GLSL}
+float cloisterSkyMask(vec3 wp) {
+  return smoothstep(${(C.X_W-.5).toFixed(2)}, ${C.X_W.toFixed(2)}, wp.x)
+    * (1.0-smoothstep(${C.X_E.toFixed(2)}, ${(C.THROAT_X1-.32).toFixed(2)},wp.x))
+    * smoothstep(${(C.Z_S-.42).toFixed(2)}, ${C.Z_S.toFixed(2)}, wp.z)
+    * (1.0-smoothstep(${C.Z_N.toFixed(2)}, ${(C.Z_N+.38).toFixed(2)},wp.z))
+    * smoothstep(-.86,-.08,wp.y);
+}
+
 vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, float rimStrength) {
   // Hemisphere ambient with baked vertex AO
+  float cloisterSky=cloisterSkyMask(wp);
   float hemi = N.y * 0.5 + 0.5;
   vec3 ambient = mix(uAmbientGround, uAmbientSky, hemi) * ao;
 
@@ -230,6 +240,7 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   ambient = mix(ambient, ambient * vec3(1.24, 0.98, 0.76), greatT * 0.78);
   ambient = mix(ambient, ambient * vec3(0.68, 0.80, 0.74), cryptT * 0.88);
   ambient = mix(ambient, ambient * vec3(0.72, 0.77, 0.87), necroT * 0.88);
+  ambient=mix(ambient,mix(vec3(.113,.111,.103),vec3(.204,.216,.240),hemi)*ao,cloisterSky*.88);
   vec3 Lmoon = normalize(mix(-uMoonDir, vec3(0.08, 0.92, -0.38), clamp(consT * 0.65 + viaT * 0.45 + obsT * 0.35, 0.0, 0.8)));
   float ndlM = dot(N, Lmoon);
   float wrapM = clamp(ndlM * 0.65 + 0.35, 0.0, 1.0);
@@ -265,6 +276,7 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   moonTint = mix(moonTint, vec3(0.72, 0.66, 0.98), obsT * 0.62);
   moonTint = mix(moonTint, vec3(0.96, 0.72, 0.48), greatT * 0.55);
   moonTint = mix(moonTint, vec3(0.52, 0.66, 0.58), cryptT * 0.72);
+  moonTint=mix(moonTint,vec3(.68,.71,.77),cloisterSky*.91);
   vec3 diffuse = moonTint * wrapM * moonVis * (0.48 + 0.52 * ao);
 
   // Subtle projected stained-glass moonlight caustics/patterns
@@ -302,7 +314,7 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
 
   // Subtle Fresnel rim from cold moonlight so carved silhouettes pop cleanly
   float fres = pow(1.0 - max(dot(N, V), 0.0), 3.4);
-  vec3 rim = vec3(0.11, 0.17, 0.28) * fres * (0.25 + 0.75 * moonVis) * ao * (1.0-.82*shelter);
+  vec3 rim = mix(vec3(0.11,0.17,0.28),vec3(.126,.148,.181),cloisterSky) * fres * (0.25 + 0.75 * moonVis) * ao * (1.0-.82*shelter);
 
   vec3 col = albedo * (ambient + diffuse) + spec * uSpecStrength * specMask + rim * rimStrength * (0.4 + 0.6 * specMask);
   col += albedo * uEmissiveTint * uEmissiveGain;
@@ -362,6 +374,9 @@ vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
   float bottomMist=.064*exp(-max(wp.y+15.66,0.)*.84)*mistDist;
   mistF=mix(mistF,bottomMist,machine);
   mistTint=mix(mistTint,vec3(.12,.108,.097),machine);
+  float cloisterAir=cloisterSkyMask(wp);
+  fogTint=mix(fogTint,vec3(.092,.108,.127),cloisterAir*.62);
+  mistF*=1.-cloisterAir*.52;
   col = mix(col, fogTint, fogF);
   col = mix(col, mistTint, mistF);
   if(wp.y < -7.35) {

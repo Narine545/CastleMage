@@ -7,20 +7,17 @@ const HIGH=1.085, LOW=.065, BAIL=.345;
 export const WELL_WATER_Y=.38;
 export const WELL_BUCKET_RIM=.245;
 const FILL_Y=.215;
-const LOWER_DURATION=2.1, LIFT_START=2.65;
-export const WELL_DURATION=5.6;
+export const WELL_LOWER_TIME=2.1, WELL_RAISE_TIME=2.95;
 const contact=(HIGH-WELL_WATER_Y)/(HIGH-LOW);
 // Inverse of the smoothstep used for lowering: splash on first contact.
-export const WELL_SPLASH=LOWER_DURATION*(.5-Math.sin(Math.asin(1-2*contact)/3));
+export const WELL_SPLASH=WELL_LOWER_TIME*(.5-Math.sin(Math.asin(1-2*contact)/3));
 const ease=t=>{ const k=Math.max(0,Math.min(1,t)); return k*k*(3-2*k); };
 
-export function wellPose(t) {
-  const lower=ease(t/LOWER_DURATION), raise=ease((t-LIFT_START)/(WELL_DURATION-LIFT_START));
-  const drop=(HIGH-LOW)*(lower-raise);
-  const bucketY=HIGH-drop;
-  const filled=t>=LOWER_DURATION;
-  return { bucketY, drumAngle:-drop/DRUM, splashAge:t-WELL_SPLASH,
-    filled, waterVisible:filled && bucketY+FILL_Y>WELL_WATER_Y };
+export function wellPose(phase,elapsed=0) {
+  const paid=phase==='lowering'?ease(elapsed/WELL_LOWER_TIME):phase==='lowered'?1:
+    phase==='raising'?1-ease(elapsed/WELL_RAISE_TIME):0;
+  const drop=(HIGH-LOW)*paid;
+  return { bucketY:HIGH-drop, drumAngle:-drop/DRUM };
 }
 
 export function addWellWaterSurface(builder,x,y,z,radius,sides,rotation=0) {
@@ -76,29 +73,36 @@ export function buildCloisterWell(scene,mats) {
     }),.011,{sides:7,smooth:true});
   });
 
-  let now=0,start=null,audio=null,nextEvent=0,hasWater=false;
-  const beats=[[.03,'crank'],[.67,'crank'],[1.25,'crank'],[WELL_SPLASH,'splash'],[2.67,'crank'],[3.24,'crank'],[4.01,'crank'],[4.78,'crank']];
+  let now=0,start=0,phase='raised',audio=null,nextEvent=0,hasWater=false,splashAt=-Infinity;
+  const beats={lowering:[[.03,'crank'],[.67,'crank'],[1.25,'crank'],[WELL_SPLASH,'splash']],
+    raising:[[.03,'crank'],[.59,'crank'],[1.36,'crank'],[2.13,'crank']]};
+  const idle=()=>phase==='raised'||phase==='lowered';
   const action={id:'cloister_well_crank', x:C.WELL_X+.25,y:1.67,z:C.WELL_Z+CRANK_Z+.10,radius:1.75,maxDy:.85,
-    prompt:'ПОВЕРНУТЬ РУКОЯТЬ КОЛОДЦА',isEnabled:()=>start===null,
-    activate({audio:sound}={}) { if(start===null) {start=now;audio=sound;nextEvent=0;} }};
+    prompt:()=>phase==='lowered'?'ПОДНЯТЬ ВЕДРО':'ОПУСТИТЬ ВЕДРО',isEnabled:idle,
+    activate({audio:sound}={}) {
+      if(!idle()) return;
+      phase=phase==='raised'?'lowering':'raising';start=now;audio=sound;nextEvent=0;
+    }};
   function update(time) {
     now=time;
-    const t=start===null?0:time-start, p=wellPose(t);
+    const t=time-start;
+    if(!idle()) {
+      const events=beats[phase];
+      while(nextEvent<events.length&&t>=events[nextEvent][0]) {
+        const [at,sound]=events[nextEvent++];
+        if(sound==='splash') splashAt=start+at;
+        if(t-at<.28) audio?.playCloisterWell?.(sound);
+      }
+      if(phase==='lowering'&&t>=WELL_LOWER_TIME) { phase='lowered';hasWater=true;audio=null; }
+      else if(phase==='raising'&&t>=WELL_RAISE_TIME) { phase='raised';audio=null; }
+    }
+    const p=wellPose(phase,t);
     shaft.rotation.z=p.drumAngle;
     bucket.position.set(DRUM,p.bucketY,0);
     rope.scaling.y=AXLE-p.bucketY-BAIL;
-    if (start!==null && p.filled) hasWater=true;
-    // A full bucket keeps its water at rest; the next immersion joins it
-    // to the well surface before it emerges again.
-    contents.setEnabled(hasWater && (start===null || p.waterVisible ||
-      (t<LOWER_DURATION && p.bucketY+FILL_Y>WELL_WATER_Y)));
-    mats.cloisterWater?.setFloat('uWellRippleAge',start===null || t>=WELL_DURATION?99:p.splashAge);
-    if(start===null) return;
-    while(nextEvent<beats.length&&t>=beats[nextEvent][0]) {
-      const [at,sound]=beats[nextEvent++];
-      if(t-at<.24) audio?.playCloisterWell?.(sound);
-    }
-    if(t>=WELL_DURATION) {start=null;audio=null;}
+    contents.setEnabled(hasWater&&p.bucketY+FILL_Y>WELL_WATER_Y);
+    const rippleAge=time-splashAt;
+    mats.cloisterWater?.setFloat('uWellRippleAge',rippleAge<1.2?rippleAge:99);
   }
   update(0);
   return {action,update};
