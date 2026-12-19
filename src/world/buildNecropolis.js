@@ -176,7 +176,6 @@ function stair(b,lights,lanterns) {
   lamp(lights,x-1.51,1.88,a.z1+.21,3.1);
   lamp(lights,22.4,0.44,-17.3,3.3);
   lamp(lights,24.75,y+1.52,l.z1-.26,4.1);
-  lamp(lights,27.3,FLOOR+3.4,-28.5,3.6,true);
 }
 
 // A fully closed pitched roof. Use real depth for the silhouettes because
@@ -402,7 +401,6 @@ function crypt(b,c,lights) {
     masonry(b.necroStone,last,x-r,N.COURT_MIN_Z,back,FLOOR,top,0);
     collision(c,last,x-r,N.COURT_MIN_Z,front,'crypt-pier');
     barrel(b,x,r,N.COURT_MIN_Z,back,spring,h);
-    lamp(lights,x,FLOOR+2.35,-49,2.5,true);
     last=x+r;
   }
   masonry(b.necroStone,last,N.COURT_MAX_X,N.COURT_MIN_Z,back,FLOOR,top,0);
@@ -475,8 +473,5 @@ export function buildNecropolis(b, colliders, lanternAnchors, candleSpots=[]) {
   court(b,colliders,lightDefs,lanternAnchors,candleSpots);
   crypt(b,colliders,lightDefs);
   NECROPOLIS_FIRES.forEach(([x,z],i)=>addBrazier(b,colliders,brazierSpots,lightDefs,x,z,1.2+2.5*i));
-  lamp(lightDefs,10,FLOOR+2.1,-40.2,4.2);
-  lamp(lightDefs,33.9,FLOOR+3.6,-37.8,4.5,true);
-  lamp(lightDefs,23.5,FLOOR+4.5,-46,6.2,true);
   return {lightDefs,brazierSpots};
 }
