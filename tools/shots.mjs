@@ -52,6 +52,7 @@ const VIEWPOINTS = [
   { slug: '53-counterweight-tunnel', pos: [-45.48,1.11,-26.8], target: [-46.18,-.2,-34.6] },
   { slug: '54-counterweight-brake', pos: [-50.85,-4.71,-54.15], target: [-52.45,-5.2,-54.45] },
   { slug: '55-counterweight-service-door', pos: [-44.52,-9.41,-54.12], target: [-46.28,-10.12,-56.1], lower: true },
+  { slug: '56-counterweight-torch', pos: [-50.40,-4.71,-53.10], target: [-52.83,-5.08,-53.52], torch: true },
   { slug: '13-scriptorium-press', pos: [-9.5, 1.65, 6.8], target: [-12.25, 1.5, 3.85] },
   { slug: '14-necropolis-portal', pos: [23.1, 1.65, -10.94], target: [22.25, 1.95, -15.3] },
   { slug: '15-necropolis-landing', pos: [23.4, -1.59, -20.46], target: [27.55, -3.8, -31.2] },
@@ -127,7 +128,7 @@ async function main() {
   const outDir = path.resolve(args.out);
   fs.mkdirSync(outDir, { recursive: true });
 
-  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.encounter && !v.docked && !v.lower && v.slug !== '31-armillary');
+  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.encounter && !v.docked && !v.lower && !v.torch && v.slug !== '31-armillary');
   if (viewpoints.length === 0) {
     console.error('No viewpoints match --only filter.');
     process.exit(2);
@@ -249,7 +250,7 @@ async function main() {
         console.log('Brake activated with E; bridge seated and collision traversal checked.');
       }
       if (vp.lower) {
-        await page.evaluate(() => window.__CM_DEBUG__.pose([-44.64,-4.71,-53.63],[-43.86,-5.23,-53.03]));
+        await page.evaluate(() => window.__CM_DEBUG__.pose([-44.64,-4.71,-53.63],[-43.86,-5.10,-53.03]));
         await page.waitForFunction(() => document.body.innerText.includes('СПУСТИТЬСЯ НА ПОДЪЁМНИКЕ'), {timeout: 25000});
         await page.keyboard.press('e');
         await page.waitForFunction(() => window.__CM_DEBUG__.controller.movementLayer?.zone().includes('СЛУЖЕБНЫЙ ЯРУС'), {timeout: 60000});
@@ -262,6 +263,11 @@ async function main() {
         console.log('Rode the lift down with E and verified access to the service landing.');
       }
       await page.evaluate((p, t) => window.__CM_DEBUG__.pose(p, t), vp.pos, vp.target);
+      if (vp.torch) {
+        await page.keyboard.press('t');
+        const on=await page.$eval('#torch-btn', el=>el.getAttribute('aria-pressed'));
+        if(on!=='true') throw new Error('Carried torch did not switch on');
+      }
       if (vp.encounter) {
         // Check the real crosshair ray, ward phase and scene/UI integration.
         await page.evaluate(() => {
@@ -305,6 +311,11 @@ async function main() {
         return `${c.posX.toFixed(2)},${c.posZ.toFixed(2)}`;
       });
       console.log(`  saved ${vp.slug}.png  (controller ${pos})`);
+      if(vp.torch) {
+        await page.keyboard.press('t');
+        const off=await page.$eval('#torch-btn',el=>el.getAttribute('aria-pressed'));
+        if(off!=='false') throw new Error('Carried torch did not switch off');
+      }
     }
 
     const stats = await page.evaluate(() => window.__CASTLE_STATS__ || null);

@@ -9,6 +9,7 @@ import { WalkController } from './gameplay/controller.js';
 import { findNearestTarget } from './gameplay/proximity.js';
 import { GRAPHICS_PREFS_KEY, parseGraphicsPreferences } from './rendering/graphicsPreferences.js';
 import { RetroPipeline } from './rendering/retroPost.js';
+import { buildPlayerTorch } from './world/buildPlayerTorch.js';
 import { buildKeeperEncounter } from './world/buildKeeperEncounter.js';
 import { buildCastleScene, getZoneName } from './world/buildScene.js';
 import { isPointInCloister, isPointInCloisterGarth } from './world/cloisterState.js';
@@ -38,6 +39,15 @@ function boot() {
 
   // Build world
   const world = buildCastleScene(scene);
+  const torch=buildPlayerTorch(scene,camera,world.matLib.mats);
+  const torchBtn=$('torch-btn');
+  let torchOn=false;
+  function toggleTorch() {
+    torchOn=!torchOn;
+    torch.setEnabled(torchOn);
+    torchBtn.setAttribute('aria-pressed',String(torchOn));
+  }
+  torchBtn.addEventListener('click',()=>{if(playing&&!activeLore)toggleTorch();});
   const params = new URLSearchParams(window.location.search);
   // Park the prototype; the normal game remains a peaceful architectural walk.
   const encounter = params.has('debug') && params.get('keeper') === '1'
@@ -311,6 +321,8 @@ function boot() {
     } else if (e.code === 'KeyV' && !activeLore) {
       presetIndex = (presetIndex + 1) % RETRO_PRESETS.length;
       updatePreset();
+    } else if (e.code === 'KeyT' && !e.repeat && playing && !activeLore) {
+      toggleTorch();
     } else if (e.code === 'KeyM' && !activeLore) {
       toggleAudio();
     } else if ((e.code === 'Enter' || e.code === 'Space') && !playing && !intro.hidden) {
@@ -361,7 +373,7 @@ function boot() {
 
     pulseBoost = Math.max(0, pulseBoost - dt * 0.45);
     controller.update(t, dt);
-    const worldEvents = world.update(t, dt, camera.position, pulseBoost) || [];
+    const worldEvents = world.update(t, dt, camera.position, pulseBoost, torch.update(t)) || [];
     for (const event of worldEvents) {
       if (event === 'press-print') audio.playScriptorium('page');
       if (event === 'archive-open') {

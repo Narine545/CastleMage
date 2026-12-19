@@ -1,3 +1,4 @@
+import { buildCounterweightProps } from './counterweightProps.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 import { buildCounterweightTunnel } from './buildCounterweightTunnel.js';
@@ -22,7 +23,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   const wellDeck=-C.DROP-C.LIFT_TRAVEL, rear=END+1.48, front=LANDING;
   const zBridge=(rear+front)/2, halfDeck=(front-rear)/2, zWeight=-33.2;
   for (const s of [-1,1]) box(wall,s*(HW+.48),(roof+base)/2,mid,.96,roof-base,depth,2.2);
-  const doorwayTop=wellDeck+2.035, doorwayW=.93;
+  const doorH=2.42, doorwayTop=wellDeck+doorH, doorwayW=.93;
   const backWidth=HW+.96-doorwayW;
   for(const s of [-1,1]) box(wall,s*(doorwayW+backWidth*.5),(roof+base)*.5,END-.48,backWidth,roof-base,.96,2.2);
   box(wall,0,(roof+doorwayTop)*.5,END-.48,doorwayW*2,roof-doorwayTop,.96,2.2);
@@ -44,7 +45,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   // The blind end is braced across the bridge guides and finished with
   // courses of dressed blocks at the beam seats.
   for(const x of [-4.1,4.1]) box(b.cwRibs,x,(roof+base)/2,END+.17,.86,roof-base,.34,2.3);
-  const cap=wellDeck+2.365;
+  const cap=doorwayTop+.33;
   box(b.cwRibs,0,(roof+cap)*.5,END+.17,.86,roof-cap,.34,2.3);
   for(const y of [-1.7,5.5]) box(b.cwRibs,0,y,END+.07,2*HW,.32,.14,2.1);
   for(const s of [-1,1]) box(b.cwRibs,s*(HW+1.17)*.5,wellDeck,END+.07,HW-1.17,.28,.14,2.1);
@@ -144,10 +145,41 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
     rail(-3.85,3.85,halfDeck-.045);
     rail(-3.85,-1.21,-halfDeck+.045); rail(1.21,3.85,-halfDeck+.045);
   });
-  moving(bridge,'cw-onboard-control',mats.cwGuide,g=>{
-    g.addBox(2.30,.46,halfDeck-.23,.16,.92,.19,0,.7,.018);
-    g.addBox(2.30,.94,halfDeck-.23,.33,.17,.29,0,.55,.021);
-    g.addStrut([2.3,.99,halfDeck-.24],[2.37,1.22,halfDeck-.33],.032,.027,9,.54);
+  const controlX=2.30, controlZ=halfDeck-.23, hoistEyeY=.26;
+  moving(bridge,'cw-cable-deck-anchors',mats.cwGuide,g=>{
+    for(const x of [-3.12,3.12]) {
+      // The U-shaped eye is riveted into a saddle which spans two cross
+      // beams, not simply modelled as a wire stopping above the planks.
+      g.addBox(x,.028,0,.34,.056,.66,0,.61,.017);
+      g.addBox(x,-.224,0,.26,.138,1.4,0,.67,.017);
+      g.addSweptTube(Array.from({length:17},(_,i)=>{
+        const a=i*Math.PI/16;return [x+.105*Math.cos(a),.069+.151*Math.sin(a),0];
+      }),.027,{sides:9,smooth:true});
+      g.addStrut([x,.186,0],[x,hoistEyeY+.056,0],.048,.035,10,.52);
+      for(const dx of [-.116,.116]) for(const z of [-.239,.239])
+        g.addLathe(x+dx,.054,z,[[.029,0],[.026,.023]],6);
+    }
+  });
+  moving(bridge,'cw-onboard-control-saddle',mats.cwGuide,g=>{
+    g.addBox(controlX,.035,controlZ,.31,.070,.35,0,.64,.02);
+    g.addBox(controlX,.46,controlZ,.14,.83,.14,0,.69,.024);
+    g.addStrut([controlX,.32,controlZ],[controlX+.10,.66,halfDeck-.049],.035,.037,8,.56);
+    g.addStrut([controlX,.64,controlZ],[controlX,.64,halfDeck-.052],.043,.043,8,.50);
+    g.addBox(controlX,.905,controlZ,.31,.17,.24,0,.53,.025);
+    for(const s of [-1,1]) {
+      g.addBox(controlX+s*.084,1.022,controlZ,.034,.13,.20,0,.48,.012);
+      for(const z of [-.105,.105]) g.addLathe(controlX+s*.106,.068,controlZ+z,[[.027,0],[.021,.019]],6);
+    }
+  });
+  const onboardLever=new TransformNode('cw-onboard-lever-pivot',scene);
+  onboardLever.parent=bridge;onboardLever.position.set(controlX,1.025,controlZ);
+  moving(onboardLever,'cw-onboard-cranked-lever',mats.cwGuide,g=>{
+    g.addStrut([-.106,0,0],[.106,0,0],.041,.041,10,.57);
+    g.addSweptTube([[0,0,0],[0,.092,0],[0,.207,-.064],[0,.252,-.064]],.024,{sides:10,smooth:true});
+  });
+  moving(onboardLever,'cw-onboard-turned-grip',mats.cwOak,g=>{
+    g.addStrut([-.086,.25,-.064],[.086,.25,-.064],.041,.041,12,.44);
+    for(const x of [-.090,.078]) g.addStrut([x,.25,-.064],[x+.012,.25,-.064],.046,.046,10,.42);
   });
   moving(weight,'cw-granite-ballast',mats.cwBallast,g=>{
     for(let i=0;i<4;i++) g.addBox(0,-.89+i*.60,0,3.0,.584,2.05,0,1.48,.04);
@@ -290,11 +322,11 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
       box(oak,s*3.06,base+.045,-34.7+dz,.90,.09,.67,.75);
     }
   }
-  box(b.cwRibs,0,wellDeck+2.20,END+.114,2.29,.33,.22,1.08);
-  for(const s of [-1,1]) box(b.cwRibs,s*1.04,wellDeck+1.03,END+.107,.23,2.06,.215,1.07);
+  box(b.cwRibs,0,doorwayTop+.165,END+.114,2.29,.33,.22,1.08);
+  for(const s of [-1,1]) box(b.cwRibs,s*1.04,wellDeck+doorH*.5,END+.107,.23,doorH,.215,1.07);
   const doorFace=END-.47;
-  box(service,0,wellDeck+1.02,doorFace,1.86,2.04,.034,1.2);
-  for(const y of [.27,1.54]) {
+  box(service,0,wellDeck+doorH*.5,doorFace,1.855,doorH-.013,.034,1.2);
+  for(const y of [.31,1.90]) {
     box(guide,0,wellDeck+y,doorFace+.038,1.79,.105,.046,.67);
     for(const x of [-.76,-.37,.37,.76]) bronze.addStrut([X+x,wellDeck+y,doorFace+.057],[X+x,wellDeck+y,doorFace+.071],.023,.017,8,.49);
   }
@@ -311,27 +343,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   box(guide,-2.72,wellDeck+.48,END+.27,.23,.96,.22,.81);
   box(bronze,-2.72,wellDeck+1,END+.285,.30,.20,.26,.67);
   box(iron,-2.72,wellDeck+1.035,END+.431,.105,.083,.036,.44);
-  // Service furniture remains against the masonry, outside the clear stairs.
-  for(const s of [-1,1]) {
-    const x=s*(HW-.48);
-    box(service,x,.52,-23.94,.69,1.04,1.7,1.03);
-    for(const dz of [-.64,.64]) box(guide,x,.51,-23.94+dz,.722,1.06,.10,.61);
-    for(const dy of [.25,.58,.87]) box(oak,x-s*.349,dy,-23.94,.036,.15,1.63,.95);
-    for(const dz of [-.27,.32]) {
-      const px=x-s*.08,z=-23.94+dz;
-      iron.addStrut([X+px,1.06,z],[X+px+.29,1.07,z+.32],.026,.026,8,.55);
-      bronze.addStrut([X+px+.23,1.07,z+.27],[X+px+.34,1.07,z+.39],.045,.045,8,.58);
-    }
-    colliders.push(hit(x-.37,x+.37,-24.82,-23.06));
-    // Repair irons stored on hooked pegboards at the lower landing.
-    box(service,s*(HW-.095),-C.DROP+1.12,-41.24,.18,.96,1.30,1.0);
-    for(const [dz,h] of [[-.42,.65],[-.06,.49],[.34,.71]]) {
-      const z=-41.24+dz, px=X+s*(HW-.24);
-      guide.addStrut([px,-C.DROP+1.36,z],[px,-C.DROP+1.36-h,z+.16],.028,.022,9,.63);
-      guide.addStrut([px,-C.DROP+1.36-h,z+.07],[px,-C.DROP+1.36-h,z+.26],.044,.044,8,.62);
-      box(bronze,s*(HW-.182),-C.DROP+1.38,z,.16,.073,.079,.59);
-    }
-  }
+  buildCounterweightProps({b,box,hit,colliders,X,HW,drop:C.DROP});
 
   // Chamber plans are kept in their own datum; the tunnel stays in world
   // coordinates so the old Hall portal is unmodified.
@@ -382,7 +394,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   const action={id:'counterweight_brake',x:X+lx+.12,y:C.Y_SHIFT-C.DROP+1.18,z:lz+C.Z_SHIFT,radius:1.75,maxDy:.83,
     prompt:()=>atTop?'ОПУСТИТЬ МОСТ':'ПОДНЯТЬ МОСТ',isEnabled:()=>!trip,activate:ctx=>begin(ctx)};
   const board={id:'counterweight_ride',x:X+2.30,z:zWorld+halfDeck-.23,
-    getY:()=>bridgeY+C.Y_SHIFT+1.13,radius:1.95,maxDy:.92,
+    getY:()=>bridgeY+C.Y_SHIFT+1.26,radius:1.95,maxDy:.92,
     prompt:()=>atTop?'СПУСТИТЬСЯ НА ПОДЪЁМНИКЕ':'ПОДНЯТЬСЯ НА ПОДЪЁМНИКЕ',
     isEnabled:p=>!trip && !!p && Math.abs(p.x-X)<INNER-.27 && p.z>rearWorld+.04 && p.z<front+C.Z_SHIFT-.08,
     activate:ctx=>{if(board.isEnabled(ctx?.player))begin(ctx,true);}};
@@ -413,9 +425,10 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
     bridgeY=pose.bridgeY;
     bridge.position.y=bridgeY;weight.position.y=pose.weightY;
     axle.rotation.x=(bridgeY-wellDeck)/.61;
+    onboardLever.rotation.x=(bridgeY-wellDeck)/C.LIFT_TRAVEL*.87-.46;
     lever.rotation.z=pose.bridgeY>wellDeck+.02?.50:-.48;
     for(const {line,pulley,ballast} of cables) {
-      line.scaling.y=axisY+.30-(ballast?pose.weightY+1.48:bridgeY+.23);
+      line.scaling.y=axisY+.30-(ballast?pose.weightY+1.48:bridgeY+hoistEyeY);
       pulley.rotation.x=(ballast?1:-1)*(bridgeY-wellDeck)/.31;
     }
     for(const roller of rollers) roller.rotation.x=(roller.position.z<0?1:-1)*(4.5-pose.weightY)/.063;

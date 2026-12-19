@@ -36,13 +36,25 @@ test('Brake moves carriage and bridge in opposite directions, only opens crossin
     const colliders=[], device=buildCounterweight(scene,b,{},colliders,[]);
     const gap=colliders.find(c=>c.tag==='counterweight-undocked');
     const bridge=scene.getTransformNodeByName('cw-lift-deck'), weight=scene.getTransformNodeByName('cw-ballast-carriage');
+    const deckLines=scene.transformNodes.filter(n=>n.name==='cw-running-line'&&Math.abs(Math.abs(n.position.x-CW.X)-3.12)<1e-6);
+    const checkAnchors=()=>{
+      const eye=scene.getMeshByName('cw-cable-deck-anchors');
+      assert.equal(eye.parent,bridge);
+      assert.equal(deckLines.length,2);
+      for(const line of deckLines) {
+        assert.ok(Math.abs(line.position.y-line.scaling.y-bridge.position.y-.26)<1e-8);
+        assert.ok(Math.abs(line.position.z-bridge.position.z)<1e-8);
+      }
+    };
     const weightStart=weight.position.y;
+    checkAnchors();
     assert.ok(gap.enabled);
     assert.equal(bridge.position.y,counterweightPose(0).bridgeY);
     device.update(9);
     device.action.activate();
     assert.equal(device.action.isEnabled(),false);
     device.update(9+CW.SECONDS*.5);
+    checkAnchors();
     assert.ok(gap.enabled && bridge.position.y>-CW.DROP-CW.LIFT_TRAVEL && weight.position.y<weightStart);
     device.update(9+CW.SECONDS+.2);
     assert.ok(gap.enabled);
@@ -59,6 +71,7 @@ test('Brake moves carriage and bridge in opposite directions, only opens crossin
     device.update(9+2*CW.SECONDS+1.3);
     assert.equal(bridge.position.y,-CW.DROP-CW.LIFT_TRAVEL);
     assert.ok(gap.enabled);
+    checkAnchors();
     assert.equal(controller.movementLayer.floor(),-CW.DROP-CW.LIFT_TRAVEL+CW.Y_SHIFT);
     assert.equal(controller.movementLayer.riding,undefined);
     ride.activate({player,controller});

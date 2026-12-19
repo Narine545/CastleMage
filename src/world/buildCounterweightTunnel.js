@@ -35,6 +35,9 @@ export function buildCounterweightTunnel(b,colliders,addLamp) {
     const width=C.HW-w;
     tunnel.addBox(X+s*(w+width*.5),(roof+base)*.5,exit+.24,width,roof-base,.48,0,2.3,0);
   }
+  // Retain the vault below the entry floor: previously this central panel
+  // was missing, exposing sky from the bottom of the moving lift.
+  tunnel.addBox(X,(base+drop)*.5,exit+.24,2*w,drop-base,.48,0,2.15,0);
   const face=(x,y,z)=>[X+x,y+drop,z];
   for(const [z,s] of [[exit, -1],[exit+.48,1]]) {
     for(let i=0;i<arch.length-1;i++) {

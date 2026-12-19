@@ -5,7 +5,7 @@ import { GeoBuilder } from '../utils/geoBuilder.js';
 /**
  * Append a crossed pair of upright quad tongues for a 3D volumetric-looking candle/hearth flame.
  */
-function addFlameCross(gb, x, y, z, w, h, phase) {
+export function addFlameCross(gb, x, y, z, w, h, phase) {
   const hw = w * 0.5;
   const emitQuad = (pts) => {
     const base = gb.vertexCount;
