@@ -179,6 +179,26 @@ function stair(b,lights,lanterns) {
   lamp(lights,27.3,FLOOR+3.4,-28.5,3.6,true);
 }
 
+// A fully closed pitched roof. Use real depth for the silhouettes because
+// both the stair and the viaduct overlook the roofs from oblique angles.
+function pitchedRoof(b,x0,x1,z0,z1,eave,ridge) {
+  const x=(x0+x1)/2;
+  for(const xx of [x0,x1]) {
+    const run=Math.hypot(xx-x,ridge-eave);
+    b.necroCopper.addQuad([xx,eave,z0],[xx,eave,z1],[x,ridge,z1],[x,ridge,z0],
+      [(ridge-eave)*Math.sign(xx-x),Math.abs(xx-x),0],
+      [[0,0],[(z1-z0)/2.8,0],[(z1-z0)/2.8,run/2.8],[0,run/2.8]]);
+  }
+  for(const [z,n] of [[z0,-1],[z1,1]])
+    b.necroStone.addTri([x0,eave,z],[x1,eave,z],[x,ridge,z],[0,0,n],[[x0/TILE,eave/TILE],[x1/TILE,eave/TILE],[x/TILE,ridge/TILE]]);
+}
+
+// Recessed carved fascia follows the actual wall plane, replacing its upper
+// strip rather than overlaying it. Align the ivy horizontally along the run.
+function frieze(b,p,n,length) {
+  b.necroFrieze.addQuad(...p,n,[[0,.29],[length/2.1,.29],[length/2.1,.69],[0,.69]]);
+}
+
 function arcade(b,c,x,z0,z1,side) {
   const bay=(z1-z0)/4, spring=FLOOR+2.22, top=FLOOR+3.87;
   const front=x-side*.40, back=x+side*.40;
@@ -196,8 +216,10 @@ function arcade(b,c,x,z0,z1,side) {
   // barrel ends AT the wall rather than piercing the arch or a separate rib.
   barrel(b,mid,hw,start,end,soffit,.72);
   const roof=soffit+.91;
-  paving(b.necroSlate,Math.min(front,outer),Math.max(front,outer),start,end,roof);
-  quad(b.necroStone,[[front,top,start],[front,top,end],[front,roof,end],[front,roof,start]],[-side,0,0],[[start,top],[end,top],[end,roof],[start,roof]]);
+  pitchedRoof(b,Math.min(front,outer),Math.max(front,outer),start,end,roof,roof+1.55);
+  const band=roof-.30;
+  quad(b.necroStone,[[front,top,start],[front,top,end],[front,band,end],[front,band,start]],[-side,0,0],[[start,top],[end,top],[end,band],[start,band]]);
+  frieze(b,[[front,band,start],[front,band,end],[front,roof,end],[front,roof,start]],[-side,0,0],end-start);
   for(const [z,sign] of [[start,-1],[end,1]]) {
     for(let i=0;i<24;i++) {
       const p=j=>[mid+hw*Math.cos(j*PI/24),soffit+.72*Math.sin(j*PI/24),z];
@@ -314,7 +336,7 @@ function bellShrine(b,c) {
   }
   for(const s of [-1,1]) {
     const zz=z+s*.70;
-    quad(b.necroSlate,[[x0,e,zz],[x1,e,zz],[x1,r,z],[x0,r,z]],[0,1,0],[[0,0],[3.32,0],[3.32,.95],[0,.95]]);
+    quad(b.necroCopper,[[x0,e,zz],[x1,e,zz],[x1,r,z],[x0,r,z]],[0,1,0],[[0,0],[3.32,0],[3.32,.95],[0,.95]]);
     quad(b.necroStone,[[x0,head,zz],[x1,head,zz],[x1,e,zz],[x0,e,zz]],[0,0,s],[[0,0],[3.32,0],[3.32,e-head],[0,e-head]]);
   }
   quad(b.necroStone,[[x0,head,z0],[x1,head,z0],[x1,head,z1],[x0,head,z1]],[0,-1,0],[[0,0],[3.32,0],[3.32,1.4],[0,1.4]]);
@@ -343,30 +365,32 @@ function crypt(b,c,lights) {
   collision(c,last,N.COURT_MAX_X,N.COURT_MIN_Z,front,'crypt-pier');
   // One continuous cornice, not individual roof blocks that leave seams.
   masonry(b.necroSlate,N.COURT_MIN_X,N.COURT_MAX_X,N.COURT_MIN_Z,front+.05,top,top+.22,0);
-  // Central gable and carved oculus distinguish the processional entrance
-  // from the low service vaults beside it.
-  const peak=top+2.35;
+  // The central pediment now terminates a real pitched roof all the way
+  // to the rear. Low crenellated wings step back from the processional axis.
   const seat=top+.22;
-  const a=[20.04,seat,z+.61], d=[27.96,seat,z+.61], key=[24,peak,z+.61];
-  for(const [dz, facing] of [[0,1],[-1.23,-1]]) {
-    const offset=p=>[p[0],p[1],p[2]+dz];
-    b.necroStone.addTri(offset(a),offset(d),offset(key),[0,0,facing],[[0,0],[2.55,0],[1.28,.68]]);
-  }
-  for(const [lo,hi] of [[a,key],[d,key]]) {
-    const back=p=>[p[0],p[1],p[2]-1.23];
-    quad(b.necroSlate,[lo,hi,back(hi),back(lo)],[0,1,0],[[0,0],[4.5,0],[4.5,1.23],[0,1.23]]);
+  pitchedRoof(b,20.04,27.96,N.COURT_MIN_Z,front+.05,seat,top+2.75);
+  for(const [lo,hi] of [[N.COURT_MIN_X,20.04],[27.96,N.COURT_MAX_X]]) {
+    const zz=front+.05;
+    b.necroStone.addBox((lo+hi)/2,seat+.155,zz-.23,hi-lo,.31,.46,0,TILE,0,62);
+    frieze(b,[[lo,seat,zz],[hi,seat,zz],[hi,seat+.31,zz],[lo,seat+.31,zz]],[0,0,1],hi-lo);
+    const count=6, step=(hi-lo)/count;
+    for(let i=0;i<count;i++) {
+      const cx=lo+(i+.5)*step, h=i===0||i===count-1?.82:.64;
+      masonry(b.necroStone,cx-.42,cx+.42,zz-.46,zz,seat+.31,seat+.31+h,.046);
+      masonry(b.necroCopper,cx-.46,cx+.46,zz-.50,zz+.04,seat+.31+h,seat+.39+h,.02);
+    }
   }
 
   const oculus=Array.from({length:32},(_,i)=>{
     const t=i*2*PI/32;
-    return [24+Math.cos(t)*.62,top+.98+Math.sin(t)*.62,z+.67];
+    return [24+Math.cos(t)*.62,top+.98+Math.sin(t)*.62,front+.064];
   });
   b.necroSlate.addSweptTube(oculus,.089,{sides:8,closed:true});
   for(let i=0;i<8;i++) {
     const t=i*PI/4;
-    const tip=[24+Math.cos(t)*.56,top+.98+Math.sin(t)*.56,z+.69];
+    const tip=[24+Math.cos(t)*.56,top+.98+Math.sin(t)*.56,front+.080];
     const joint=[24+Math.cos(t+.19)*.24,top+.98+Math.sin(t+.19)*.24,z+.71];
-    b.necroSlate.addSweptTube([tip,joint,[24,top+.98,z+.74]],.036,{sides:6});
+    b.necroSlate.addSweptTube([tip,joint,[24,top+.98,front+.125]],.036,{sides:6});
   }
   // Basin and stepped rim. The water shader shows a quivering sky only when
   // looking into the basin; neither the crypt ceiling nor courtyard is tinted.

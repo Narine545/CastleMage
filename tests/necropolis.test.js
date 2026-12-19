@@ -11,7 +11,7 @@ import { LORE_ANCHORS } from '../src/world/buildScene.js';
 import { buildNecropolis } from '../src/world/buildNecropolis.js';
 import { NECROPOLIS as n, NECROPOLIS_RECTS as r, NECROPOLIS_FIRES, getNecropolisFloorHeight } from '../src/world/necropolisState.js';
 
-const builders = Object.fromEntries(['necroStone','necroSlate','necroRelief','necroVotive','necroRoots','necroWater','iron','wax','ember'].map(k => [k,new GeoBuilder(k)]));
+const builders = Object.fromEntries(['necroStone','necroSlate','necroCopper','necroFrieze','necroRelief','necroVotive','necroRoots','necroWater','iron','wax','ember'].map(k => [k,new GeoBuilder(k)]));
 const colliders = [], lanterns = [];
 const scene = buildNecropolis(builders, colliders, lanterns);
 const poly = getRoomPolygon();
@@ -246,4 +246,16 @@ test('Clapper reaches each soundbow, rebounds and comes back to rest',()=>{
   assert.ok(poses.some(p=>p.contact&&p.clapper<0));
   assert.ok(poses.slice(280).every(p=>!p.contact));
   assert.deepEqual(bellPose(6),{axle:0,clapper:0,contact:false});
+});
+
+test('Copper roof slopes cover both galleries and run the full depth of the crypt',()=>{
+  const {positions:p,normals}=builders.necroCopper;
+  const slopes=[];
+  for(let i=0;i<p.length;i+=3) {
+    if(Math.abs(normals[i])>.15 && normals[i+1]>.4) slopes.push(p.slice(i,i+3));
+  }
+  assert.ok(slopes.some(([x,y])=>x<14&&y>n.COURT_FLOOR_Y+6));
+  assert.ok(slopes.some(([x,y])=>x>34&&y>n.COURT_FLOOR_Y+6));
+  assert.ok(slopes.some(([x,y,z])=>x===24&&y>n.COURT_FLOOR_Y+8&&z===n.COURT_MIN_Z));
+  assert.equal(builders.necroFrieze.triangleCount,8);
 });

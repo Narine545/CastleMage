@@ -88,7 +88,7 @@ export function buildCastleScene(scene) {
     'cloisterSlate', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
     'cloisterEpitaph', 'cloisterLedger',
     // Lower Necropolis: turning stair, burial galleries, crypt and star basin
-    'necroStone', 'necroSlate', 'necroRelief', 'necroBell', 'necroVotive', 'necroRoots', 'necroWater',
+    'necroStone', 'necroSlate', 'necroCopper', 'necroFrieze', 'necroRelief', 'necroBell', 'necroVotive', 'necroRoots', 'necroWater',
     // Shared specialty transparent static buckets
     'clearGlass', 'clocheGlass', 'waterJet',
   ];

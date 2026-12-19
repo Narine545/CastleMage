@@ -44,6 +44,8 @@ const VIEWPOINTS = [
   { slug: '13-scriptorium-press', pos: [-9.5, 1.65, 6.8], target: [-12.25, 1.5, 3.85] },
   { slug: '14-necropolis-portal', pos: [23.1, 1.65, -10.94], target: [22.25, 1.95, -15.3] },
   { slug: '15-necropolis-landing', pos: [23.4, -1.59, -20.46], target: [27.55, -3.8, -31.2] },
+  { slug: '38-necropolis-upper-stair', pos: [27.3,1.15,-24.4], target: [24,-4.4,-40.2] },
+  { slug: '39-necropolis-oblique', pos: [37.7,1.4,-25.5], target: [22.3,-3.7,-42.6] },
   { slug: '16-necropolis-court', pos: [27.3, -5.55, -31.1], target: [22.6, -4.85, -46.85] },
   { slug: '17-necropolis-gallery', pos: [10.1, -5.55, -34.0], target: [10.4, -5.05, -43.5] },
   { slug: '19-necropolis-portal-join', pos: [21.22, 1.65, -11.73], target: [22.82, 1.05, -15.72] },

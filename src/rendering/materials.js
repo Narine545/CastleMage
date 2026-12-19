@@ -120,6 +120,8 @@ export function createMaterialLibrary(scene) {
     cloisterEpitaph: loadTex(scene, './textures/cloister_epitaph.png', { repeat: false }),
     cloisterLedger: loadTex(scene, './textures/cloister_ledger.png', { repeat: false }),
     necroStone: loadTex(scene, './textures/necropolis_ashlar.jpg'),
+    necroCopper: loadTex(scene, './textures/necro_copper_tiles.jpg'),
+    necroFrieze: loadTex(scene, './textures/necro_carved_frieze.jpg'),
     necroSlate: loadTex(scene, './textures/necropolis_paving.jpg'),
     necroRelief: loadTex(scene, './textures/necropolis_relief.jpg', { repeat: false }),
     bellOak: loadTex(scene, './textures/bell_headstock_oak.jpg'),
@@ -446,6 +448,8 @@ export function createMaterialLibrary(scene) {
     cloisterEpitaph: makeWorldMat('mat_cloisterEpitaph', tex.cloisterEpitaph, { tint: '#ccd4de', bump: 0.55, spec: 0.14, specPower: 18, roughMix: 0.74, receiveCookie: false }), // Pass 17: relief cross baked in texture — stronger bump
     cloisterLedger: makeWorldMat('mat_cloisterLedger', tex.cloisterLedger, { tint: '#c6d0da', bump: 0.40, spec: 0.20, specPower: 20, roughMix: 0.70, receiveCookie: false }),
     necroStone: makeWorldMat('mat_necroStone', tex.necroStone, { tint: '#c4c4bf', bump: 0.48, spec: 0.18, roughMix: 0.75, receiveCookie: false }),
+    necroCopper: makeWorldMat('mat_necroCopper', tex.necroCopper, { tint: '#b8cbc8', bump: .38, spec: .32, roughMix: .72, receiveCookie: false }),
+    necroFrieze: makeWorldMat('mat_necroFrieze', tex.necroFrieze, { tint: '#d0c7b8', bump: .53, spec: .10, receiveCookie: false }),
     necroSlate: makeWorldMat('mat_necroSlate', tex.necroSlate, { tint: '#babecb', bump: 0.34, spec: 0.41, roughMix: 0.46, receiveCookie: false }),
     necroRelief: makeWorldMat('mat_necroRelief', tex.necroRelief, { tint: '#dbd0be', bump: 0.52, spec: 0.12, receiveCookie: false }),
     bellOak: makeWorldMat('mat_bellOak', tex.bellOak, { tint: '#d1b895', bump: .48, spec: .10, roughMix: .85, receiveCookie: false }),
@@ -588,7 +592,7 @@ export function createMaterialLibrary(scene) {
     tex.cloisterStone, tex.cloisterCarved, tex.cloisterFlagstone, tex.cloisterGravel,
     tex.cloisterMoss, tex.cloisterSlate, tex.cloisterTimber, tex.cloisterIron,
     tex.cloisterEpitaph, tex.cloisterLedger,
-    tex.necroStone, tex.necroSlate, tex.necroRelief, tex.necroRoots, tex.necroVotive, tex.necroBell, tex.bellOak,
+    tex.necroStone, tex.necroSlate, tex.necroCopper, tex.necroFrieze, tex.necroRelief, tex.necroRoots, tex.necroVotive, tex.necroBell, tex.bellOak,
   ];
   // Procedural DynamicTextures without mipmaps (BILINEAR in HD, NEAREST in PSX — WebGL1 mipmap-safe!)
   const flatTextures = [tex.brass, tex.iron, tex.velvet, tex.leather, tex.pages, tex.wax, tex.consLilyPad];
