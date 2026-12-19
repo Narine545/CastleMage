@@ -3,6 +3,7 @@ import { CLOISTER, isPointInCloister } from '../world/cloisterState.js';
 import { isPointInScriptorium, SCRIPTORIUM } from '../world/scriptoriumState.js';
 import {
   NECROPOLIS,
+  getNecropolisContour,
   getNecropolisFloorHeight,
 } from '../world/necropolisState.js';
 
@@ -352,14 +353,7 @@ export function getRoomPolygon() {
     // parapet opening.  The contour detours around the stair and courtyard,
     // preserving one simple CCW perimeter instead of a second collision world.
     // Outside the opening, retain the original parapet-cap clearance (-13.92).
-    [NECROPOLIS.STAIR_X0, NECROPOLIS.DECK_SOUTH_Z],
-    [NECROPOLIS.STAIR_X0, NECROPOLIS.STAIR_BOTTOM_Z],
-    [NECROPOLIS.COURT_MIN_X, NECROPOLIS.COURT_MAX_Z],
-    [NECROPOLIS.COURT_MIN_X, NECROPOLIS.COURT_MIN_Z],
-    [NECROPOLIS.COURT_MAX_X, NECROPOLIS.COURT_MIN_Z],
-    [NECROPOLIS.COURT_MAX_X, NECROPOLIS.COURT_MAX_Z],
-    [NECROPOLIS.STAIR_X1, NECROPOLIS.COURT_MAX_Z],
-    [NECROPOLIS.STAIR_X1, NECROPOLIS.DECK_SOUTH_Z],
+    ...getNecropolisContour(),
     [32.4, NECROPOLIS.DECK_SOUTH_Z],
     [32.4, -13.54],
     [obsWestX, -13.54],

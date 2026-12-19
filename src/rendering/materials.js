@@ -119,13 +119,12 @@ export function createMaterialLibrary(scene) {
     // Pass 16 bespoke single-panel textures: inscription-field epitaph stele & engraved ledger slabs
     cloisterEpitaph: loadTex(scene, './textures/cloister_epitaph.png', { repeat: false }),
     cloisterLedger: loadTex(scene, './textures/cloister_ledger.png', { repeat: false }),
-    // Lower Necropolis: bespoke dark masonry, wet slate, grave soil and inscription.
-    necroStone: loadTex(scene, './textures/necro_stone.png'),
-    necroSlate: loadTex(scene, './textures/necro_slate.png'),
-    necroSoil: loadTex(scene, './textures/necro_soil.png'),
-    necroInscription: loadTex(scene, './textures/necro_inscription.png', { repeat: false }),
-    necroMoss: loadTex(scene, './textures/cloister_moss.png'),
-    necroWeed: loadTex(scene, './textures/cloister_foliage_herb.png', { repeat: false, mipNearest: false, hasAlpha: true }),
+    necroStone: loadTex(scene, './textures/necropolis_ashlar.jpg'),
+    necroSlate: loadTex(scene, './textures/necropolis_paving.jpg'),
+    necroRelief: loadTex(scene, './textures/necropolis_relief.jpg', { repeat: false }),
+    necroBell: loadTex(scene, './textures/necropolis_bell.jpg'),
+    necroVotive: loadTex(scene, './textures/necropolis_votive.png', { repeat: false, hasAlpha: true }),
+    necroRoots: loadTex(scene, './textures/necropolis_roots.png', { repeat: false, hasAlpha: true }),
     // Procedural companion textures
     brass: createBrassTexture(scene),
     iron: createIronTexture(scene),
@@ -337,17 +336,10 @@ export function createMaterialLibrary(scene) {
   dustMat.disableDepthWrite = true;
   dustMat.alphaMode = Constants.ALPHA_ADD;
 
-  // Low-lying cemetery fog is a separate transparent world-space shader.  It
-  // deliberately does not use the opaque PSX lighting path or write depth.
-  const necroFogMat = new ShaderMaterial('mat_necroFog', scene, { vertex: 'necroFog', fragment: 'necroFog' }, {
-    attributes: ['position', 'uv'],
-    uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos', 'uColor', 'uOpacity'],
-    needAlphaBlending: true,
+  const necroWater = new ShaderMaterial('mat_necroWater', scene, 'necroWater', {
+    attributes: ['position'],
+    uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos'],
   });
-  necroFogMat.setColor3('uColor', Color3.FromHexString('#8299b2'));
-  necroFogMat.setFloat('uOpacity', 0.82);
-  necroFogMat.backFaceCulling = false;
-  necroFogMat.disableDepthWrite = true;
 
   const silMat = new ShaderMaterial('mat_silhouette', scene, { vertex: 'silhouette', fragment: 'silhouette' }, {
     attributes: ['position', 'normal', 'color'],
@@ -441,15 +433,13 @@ export function createMaterialLibrary(scene) {
     cloisterHerb: makeWorldMat('mat_cloisterHerb', tex.cloisterHerb, { tint: '#c4cec2', bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.36, doubleSided: true, receiveCookie: false }),
     cloisterEpitaph: makeWorldMat('mat_cloisterEpitaph', tex.cloisterEpitaph, { tint: '#ccd4de', bump: 0.55, spec: 0.14, specPower: 18, roughMix: 0.74, receiveCookie: false }), // Pass 17: relief cross baked in texture — stronger bump
     cloisterLedger: makeWorldMat('mat_cloisterLedger', tex.cloisterLedger, { tint: '#c6d0da', bump: 0.40, spec: 0.20, specPower: 20, roughMix: 0.70, receiveCookie: false }),
-    // Lower Necropolis: cold, wet, asymmetric grave markers rather than a second
-    // ordered monastic courtyard.  The fog material is transparent by design.
-    necroStone: makeWorldMat('mat_necroStone', tex.necroStone, { tint: '#bdbdb5', bump: 0.68, spec: 0.20, specPower: 22, roughMix: 0.72, receiveCookie: false }),
-    necroSlate: makeWorldMat('mat_necroSlate', tex.necroSlate, { tint: '#aebfc9', bump: 0.56, spec: 0.46, specPower: 32, roughMix: 0.40, receiveCookie: false }),
-    necroSoil: makeWorldMat('mat_necroSoil', tex.necroSoil, { tint: '#9ca89a', bump: 0.62, spec: 0.06, specPower: 10, roughMix: 0.92, receiveCookie: false }),
-    necroInscription: makeWorldMat('mat_necroInscription', tex.necroInscription, { tint: '#c8c8c0', bump: 0.52, spec: 0.16, specPower: 18, roughMix: 0.74, receiveCookie: false }),
-    necroMoss: makeWorldMat('mat_necroMoss', tex.necroMoss, { tint: '#9fb8a8', bump: 0.52, spec: 0.08, specPower: 10, roughMix: 0.90, receiveCookie: false }),
-    necroWeed: makeWorldMat('mat_necroWeed', tex.necroWeed, { tint: '#a8b9aa', bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.28, doubleSided: true, receiveCookie: false }),
-    necroFog: necroFogMat,
+    necroStone: makeWorldMat('mat_necroStone', tex.necroStone, { tint: '#c4c4bf', bump: 0.48, spec: 0.18, roughMix: 0.75, receiveCookie: false }),
+    necroSlate: makeWorldMat('mat_necroSlate', tex.necroSlate, { tint: '#babecb', bump: 0.34, spec: 0.41, roughMix: 0.46, receiveCookie: false }),
+    necroRelief: makeWorldMat('mat_necroRelief', tex.necroRelief, { tint: '#dbd0be', bump: 0.52, spec: 0.12, receiveCookie: false }),
+    necroBell: makeWorldMat('mat_necroBell', tex.necroBell, { tint: '#d5b083', bump: .49, spec: .38, specPower: 25, roughMix: .55, receiveCookie: false }),
+    necroVotive: makeWorldMat('mat_necroVotive', tex.necroVotive, { tint: '#e1ccb1', alphaCutoff: 0.39, spec: 0.32, doubleSided: true, receiveCookie: false }),
+    necroRoots: makeWorldMat('mat_necroRoots', tex.necroRoots, { tint: '#a59b91', alphaCutoff: 0.42, doubleSided: true, receiveCookie: false }),
+    necroWater,
     // Special FX materials
     sky: skyMat,
     glass: makeGlassMat('mat_glass', tex.stainedGlass, false),
@@ -582,7 +572,7 @@ export function createMaterialLibrary(scene) {
     tex.cloisterStone, tex.cloisterCarved, tex.cloisterFlagstone, tex.cloisterGravel,
     tex.cloisterMoss, tex.cloisterSlate, tex.cloisterTimber, tex.cloisterIron,
     tex.cloisterEpitaph, tex.cloisterLedger,
-    tex.necroStone, tex.necroSlate, tex.necroSoil, tex.necroInscription, tex.necroMoss,
+    tex.necroStone, tex.necroSlate, tex.necroRelief, tex.necroRoots, tex.necroVotive, tex.necroBell,
   ];
   // Procedural DynamicTextures without mipmaps (BILINEAR in HD, NEAREST in PSX — WebGL1 mipmap-safe!)
   const flatTextures = [tex.brass, tex.iron, tex.velvet, tex.leather, tex.pages, tex.wax, tex.consLilyPad];
@@ -608,11 +598,9 @@ export function createMaterialLibrary(scene) {
     [mats.cloisterSlate, 0.56],
     [mats.cloisterTimber, 0.56],
     [mats.cloisterIron, 0.52],
-    [mats.necroStone, 0.68],
-    [mats.necroSlate, 0.56],
-    [mats.necroSoil, 0.62],
-    [mats.necroInscription, 0.52],
-    [mats.necroMoss, 0.52],
+    [mats.necroStone, 0.48],
+    [mats.necroSlate, 0.34],
+    [mats.necroRelief, 0.52],
   ]);
 
   function applyRetroParams(snapW, snapH, snapStrength, affine, mirrorNearest = false, smoothHD = false) {
@@ -717,8 +705,8 @@ export function createMaterialLibrary(scene) {
     mats.runeRing.setFloat('uTime', time);
     mats.runeRing.setVector3('uCameraPos', cameraPos);
     mats.runeRing.setFloat('uPulseBoost', pulseBoost);
-    necroFogMat.setFloat('uTime', time);
-    necroFogMat.setVector3('uCameraPos', cameraPos);
+    necroWater.setFloat('uTime', time);
+    necroWater.setVector3('uCameraPos', cameraPos);
     dustMat.setFloat('uTime', time);
   }
 

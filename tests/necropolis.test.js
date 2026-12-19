@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-
 import { ARCH, LORE_ENTRIES } from '../src/config.js';
 import { DungeonSynthAudio } from '../src/audio/dungeonSynth.js';
 import { WalkController } from '../src/gameplay/controller.js';
@@ -9,228 +8,116 @@ import { getFloorHeight, getRoomPolygon, isPointInPolygon } from '../src/utils/a
 import { GeoBuilder } from '../src/utils/geoBuilder.js';
 import { LORE_ANCHORS } from '../src/world/buildScene.js';
 import { buildNecropolis } from '../src/world/buildNecropolis.js';
-import {
-  NECROPOLIS,
-  getNecropolisFloorHeight,
-  getNecropolisStairLinearY,
-  isPointInNecropolisLanding,
-} from '../src/world/necropolisState.js';
+import { NECROPOLIS as n, NECROPOLIS_RECTS as r, NECROPOLIS_FIRES, getNecropolisFloorHeight } from '../src/world/necropolisState.js';
 
-function makeFixture() {
-  const keys = [
-    'necroStone', 'necroSlate', 'necroSoil', 'necroInscription', 'necroMoss',
-    'necroWeed', 'necroFog', 'iron', 'wax', 'ember',
-  ];
-  const builders = {};
-  for (const key of keys) builders[key] = new GeoBuilder(`test_${key}`);
-  builders.necroFog.defaultAoFn = null;
-  builders.necroWeed.defaultAoFn = null;
-  builders.ember.defaultAoFn = null;
-  const colliders = [];
-  const lanternAnchors = [];
-  const result = buildNecropolis(builders, colliders, lanternAnchors);
-  return { builders, colliders, lanternAnchors, result };
-}
-
-function makeController(colliders) {
-  const controller = Object.create(WalkController.prototype);
-  controller.poly = getRoomPolygon();
-  controller.colliders = colliders;
-  controller.posX = 22.35;
-  controller.posZ = -12.15;
-  return controller;
-}
-
-function isValidStandingPoint(controller, x, z, fromX = 22.35, fromZ = -11.80) {
-  if (!isPointInPolygon(x, z, controller.poly)) return false;
-  // Keep the previous valid position during resolution. If the controller's
-  // safety fallback returns that previous position, the candidate was blocked;
-  // comparing against a candidate that was already assigned would hide it.
-  controller.posX = fromX;
-  controller.posZ = fromZ;
-  const [rx, rz] = controller._resolveCollisions(x, z);
-  return Math.hypot(rx - x, rz - z) < 1e-6 && isPointInPolygon(rx, rz, controller.poly);
-}
-
-test('Lower Necropolis stair meets the deck and has a flat intermediate landing', () => {
-  const n = NECROPOLIS;
-  assert.equal(n.STAIR_TOP_Z, -13.95, 'top riser must meet the Viaduct deck edge');
-  assert.equal(n.STAIR_UPPER_STEPS + n.STAIR_LOWER_STEPS, 40);
-  assert.equal(n.STAIR_STEPS, 40);
-  assert.ok(n.STAIR_LANDING_Z1 > n.STAIR_LANDING_Z0);
-  assert.ok(Math.abs(n.STAIR_LANDING_DEPTH - 1.25) < 1e-9);
-  assert.ok(Math.abs(n.STAIR_LANDING_Y + 3.24) < 1e-9);
-
-  const landingZ = (n.STAIR_LANDING_Z0 + n.STAIR_LANDING_Z1) * 0.5;
-  assert.equal(isPointInNecropolisLanding(22.4, landingZ), true);
-  assert.ok(Math.abs(getNecropolisFloorHeight(22.4, landingZ) - n.STAIR_LANDING_Y) < 1e-9);
-  assert.ok(Math.abs(getNecropolisStairLinearY(landingZ) - n.STAIR_LANDING_Y) < 1e-9);
-  assert.ok(Math.abs(getFloorHeight(22.4, n.STAIR_TOP_Z - 0.15) + 0.18) < 1e-9);
-  assert.ok(Math.abs(getFloorHeight(22.4, n.STAIR_LANDING_Z0 - 0.15) + 3.42) < 1e-9);
-  assert.ok(Math.abs(getFloorHeight(22.4, -32.0) + 7.20) < 1e-9);
-});
-
-test('Lower Necropolis emits bespoke geometry, real obstacles, fog and warm braziers', () => {
-  const { builders, colliders, lanternAnchors, result } = makeFixture();
-  for (const key of Object.keys(builders)) {
-    assert.ok(builders[key].indices.length > 0, `empty geometry bucket: ${key}`);
-    assert.ok(builders[key].positions.every(Number.isFinite), `non-finite geometry: ${key}`);
-  }
-  assert.equal(lanternAnchors.length, 2);
-  assert.equal(result.brazierSpots.length, 2);
-  assert.equal(result.lightDefs.length, 4);
-  assert.ok(result.lightDefs.some((light) => light.r > light.b && light.base >= 6));
-  assert.ok(colliders.some((c) => c.tag === 'necro-central-tomb'));
-  assert.ok(colliders.some((c) => c.tag === 'necro-brazier'));
-  assert.ok(colliders.some((c) => c.tag === 'necro-broken-cross'));
-  assert.equal(colliders.filter((c) => c.tag === 'necro-stair-newel').length, 2);
-  assert.equal(colliders.filter((c) => c.tag === 'necro-stair-buttress').length, 10);
-
-  const brokenCross = colliders.find((c) => c.tag === 'necro-broken-cross');
-  for (const box of colliders.filter((c) => c.type === 'box')) {
-    const outside = brokenCross.x < box.minX || brokenCross.x > box.maxX
-      || brokenCross.z < box.minZ || brokenCross.z > box.maxZ;
-    assert.ok(outside, 'broken cross must not be buried in a grave collider');
-  }
-});
-
-test('Lower Necropolis route remains walkable with the real player radius and obstacles', () => {
-  const { colliders } = makeFixture();
-  const controller = makeController(colliders);
-  assert.ok(isValidStandingPoint(controller, 22.35, -11.80, 22.35, -12.15), 'invalid previous-position origin');
-  for (const [x, z] of [
-    [22.35, -12.15], [22.35, -14.20], [22.35, -19.435],
-    [22.35, -25.90], [22.35, -30.50], [28.65, -35.50],
-  ]) {
-    assert.ok(isValidStandingPoint(controller, x, z), `blocked standing point ${x},${z}`);
-  }
-
-  const step = 0.15;
-  const minX = 16.5, maxX = 32.3, minZ = -37.5, maxZ = -11.5;
-  const nx = Math.floor((maxX - minX) / step) + 1;
-  const nz = Math.floor((maxZ - minZ) / step) + 1;
-  const index = (ix, iz) => iz * nx + ix;
-  const xy = (ix, iz) => [minX + ix * step, minZ + iz * step];
-  const start = [39, Math.round((-12.15 - minZ) / step)];
-  const target = [39, Math.round((-36.0 - minZ) / step)];
-  assert.ok(isValidStandingPoint(controller, ...xy(...start)));
-  assert.ok(isValidStandingPoint(controller, ...xy(...target)));
-
-  const queue = [start];
-  const seen = new Set([index(...start)]);
-  let found = false;
-  for (let head = 0; head < queue.length; head++) {
-    const current = queue[head];
-    if (current[0] === target[0] && current[1] === target[1]) {
-      found = true;
-      break;
-    }
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const next = [current[0] + dx, current[1] + dz];
-      if (next[0] < 0 || next[1] < 0 || next[0] >= nx || next[1] >= nz) continue;
-      const id = index(...next);
-      if (seen.has(id)) continue;
-      if (!isValidStandingPoint(controller, ...xy(...next), ...xy(...current))) continue;
-      seen.add(id);
-      queue.push(next);
-    }
-  }
-  assert.equal(found, true, 'Viaduct entry must reach the lower court through the stair');
-});
-
-test('Lower Necropolis connection preserves the real player-radius clearance', () => {
-  const { colliders } = makeFixture();
-  const controller = makeController(colliders);
-  const r = ARCH.PLAYER_R;
-  assert.equal(r, 0.42, 'the navigation fixture must use the production player radius');
-  const landingZ = (NECROPOLIS.STAIR_LANDING_Z0 + NECROPOLIS.STAIR_LANDING_Z1) * 0.5;
-
-  for (const z of [-13.80, -14.00, -14.20, -15.00, landingZ, -25.90]) {
-    assert.ok(isValidStandingPoint(controller, 22.40, z), `center route blocked at ${z}`);
-  }
-  for (const z of [-14.00, -15.00, landingZ, -25.90]) {
-    const leftClear = NECROPOLIS.STAIR_X0 + r + 0.01;
-    const rightClear = NECROPOLIS.STAIR_X1 - r - 0.01;
-    assert.ok(isValidStandingPoint(controller, leftClear, z), `left radius clearance blocked at ${z}`);
-    assert.ok(isValidStandingPoint(controller, rightClear, z), `right radius clearance blocked at ${z}`);
-    assert.ok(!isValidStandingPoint(controller, NECROPOLIS.STAIR_X0 + r - 0.01, z), `left wall penetrated at ${z}`);
-    assert.ok(!isValidStandingPoint(controller, NECROPOLIS.STAIR_X1 - r + 0.01, z), `right wall penetrated at ${z}`);
-  }
-  // These deck points are inside the old perimeter but overlap the newel caps.
-  // They must be rejected by the new real colliders, not merely hidden by BFS.
-  assert.ok(!isValidStandingPoint(controller, 21.35, -13.53), 'left newel must block the deck capsule');
-  assert.ok(!isValidStandingPoint(controller, 23.45, -13.53), 'right newel must block the deck capsule');
-  assert.ok(isValidStandingPoint(controller, 22.35, -13.53), 'center deck route must remain clear');
-});
-
-test('Lower Necropolis movement controller descends the real stepped route', () => {
-  const { colliders } = makeFixture();
-  const controller = makeController(colliders);
-  Object.assign(controller, {
+const builders = Object.fromEntries(['necroStone','necroSlate','necroRelief','necroBell','necroVotive','necroRoots','necroWater','iron','wax','ember'].map(k => [k,new GeoBuilder(k)]));
+const colliders = [], lanterns = [];
+const scene = buildNecropolis(builders, colliders, lanterns);
+const poly = getRoomPolygon();
+function controllerAt(x,z) {
+  return Object.assign(Object.create(WalkController.prototype), {
     camera: { position: { set() {} }, rotation: { set() {} } },
-    enabled: true,
-    attractMode: false,
-    posX: 22.35,
-    posZ: -12.15,
-    floorY: 0,
-    yaw: Math.PI,
-    pitch: 0,
-    velX: 0,
-    velZ: 0,
-    keys: new Set(['KeyW']),
-    touchMove: 0,
-    bobPhase: 0,
-    lastStepHalf: 0,
-    ladderClimb: null,
-    onStep: () => {},
+    enabled:true, attractMode:false,posX:x,posZ:z,floorY:getFloorHeight(x,z), yaw:0,pitch:0,
+    velX:0,velZ:0,keys:new Set(['KeyW']),touchMove:0,bobPhase:0,lastStepHalf:0,ladderClimb:null,
+    onStep:()=>{}, poly, colliders,
   });
+}
+const mid = (a,b) => (a+b)/2;
+const upperX=mid(r.upper.x0,r.upper.x1), lowerX=mid(r.lower.x0,r.lower.x1), landingZ=mid(r.landing.z0,r.landing.z1);
 
-  let steps = 0;
-  for (; steps < 600 && controller.posZ >= -30.45; steps++) {
-    controller.update(steps / 60, 1 / 60);
-    assert.ok(Number.isFinite(controller.posX + controller.posZ + controller.floorY));
-    assert.ok(isPointInPolygon(controller.posX, controller.posZ, controller.poly));
+test('Necropolis floor shares the visible treads and shifted landing', () => {
+  assert.equal(n.STAIR_TOP_Z,-13.95);
+  assert.ok((r.court.x1-r.court.x0)*(r.court.z1-r.court.z0)>800);
+  for(const [bounds,y,count] of [[r.upper,0,n.STAIR_UPPER_STEPS],[r.lower,n.STAIR_LANDING_Y,n.STAIR_LOWER_STEPS]]) {
+    for(let i=0;i<count;i++) {
+      const x=mid(bounds.x0,bounds.x1), z=bounds.z1-(i+.5)*n.STAIR_RUN;
+      const floor=y-(i+1)*n.STAIR_RISE;
+      assert.ok(Math.abs(getFloorHeight(x,z)-floor)<1e-8);
+      assert.ok(builders.necroSlate.positions.some((v,k,a)=>k%3===1 && Math.abs(v-floor)<1e-8 && Math.abs(a[k+1]-(z-n.STAIR_RUN/2))<1e-8));
+    }
   }
-  assert.ok(controller.posZ < -30.45, 'the controller must reach the lower court');
-  assert.ok(Math.abs(controller.floorY - NECROPOLIS.COURT_FLOOR_Y) < 0.02);
+  assert.equal(getFloorHeight(25,landingZ),n.STAIR_LANDING_Y);
+  assert.equal(getNecropolisFloorHeight(25,-17),null);
+  assert.equal(getNecropolisFloorHeight(22.4,-25),null);
 });
 
-test('Necropolis lore anchors are usable from standing positions', () => {
-  const interactables = LORE_ENTRIES.map((entry) => ({ ...entry, ...LORE_ANCHORS[entry.id] }));
-  const cases = [
-    ['necro_landing', 22.35, -19.435, NECROPOLIS.STAIR_LANDING_Y],
-    ['necro_tomb', 22.35, -30.50, NECROPOLIS.COURT_FLOOR_Y],
-    ['necro_cross', 28.65, -35.50, NECROPOLIS.COURT_FLOOR_Y],
-  ];
-  for (const [id, x, z, floor] of cases) {
-    const target = LORE_ANCHORS[id];
-    const y = floor + 1.65;
-    const forward = { x: target.x - x, y: target.y - y, z: target.z - z };
-    const nearest = findNearestTarget({ interactables, x, y, z, forward });
-    assert.equal(nearest?.item.id, id, `lore target ${id} is not aimable`);
+test('Necropolis emits finite bespoke geometry with localized water and real lights', () => {
+  for(const [k,b] of Object.entries(builders)) {
+    assert.ok(b.indices.length>0,k);
+    assert.ok(b.positions.every(Number.isFinite),k);
+  }
+  assert.equal(builders.necroWater.triangleCount,2);
+  assert.equal(scene.brazierSpots.length,NECROPOLIS_FIRES.length);
+  assert.equal(lanterns.length,2);
+  assert.ok(scene.lightDefs.some(l=>l.b>l.r && l.z<n.CRYPT_FRONT));
+  assert.ok(colliders.some(c=>c.tag==='necro-star-basin'));
+  assert.ok(colliders.some(c=>c.tag==='necro-gallery-pier'));
+});
+
+function walk(c,x,z) {
+  c.velX=c.velZ=0;
+  const dist=Math.hypot(x-c.posX,z-c.posZ);
+  c.yaw=Math.atan2(x-c.posX,z-c.posZ);
+  for(let i=0;i<1300;i++) {
+    if(Math.hypot(x-c.posX,z-c.posZ)<.09) return;
+    c.update(i/60,1/60);
+    assert.ok(isPointInPolygon(c.posX,c.posZ,c.poly));
+  }
+  assert.fail(`Could not walk ${dist.toFixed(1)} m to ${x},${z}: stopped at ${c.posX},${c.posZ}`);
+}
+
+test('The production capsule descends both offset flights, visits both galleries and the crypt, and returns', () => {
+  assert.equal(ARCH.PLAYER_R,.42);
+  const c=controllerAt(upperX,-12.2);
+  const route=[[upperX,landingZ],[lowerX,landingZ],[lowerX,-31.1],[24,-34],[15.3,-36.92],
+    [11.0,-36.92],[11.0,-41.2],[15.3,-41.2],[24,-44],[32.6,-40.48],[36.8,-40.48],
+    [36.8,-43.0],[32.5,-43.0],[24,-43.0],[24,-45.6],[24,-50.0]];
+  for(const [x,z] of route) walk(c,x,z);
+  assert.ok(Math.abs(c.floorY-n.COURT_FLOOR_Y)<.02);
+  for(const [x,z] of route.slice(0,-1).reverse()) walk(c,x,z);
+  walk(c,upperX,-12.2);
+  assert.ok(Math.abs(c.floorY)<.02);
+});
+
+test('Parapets and crypt piers constrain movement but not door clearance', () => {
+  const c=controllerAt(upperX,-15.0);
+  function clear(x,z) {
+    const [px,pz]=c._resolveCollisions(x,z);
+    return Math.hypot(px-x,pz-z)<1e-6;
+  }
+  assert.ok(clear(r.upper.x0+.43,-15));
+  assert.ok(!clear(r.upper.x0+.41,-15));
+  assert.ok(clear(24,-48));
+  assert.ok(!clear(20.28,-48));
+  assert.ok(!clear(24,-52.9));
+});
+
+test('All new lore anchors are readable from clear floor positions', () => {
+  const interactables=LORE_ENTRIES.map(entry=>({...entry,...LORE_ANCHORS[entry.id]}));
+  for (const [id,x,z] of [['necro_landing',24.65,landingZ],['necro_tomb',11.1,-40.2],['necro_basin',24,-49.65]]) {
+    const target=LORE_ANCHORS[id], y=getFloorHeight(x,z)+1.65;
+    const c=controllerAt(x,z);
+    assert.deepEqual(c._resolveCollisions(x,z),[x,z]);
+    const forward={x:target.x-x,y:target.y-y,z:target.z-z};
+    assert.equal(findNearestTarget({interactables,x,y,z,forward})?.item.id,id);
   }
 });
 
-test('Necropolis audio crossfades independently and warms near braziers', () => {
-  const audio = new DungeonSynthAudio();
-  audio.setEnvironment(22.4, -32.0);
-  assert.ok(audio.necroMix > 0.99);
-  assert.equal(audio.viaMix, 0);
-
-  audio.setEnvironment(22.4, -12.2);
-  assert.equal(audio.necroMix, 0);
-  assert.ok(audio.viaMix > 0.99);
-
-  audio.setEnvironment(22.4, -19.435);
-  assert.ok(audio.necroMix > 0.99, 'the stair must use the Necropolis ambience');
-  assert.equal(audio.viaMix, 0);
-
-  audio.setEnvironment(19.65, -29.75);
-  assert.ok(audio.necroMix > 0.99);
-  assert.ok(audio.necroFireProx > 0.99);
-  assert.ok(audio.hearthProx > 0.99);
+test('Necropolis audio covers offset stairs, crypt and the current fires', () => {
+  const audio=new DungeonSynthAudio();
+  for(const [x,z] of [[24,-53],[lowerX,-24],[25,landingZ],[upperX,-14.5]]) {
+    audio.setEnvironment(x,z);
+    assert.equal(audio.necroMix,1);
+    assert.equal(audio.viaMix,0);
+  }
+  audio.setEnvironment(upperX,-13.74);
+  assert.ok(audio.necroMix>0 && audio.necroMix<1);
+  audio.setEnvironment(upperX,-12.2);
+  assert.equal(audio.necroMix,0);
+  assert.ok(audio.viaMix>.99);
+  audio.setEnvironment(...NECROPOLIS_FIRES[0]);
+  assert.ok(audio.necroFireProx>.99);
 });
-
 test('Necropolis crypt footsteps retain procedural synthesis without recordings', () => {
   const audio = new DungeonSynthAudio();
   const oscillators = [];
@@ -276,4 +163,76 @@ test('Necropolis crypt footsteps retain procedural synthesis without recordings'
   assert.equal(oscillators[0].stopped, true);
   assert.deepEqual(oscillators[0].frequency.values.at(-1), ['ramp', 34]);
   assert.equal(gains.length, 1);
+});
+
+test('Viaduct retains a solid south perimeter outside the new entrance', () => {
+  const c=controllerAt(upperX,-12.3);
+  for(const x of [r.upper.x0-.17,r.upper.x1+.17]) {
+    const [px,pz]=c._resolveCollisions(x,n.DECK_SOUTH_Z+.20);
+    assert.ok(Math.hypot(x-px,n.DECK_SOUTH_Z+.20-pz)>.1);
+  }
+  assert.deepEqual(c._resolveCollisions(upperX,n.DECK_SOUTH_Z-.1),[upperX,n.DECK_SOUTH_Z-.1]);
+});
+
+test('Crypt fires frame the central route and the bell has a solid footing', () => {
+  const [[lx,lz],[rx,rz]]=NECROPOLIS_FIRES;
+  assert.equal((lx+rx)/2,24);
+  assert.equal(lz,rz);
+  const c=controllerAt(24,-43);
+  assert.deepEqual(c._resolveCollisions(24,lz),[24,lz]);
+  assert.ok(colliders.some(o=>o.tag==='necro-funerary-bell'));
+  assert.ok(colliders.some(o=>o.tag==='necro-reliquary-screen'));
+});
+
+test('Votive sprites preserve their square source aspect on either wall', () => {
+  const p=builders.necroVotive.positions;
+  for(let i=0;i<p.length;i+=12) {
+    const width=Math.hypot(p[i+3]-p[i],p[i+5]-p[i+2]);
+    assert.ok(Math.abs(width-Math.abs(p[i+7]-p[i+4]))<1e-6);
+  }
+});
+
+// Count triangles strictly covering a sample on an axis-aligned joint. The
+// samples avoid shared edges; two coverings here mean two competing surfaces.
+function planeCoverage(axis, target) {
+  let count=0;
+  const [u,v]=[0,1,2].filter(i=>i!==axis);
+  for(const b of [builders.necroStone,builders.necroSlate]) {
+    for(let i=0;i<b.indices.length;i+=3) {
+      const [a,d,e]=b.indices.slice(i,i+3).map(index=>b.positions.slice(index*3,index*3+3));
+      if(![a,d,e].every(p=>Math.abs(p[axis]-target[axis])<1e-6)) continue;
+      const edges=[[a,d],[d,e],[e,a]].map(([s,t])=>(t[u]-s[u])*(target[v]-s[v])-(t[v]-s[v])*(target[u]-s[u]));
+      if(edges.every(z=>z>1e-7)||edges.every(z=>z<-1e-7)) count++;
+    }
+  }
+  return count;
+}
+
+test('Each stair cheek has exactly one visible surface at previously flickering joints', () => {
+  for(const x of [r.lower.x0,r.lower.x1]) for(const y of [n.COURT_FLOOR_Y+.31,n.COURT_FLOOR_Y+1.77]) {
+    assert.equal(planeCoverage(0,[x,y,r.lower.z0+.19]),1);
+  }
+  assert.equal(planeCoverage(0,[r.lower.x0,n.STAIR_LANDING_Y+.24,r.lower.z1-.21]),1);
+  assert.equal(planeCoverage(0,[r.upper.x1,n.STAIR_LANDING_Y+.61,r.upper.z0+.19]),1);
+});
+
+test('Landing portal and wall-mounted tomb have closed exposed returns', () => {
+  const z=r.upper.z0;
+  assert.equal(planeCoverage(2,[r.upper.x0-.16,n.STAIR_LANDING_Y+1.67,z]),1);
+  assert.equal(planeCoverage(2,[r.upper.x1+.16,n.STAIR_LANDING_Y+2.22,z]),1);
+  for(const k of [-1,1]) assert.equal(planeCoverage(2,[8.23,n.COURT_FLOOR_Y+1.22,-40.2+k*1.55]),1);
+});
+
+test('The bell mesh has both radial orientations, a lip and a closed crown', () => {
+  const {positions,normals}=builders.necroBell;
+  let inner=0,outer=0,lip=0;
+  for(let i=0;i<positions.length;i+=3) {
+    const dx=positions[i]-30.8,dz=positions[i+2]+37.8;
+    const r=Math.hypot(dx,dz),radial=dx*normals[i]+dz*normals[i+2];
+    if(r>.25 && radial<-.08) inner++;
+    if(r>.25 && radial>.08) outer++;
+    if(r>.59 && normals[i+1]<-.9) lip++;
+  }
+  assert.ok(inner>48 && outer>48 && lip>48);
+  assert.ok(positions.some((v,i)=>i%3===0 && Math.abs(v-30.8)<1e-6 && Math.abs(positions[i+1]-(n.COURT_FLOOR_Y+3.08))<1e-6));
 });

@@ -50,14 +50,9 @@ export const LORE_ANCHORS = {
   cloister_well: { x: CLOISTER.WELL_X, y: 1.25, z: CLOISTER.WELL_Z, radius: 2.55 },
   cloister_epitaph: { x: CLOISTER.X_W + 0.38, y: 1.45, z: CLOISTER.CZ, radius: 2.35 },
   cloister_sundial: { x: CLOISTER.CX + 2.38, y: 1.15, z: CLOISTER.CZ - 2.12, radius: 2.35 },
-  necro_landing: {
-    x: NECROPOLIS.STAIR_X1 - 0.05,
-    y: NECROPOLIS.STAIR_LANDING_Y + 0.52,
-    z: (NECROPOLIS.STAIR_LANDING_Z0 + NECROPOLIS.STAIR_LANDING_Z1) * 0.5,
-    radius: 2.35,
-  },
-  necro_tomb: { x: 22.40, y: NECROPOLIS.COURT_FLOOR_Y + 0.72, z: -31.52, radius: 2.80 },
-  necro_cross: { x: 28.65, y: NECROPOLIS.COURT_FLOOR_Y + 0.78, z: -36.77, radius: 2.50 },
+  necro_landing: { x: 24.68, y: NECROPOLIS.STAIR_LANDING_Y + .61, z: NECROPOLIS.STAIR_LANDING_Z0 + .012, radius: 2.5 },
+  necro_tomb: { x: 8.14, y: NECROPOLIS.COURT_FLOOR_Y + 1.6, z: -40.2, radius: 3.3 },
+  necro_basin: { x: 24, y: NECROPOLIS.COURT_FLOOR_Y + .44, z: -51, radius: 2.6 },
 };
 
 /**
@@ -92,8 +87,8 @@ export function buildCastleScene(scene) {
     'cloisterStone', 'cloisterCarved', 'cloisterFlagstone', 'cloisterGravel', 'cloisterMoss',
     'cloisterSlate', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
     'cloisterEpitaph', 'cloisterLedger',
-    // Lower Necropolis: exterior stair, open grave court, damp foliage & fog
-    'necroStone', 'necroSlate', 'necroSoil', 'necroInscription', 'necroMoss', 'necroWeed', 'necroFog',
+    // Lower Necropolis: turning stair, burial galleries, crypt and star basin
+    'necroStone', 'necroSlate', 'necroRelief', 'necroBell', 'necroVotive', 'necroRoots', 'necroWater',
     // Shared specialty transparent static buckets
     'clearGlass', 'clocheGlass', 'waterJet',
   ];
@@ -116,8 +111,7 @@ export function buildCastleScene(scene) {
   builders.consIvy.defaultAoFn = null;
   builders.cloisterYew.defaultAoFn = null;
   builders.cloisterHerb.defaultAoFn = null;
-  builders.necroWeed.defaultAoFn = null;
-  builders.necroFog.defaultAoFn = null;
+  builders.necroRoots.defaultAoFn = null;
   builders.ember.defaultAoFn = null;
 
   const colliders = [];
@@ -183,7 +177,6 @@ export function buildCastleScene(scene) {
     if (k === 'clearGlass') m.alphaIndex = 3;
     if (k === 'clocheGlass') m.alphaIndex = 3;
     if (k === 'waterJet') m.alphaIndex = 3;
-    if (k === 'necroFog') m.alphaIndex = 5;
     meshes[k] = m;
     totalTris += builders[k].triangleCount;
     totalVerts += builders[k].vertexCount;
@@ -328,8 +321,10 @@ export function getZoneName(x, z) {
   if (isPointInScriptorium(x, z)) return 'ЗАБРОШЕННЫЙ СКРИПТОРИЙ · БИБЛИОТЕКА';
   if (isPointInNecropolis(x, z)) {
     if (isPointInNecropolisCourt(x, z)) {
-      if (Math.hypot(x - 22.40, z + 33.20) < 2.35) return 'НИЖНИЙ НЕКРОПОЛЬ · ЦЕНТРАЛЬНАЯ ГРОБНИЦА';
-      return 'НИЖНИЙ НЕКРОПОЛЬ · ОТКРЫТЫЙ ДВОР';
+      if (z < NECROPOLIS.CRYPT_FRONT) return 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА НЕВИДИМОГО НЕБА';
+      if (z < -31.6 && z > -45.8 && x < 13.3) return 'НИЖНИЙ НЕКРОПОЛЬ · ЗАПАДНАЯ ГАЛЕРЕЯ';
+      if (z < -31.6 && z > -45.8 && x > 34.7) return 'НИЖНИЙ НЕКРОПОЛЬ · ВОСТОЧНАЯ ГАЛЕРЕЯ';
+      return 'НИЖНИЙ НЕКРОПОЛЬ · ПОГРЕБАЛЬНЫЙ ДВОР';
     }
     if (isPointInNecropolisLanding(x, z)) return 'НИЖНИЙ НЕКРОПОЛЬ · ПРОМЕЖУТОЧНАЯ ПЛОЩАДКА';
     return 'НИЖНИЙ НЕКРОПОЛЬ · КАМЕННЫЙ СПУСК';

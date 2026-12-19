@@ -1355,63 +1355,50 @@ export function registerShaders() {
   `;
 
   // ---------------------------------------------------------------------------
-  // 14. LOWER NECROPOLIS LOW-LYING FOG (transparent, world-space wisps)
-  // ---------------------------------------------------------------------------
-  Effect.ShadersStore.necroFogVertexShader = `
+  // Water that reflects an impossible sky, without another scene render pass.
+  Effect.ShadersStore.necroWaterVertexShader = `
     precision highp float;
     attribute vec3 position;
-    attribute vec2 uv;
     uniform mat4 world;
     uniform mat4 viewProjection;
-    varying vec3 vWorldPos;
-    varying vec2 vUV;
+    varying vec3 vWorld;
     void main() {
       vec4 wp = world * vec4(position, 1.0);
-      vWorldPos = wp.xyz;
-      vUV = uv;
+      vWorld = wp.xyz;
       gl_Position = viewProjection * wp;
     }
   `;
-
-  Effect.ShadersStore.necroFogFragmentShader = `
+  Effect.ShadersStore.necroWaterFragmentShader = `
     precision highp float;
-    uniform float uTime;
     uniform vec3 uCameraPos;
-    uniform vec3 uColor;
-    uniform float uOpacity;
-    varying vec3 vWorldPos;
-    varying vec2 vUV;
-
-    float necroHash(vec2 p) {
-      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    uniform float uTime;
+    varying vec3 vWorld;
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
     }
-    float necroNoise(vec2 p) {
-      vec2 i = floor(p);
-      vec2 f = fract(p);
-      f = f * f * (3.0 - 2.0 * f);
-      return mix(mix(necroHash(i), necroHash(i + vec2(1.0, 0.0)), f.x),
-                 mix(necroHash(i + vec2(0.0, 1.0)), necroHash(i + vec2(1.0, 1.0)), f.x), f.y);
-    }
-    float necroFbm(vec2 p) {
-      float n = 0.0;
-      n += necroNoise(p) * 0.55;
-      n += necroNoise(p * 2.03 + 17.0) * 0.28;
-      n += necroNoise(p * 4.01 - 9.0) * 0.17;
-      return n;
+    float stars(vec2 p) {
+      vec2 cell = floor(p);
+      float h = hash(cell);
+      vec2 offset = vec2(hash(cell + 3.1), hash(cell - 19.7)) * 0.6 + 0.2;
+      float d = length(fract(p) - offset);
+      float pixel = max(fwidth(p.x), fwidth(p.y));
+      float radius = mix(0.025, 0.081, h);
+      return (1.0 - smoothstep(radius, radius + min(pixel * 0.60, 0.12), d))
+        * step(0.82, h) * mix(0.72, 1.0, sin(uTime * 0.65 + h * 67.0) * 0.5 + 0.5);
     }
     void main() {
-      float t = uTime * 0.035;
-      vec2 p = vWorldPos.xz * 0.16;
-      float broad = necroFbm(p + vec2(t, -t * 0.72));
-      float fine = necroFbm(p * 2.15 + vec2(-t * 1.8, t * 0.9));
-      float edge = smoothstep(0.0, 0.13, vUV.x) * smoothstep(0.0, 0.13, 1.0 - vUV.x)
-                 * smoothstep(0.0, 0.13, vUV.y) * smoothstep(0.0, 0.13, 1.0 - vUV.y);
-      float dist = length(vWorldPos - uCameraPos);
-      float distanceFade = 1.0 - smoothstep(24.0, 52.0, dist) * 0.58;
-      float alpha = (0.025 + 0.085 * smoothstep(0.22, 0.82, broad) + 0.025 * fine)
-                  * edge * distanceFade * uOpacity;
-      vec3 col = mix(vec3(0.12, 0.18, 0.25), uColor, 0.48 + broad * 0.42);
-      gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.14));
+      vec3 v = normalize(uCameraPos - vWorld);
+      vec2 wave = vec2(sin(vWorld.z * 6.2 + uTime * 1.65), cos(vWorld.x * 5.4 - uTime * 1.42));
+      vec3 n = normalize(vec3(wave.x * 0.019, 1.0, wave.y * 0.024));
+      vec3 r = reflect(-v, n);
+      vec2 sky = r.xz / (0.52 + max(0.0, r.y));
+      float band = exp(-8.0 * abs(sky.x * 0.52 + sky.y * 0.68 + 0.14));
+      float f = pow(1.0 - max(0.0, dot(n, v)), 3.0);
+      float lights = stars(sky * 33.0) + 0.45 * stars(sky * 57.0 + 44.0);
+      vec3 col = vec3(0.007, 0.014, 0.037) * (0.63 + band * 1.4)
+        + vec3(0.33, 0.58, 0.96) * lights * (0.44 + f * 0.31);
+      col += vec3(0.025, 0.04, 0.066) * f;
+      gl_FragColor = vec4(col, 1.0);
     }
   `;
 }

@@ -103,7 +103,8 @@ export function buildExterior(scene, mats) {
   addCastleTower(sil, 22, 56, -48, 4.2, 68, 26, [[15.5, -Math.PI * 0.56]]);
   // Distant Southern, South-West & West castle turrets (relocated far West of the Great Hall at x=-24..-56!)
   addCastleTower(sil, -34, -48, -48, 4.0, 62, 22, [[10.0, 0.72]]);
-  addCastleTower(sil, 26, -54, -48, 4.4, 64, 24, [[12.0, 2.05], [6.0, 2.05]]);
+  // Keep the southern skyline tower behind the new crypt, not inside it.
+  addCastleTower(sil, 18, -79, -48, 4.4, 64, 24, [[12.0, 2.05], [6.0, 2.05]]);
   addCastleTower(sil, -84, -18, -48, 4.2, 66, 22, [[10.5, 0.12]]);
   addCastleTower(sil, -74, 22, -48, 3.8, 62, 20, [[9.0, -0.45]]);
   addCastleTower(sil, 52, -42, -48, 3.4, 60, 18, [[8.5, 2.1]]);

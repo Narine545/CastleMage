@@ -6,6 +6,11 @@ export default defineConfig({
     host: '0.0.0.0',
     allowedHosts: ['.e2b.app'],
   },
+  preview: {
+    host: '0.0.0.0',
+    allowedHosts: ['.e2b.app'],
+    headers: { 'Cache-Control': 'no-store' },
+  },
   build: {
     target: 'es2020',
     // Framework vendor chunk (Babylon core) is intentionally kept apart from app

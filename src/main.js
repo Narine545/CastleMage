@@ -408,4 +408,13 @@ function boot() {
   }
 }
 
-boot();
+try {
+  if (!Engine.isSupported()) {
+    window.castleBootError('Для запуска игры нужен WebGL. Проверьте аппаратное ускорение браузера.');
+  } else {
+    boot();
+  }
+} catch (error) {
+  console.error('CastleMage could not start:', error);
+  window.castleBootError('Не удалось запустить игру. Попробуйте обновить страницу или открыть превью в отдельной вкладке.');
+}

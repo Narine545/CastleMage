@@ -6,7 +6,7 @@
   <title>Ночной придел — Архив Тихих Звёзд</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
-<body>
+<body style="background:#070b17;color:#e8dbc3">
   <canvas id="view" tabindex="0" aria-label="Ночной придел — трёхмерный зал замка"></canvas>
   <div class="vignette-veil" aria-hidden="true"></div>
 
@@ -92,8 +92,26 @@
   <div id="loading" class="loading">
     <div class="loading-sigil">✦</div>
     <div class="loading-text">ВОЗВОДИМ СВОДЫ...</div>
+    <button id="boot-retry" type="button" class="btn-chip" hidden>ПОВТОРИТЬ ЗАГРУЗКУ</button>
   </div>
 
+  <script>
+    window.castleBootError = (message) => {
+      const loading = document.getElementById('loading');
+      loading.classList.remove('done');
+      loading.querySelector('.loading-text').textContent = message;
+      document.getElementById('boot-retry').hidden = false;
+    };
+    document.getElementById('boot-retry').addEventListener('click', () => location.reload());
+    window.addEventListener('error', (event) => {
+      if (event.target instanceof HTMLScriptElement && event.target.type === 'module') {
+        window.castleBootError('Не удалось загрузить файлы игры. Попробуйте обновить предпросмотр.');
+      }
+    }, true);
+    window.addEventListener('vite:preloadError', () => {
+      window.castleBootError('Не удалось загрузить файлы игры. Попробуйте обновить предпросмотр.');
+    });
+  </script>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

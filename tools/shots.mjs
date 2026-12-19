@@ -41,11 +41,23 @@ const VIEWPOINTS = [
   { slug: '11-great-hall-banquet', pos: [-33.5, 1.65, -10.5], target: [-40.2, 1.15, -10.55] },
   { slug: '12-crypt-sarcophagus', pos: [-46.16, -5.55, 21.5], target: [-46.16, -5.4, 27.0] },
   { slug: '13-scriptorium-press', pos: [-9.5, 1.65, 6.8], target: [-12.25, 1.5, 3.85] },
-  { slug: '14-necropolis-stair', pos: [22.4, 1.65, -12.2], target: [22.4, -2.8, -22.0] },
-  { slug: '15-necropolis-landing', pos: [22.35, -1.59, -18.95], target: [23.1, -2.72, -19.43] },
-  { slug: '16-necropolis-court', pos: [22.4, -5.55, -27.0], target: [22.4, -6.3, -33.2] },
-  { slug: '17-necropolis-cross', pos: [27.4, -5.55, -34.7], target: [28.65, -6.42, -36.85] },
-  { slug: '18-necropolis-treads', pos: [22.4, 0.93, -15.0], target: [22.4, -3.24, -19.4] },
+  { slug: '14-necropolis-portal', pos: [23.1, 1.65, -10.94], target: [22.25, 1.95, -15.3] },
+  { slug: '15-necropolis-landing', pos: [23.4, -1.59, -20.46], target: [27.55, -3.8, -31.2] },
+  { slug: '16-necropolis-court', pos: [27.3, -5.55, -31.1], target: [22.6, -4.85, -46.85] },
+  { slug: '17-necropolis-gallery', pos: [10.1, -5.55, -34.0], target: [10.4, -5.05, -43.5] },
+  { slug: '19-necropolis-portal-join', pos: [21.22, 1.65, -11.73], target: [22.82, 1.05, -15.72] },
+  { slug: '20-necropolis-pier-join', pos: [16.8, -5.55, -33.4], target: [12.6, -4.75, -35.15] },
+  { slug: '21-keeper-tablet', pos: [11.1,-5.55,-38.85], target: [8.38,-5.24,-40.2] },
+  { slug: '22-gallery-soffit', pos: [14.9,-5.55,-37.48], target: [11.85,-3.75,-38.76] },
+  { slug: '23-crypt-jamb', pos: [28.23,-5.55,-42.15], target: [27.52,-2.90,-46.25] },
+  { slug: '24-lower-landing', pos: [27.1,-2.68,-24.47], target: [24.9,-2.32,-20.7] },
+  { slug: '25-bell-and-fires', pos: [27.3,-5.55,-31.1], target: [26.7,-4.5,-43.4] },
+  { slug: '26-portal-from-landing', pos: [22.4,-1.59,-22.07], target: [22.4,.0,-18.93] },
+  { slug: '27-keeper-reveal', pos: [10.38,-5.55,-37.12], target: [8.3,-5.36,-40.04] },
+  { slug: '28-stair-foot', pos: [27.0,-5.55,-31.4], target: [26.95,-4.09,-26.35] },
+  { slug: '29-bell-interior', pos: [30.79,-5.55,-39.37], target: [30.8,-4.97,-37.8] },
+  { slug: '30-crypt-pediment', pos: [24,-5.55,-42.76], target: [24,-3.27,-46.45] },
+  { slug: '18-necropolis-basin', pos: [24.5, -5.55, -49.66], target: [24, -6.8, -53.5] },
 ];
 
 function parseArgs(argv) {
@@ -55,6 +67,7 @@ function parseArgs(argv) {
     if (a === '--url') args.url = argv[++i];
     else if (a === '--out') args.out = argv[++i];
     else if (a === '--only') args.only = new Set(argv[++i].split(',').map((s) => s.trim()));
+    else if (a === '--canvas') args.canvas = true;
     else if (a === '--preset') args.preset = argv[++i];
     else if (a === '--help' || a === '-h') { args.help = true; }
     else { console.error(`Unknown argument: ${a}`); process.exit(2); }
@@ -82,7 +95,7 @@ async function waitFrames(page, count) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log('Usage: node tools/shots.mjs [--url URL] [--out DIR] [--only slug1,slug2]');
+    console.log('Usage: node tools/shots.mjs [--url URL] [--out DIR] [--only slug1,slug2] [--canvas]');
     return;
   }
 
@@ -159,21 +172,40 @@ async function main() {
     await page.evaluate((i) => window.__CM_DEBUG__.setPreset(i), args.presetIndex);
     console.log(`Graphics preset: ${args.preset}`);
 
-    // Title frame (intro card over the attract-mode apse framing).
-    await waitFrames(page, 4);
-    await page.screenshot({ path: path.join(outDir, '00-intro.png') });
-    console.log('  saved 00-intro.png');
+    if (!args.canvas) {
+      // Title frame (intro card over the attract-mode apse framing).
+      await waitFrames(page, 4);
+      await page.screenshot({ path: path.join(outDir, '00-intro.png') });
+      console.log('  saved 00-intro.png');
+    }
 
-    await page.evaluate(() => window.__CM_DEBUG__.enter());
+    await page.evaluate(() => {
+      // The automation does not need pointer lock; pose() drives the camera.
+      const debug = window.__CM_DEBUG__;
+      debug.controller.requestLock = () => {};
+      debug.enter();
+    });
     // Let the intro veil fade out (420 ms) and the first posed frames render.
     await new Promise((r) => setTimeout(r, 800));
 
     for (const vp of viewpoints) {
       await page.evaluate((p, t) => window.__CM_DEBUG__.pose(p, t), vp.pos, vp.target);
-      await waitFrames(page, 4);
-      await new Promise((r) => setTimeout(r, 200));
       const file = path.join(outDir, `${vp.slug}.png`);
-      await page.screenshot({ path: file });
+      if (args.canvas) {
+        // Read on the render callback while the WebGL drawing buffer is still
+        // live. Avoids headless compositor stalls without changing the game.
+        const image = await page.evaluate(() => new Promise((resolve) => {
+          const scene = window.__CM_DEBUG__.camera.getScene();
+          scene.onAfterRenderObservable.addOnce(() => {
+            resolve(scene.getEngine().getRenderingCanvas().toDataURL('image/png').split(',')[1]);
+          });
+        }));
+        fs.writeFileSync(file, Buffer.from(image, 'base64'));
+      } else {
+        await waitFrames(page, 4);
+        await new Promise((r) => setTimeout(r, 200));
+        await page.screenshot({ path: file });
+      }
       // Log the controller position actually rendered into this frame — guards
       // against silent pose/compositor mismatches during curator review.
       const pos = await page.evaluate(() => {

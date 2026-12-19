@@ -1,3 +1,4 @@
+import { NECROPOLIS, NECROPOLIS_FIRES, NECROPOLIS_RECTS, isPointInNecropolis } from '../world/necropolisState.js';
 import { SampleLayer } from './sampleLayer.js';
 
 /**
@@ -583,9 +584,10 @@ export class DungeonSynthAudio {
     this.cloisterMix = Math.max(cloisterYard, cloisterThroat);
     const noCloister = 1.0 - this.cloisterMix;
 
-    const necroCourt = inRect(x, z, 17.50, 31.50, -38.00, -26.00);
-    const necroStair = inRect(x, z, 21.65, 23.15, -26.00, -13.95);
-    this.necroMix = Math.max(necroCourt, necroStair);
+    this.necroMix = isPointInNecropolis(x, z) ? 1 : Math.max(
+      ...Object.values(NECROPOLIS_RECTS).map(({ x0, x1, z0, z1 }) => inRect(x, z, x0, x1, z0, z1)),
+    );
+    this.necroMix *= 1 - sm(NECROPOLIS.STAIR_TOP_Z, NECROPOLIS.STAIR_TOP_Z + 0.45, z);
     const noNecro = 1.0 - this.necroMix;
 
     const eastGate = sm(13.8, 17.6, x);
@@ -610,10 +612,7 @@ export class DungeonSynthAudio {
     const pHallH = Math.max(0, 1 - Math.hypot(x + 4.5, z) / 11.5) * Math.max(0, 1 - this.consMix * 0.85 - eastGate - westGate - this.cloisterMix);
     const pGhN = Math.max(0, 1 - Math.hypot(x + 39.92, z + 3.6) / 14.5) * this.greatMix;
     const pGhS = Math.max(0, 1 - Math.hypot(x + 39.92, z + 20.8) / 14.5) * this.greatMix;
-    const dNecroBrazier = Math.min(
-      Math.hypot(x - 19.65, z + 29.75),
-      Math.hypot(x - 25.35, z + 30.35),
-    );
+    const dNecroBrazier = Math.min(...NECROPOLIS_FIRES.map(([fx, fz]) => Math.hypot(x - fx, z - fz)));
     this.necroFireProx = Math.max(0, 1 - dNecroBrazier / 5.5) * this.necroMix;
     this.hearthProx = Math.min(1, Math.max(pHallH, pGhN, pGhS, this.necroFireProx));
 

@@ -238,15 +238,16 @@ function buildViaductBridge(b, lanternAnchors, brazierSpots) {
     const curbZ = zc + zs * (hw - 0.08);
     // Leave the south curb out of the stair throat; a 4 cm strip across the
     // opening would read as a false obstacle at the top of the descent.
-    const curbSegments = zs === -1
-      ? [[x0, NECROPOLIS.STAIR_X0], [NECROPOLIS.STAIR_X1, x1]]
-      : [[x0, x1]];
-    for (const [start, end] of curbSegments) {
-      b.dressed.addBox((start + end) * 0.5, 0.02, curbZ, end - start, 0.04, 0.16, 0, 1.8, 0.008);
+    const portalLeft = NECROPOLIS.STAIR_X0 - NECROPOLIS.PORTAL_WALL;
+    const portalRight = NECROPOLIS.STAIR_X1 + NECROPOLIS.PORTAL_WALL;
+    const segments = zs === -1 ? [[x0, portalLeft], [portalRight, x1]] : [[x0, x1]];
+    for (const [start, end] of segments) {
+      const mid = (start + end) * .5, width = end - start;
+      b.dressed.addBox(mid, 0.02, curbZ, width, 0.04, 0.16, 0, 1.8, 0.008);
+      b.obsStone.addBox(mid, -0.92, zc + zs * (hw + 0.18), width, 1.64, 0.48, 0, 2.6, 0.02);
+      b.dressed.addBox(mid, -0.14, zc + zs * (hw + 0.44), width, 0.18, 0.16, 0, 2.0, 0.02);
+      b.dressed.addBox(mid, -1.72, zc + zs * (hw + 0.42), width, 0.14, 0.16, 0, 2.0, 0.02);
     }
-    b.obsStone.addBox((x0 + x1) * 0.5, -0.92, zc + zs * (hw + 0.18), len + 0.4, 1.64, 0.48, 0, 2.6, 0.02); // top = -0.10
-    b.dressed.addBox((x0 + x1) * 0.5, -0.14, zc + zs * (hw + 0.44), len + 0.4, 0.18, 0.16, 0, 2.0, 0.02);
-    b.dressed.addBox((x0 + x1) * 0.5, -1.72, zc + zs * (hw + 0.42), len + 0.4, 0.14, 0.14, 0, 2.0, 0.02);
   }
   // Solid structural sub-deck slab strictly beneath the cobblestone surface (y = -0.10 .. -1.75)
   b.obsStone.addBox((x0 + x1) * 0.5, -0.925, zc, len + 0.04, 1.65, hw * 2 + 0.04, 0, 2.8, 0.02);
@@ -272,7 +273,8 @@ function buildViaductBridge(b, lanternAnchors, brazierSpots) {
         b.brass.addLathe(bx, 6.95, pz + zs * 0.20, [[0.04, 0], [0.015, 0.28]], 8, { smooth: true });
 
         // Lower inboard octagonal pedestal supporting a flaming wrought-iron brazier!
-        const brz = zc + zs * (hw + 0.04);
+        const portalPier = zs === -1 && (i === 1 || i === 2);
+        const brz = zc + zs * (hw + 0.04 - (portalPier ? 0.52 : 0));
         b.obsStone.addLathe(bx, 0, brz - zs * 0.04, [
           [0.30, 0], [0.28, 0.18], [0.21, 0.30], [0.20, 1.12], [0.28, 1.24], [0.29, 1.30],
         ], 8, { smooth: false });
@@ -314,13 +316,12 @@ function buildViaductBridge(b, lanternAnchors, brazierSpots) {
       b.dressed.addSweptTube(uArch.map(([u, y]) => [xm + u, y, zc + zs * (hw + 0.36)]), 0.12, { sides: 8, smooth: true });
 
       // North & South pierced Gothic stone parapet balustrade (y = 0 .. 1.16 m).
-      // Bay 1 on the south side leaves a precise 1.50 m opening for the
+      // Bay 1 on the south side leaves a precise 2.60 m opening for the
       // Lower Necropolis stair; its two short parapet returns remain grounded.
       const pz = zc + zs * (hw + 0.18);
       const hasNecropolisOpening = i === 1 && zs === -1;
-      const openingHalf = (NECROPOLIS.STAIR_X1 - NECROPOLIS.STAIR_X0) * 0.5;
       const segments = hasNecropolisOpening
-        ? [[xa, xm - openingHalf], [xm + openingHalf, xb]]
+        ? [[xa, NECROPOLIS.STAIR_X0 - NECROPOLIS.PORTAL_WALL], [NECROPOLIS.STAIR_X1 + NECROPOLIS.PORTAL_WALL, xb]]
         : [[xa, xb]];
       for (const [sa, sb] of segments) {
         const sw = sb - sa;
@@ -329,7 +330,7 @@ function buildViaductBridge(b, lanternAnchors, brazierSpots) {
         const scw = Math.max(0.12, sc1 - sc0);
         b.obsStone.addBox(sm, 0.18, pz, sw, 0.36, 0.34, 0, 1.8, 0.015);
         b.dressed.addBox(sm, 1.11, pz, sw, 0.12, 0.42, 0, 1.8, 0.016);
-        const count = hasNecropolisOpening ? Math.max(2, Math.round(scw / 0.62)) : 6;
+        const count = 6;
         for (let c = 0; c <= count; c++) {
           const cx = sc0 + (c / count) * scw;
           b.dressed.addLathe(cx, 0.36, pz, [
