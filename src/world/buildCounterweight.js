@@ -5,9 +5,10 @@ import { CW as C, counterweightPose } from './counterweightState.js';
 
 export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   const { X, HW, INNER, TOP, LANDING, END, THROAT_Z }=C;
+  const guide=b.cwGuide,service=b.cwService;
   const {cwWall:wall,cwTreads:stone,cwOak:oak,cwIron:iron,cwBronze:bronze}=b;
   const startCollider=colliders.length, startLamp=lanterns.length;
-  const buckets=['cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast','cwRibs'];
+  const buckets=['cwGuide','cwService','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast','cwRibs'];
   const starts=buckets.map(k=>b[k]?.positions.length??0);
   const movingRoom=new TransformNode('cw-chamber-origin',scene);
   movingRoom.position.set(0,C.Y_SHIFT,C.Z_SHIFT);
@@ -18,8 +19,15 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   const addLight=(x,y,z,range,r,g,b,base,fl=.035)=>
     lightDefs.push({x,y,z,range,r,g,b,base,fl,sp:2.4,phase:lightDefs.length*1.7,intensity:base});
   const mid=(THROAT_Z+END)/2, depth=THROAT_Z-END, roof=9.2, base=-13.5;
+  const wellDeck=-C.DROP-C.LIFT_TRAVEL, rear=END+1.48, front=LANDING;
+  const zBridge=(rear+front)/2, halfDeck=(front-rear)/2, zWeight=-33.2;
   for (const s of [-1,1]) box(wall,s*(HW+.48),(roof+base)/2,mid,.96,roof-base,depth,2.2);
-  box(wall,0,(roof+base)/2,END-.48,2*HW+1.92,roof-base,.96,2.2);
+  const doorwayTop=wellDeck+2.035, doorwayW=.93;
+  const backWidth=HW+.96-doorwayW;
+  for(const s of [-1,1]) box(wall,s*(doorwayW+backWidth*.5),(roof+base)*.5,END-.48,backWidth,roof-base,.96,2.2);
+  box(wall,0,(roof+doorwayTop)*.5,END-.48,doorwayW*2,roof-doorwayTop,.96,2.2);
+  box(wall,0,(base+wellDeck)*.5,END-.48,doorwayW*2,wellDeck-base,.96,2.2);
+  box(wall,0,(wellDeck+doorwayTop)*.5,END-.87,doorwayW*2,doorwayTop-wellDeck,.18,2.2);
   ledge(wall,-HW-.96,HW+.96,END-.96,THROAT_Z,base,1.1);
   // Two separately seated roof slabs leave an actual sky slit above the works.
   for(const [a,d] of [[-HW-.96,-.34],[.34,HW+.96]]) ledge(wall,a,d,END-.96,THROAT_Z,roof+.65,.65);
@@ -35,8 +43,11 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   }
   // The blind end is braced across the bridge guides and finished with
   // courses of dressed blocks at the beam seats.
-  for(const x of [-4.1,0,4.1]) box(b.cwRibs,x,(roof+base)/2,END+.17,.86,roof-base,.34,2.3);
-  for(const y of [-8.9,-1.7,5.5]) box(b.cwRibs,0,y,END+.07,2*HW,.32,.14,2.1);
+  for(const x of [-4.1,4.1]) box(b.cwRibs,x,(roof+base)/2,END+.17,.86,roof-base,.34,2.3);
+  const cap=wellDeck+2.365;
+  box(b.cwRibs,0,(roof+cap)*.5,END+.17,.86,roof-cap,.34,2.3);
+  for(const y of [-1.7,5.5]) box(b.cwRibs,0,y,END+.07,2*HW,.32,.14,2.1);
+  for(const s of [-1,1]) box(b.cwRibs,s*(HW+1.17)*.5,wellDeck,END+.07,HW-1.17,.28,.14,2.1);
 
   ledge(stone,-HW,HW,TOP,THROAT_Z,0,.65);
   function lamp(s,wallX,y,z) {
@@ -84,7 +95,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   for(const x of [-.43,.43]) box(b.cwRibs,x,base+.12,-33.2,.20,.24,7.2,1.04);
   for(let i=0;i<18;i++) box(iron,0,base+.065,-36.58+i*.40,.71,.09,.045,.8);
   // The lower posts bear on masonry shoes seated on the visible shaft bed.
-  for(const [x,z] of [[-1.78,-33.2],[1.78,-33.2],[-4.1,END+.35],[4.1,END+.35]]) {
+  for(const [x,z] of [[-1.98,-33.2],[1.98,-33.2],[-4.1,END+.35],[4.1,END+.35]]) {
     const back=z<-40;
     box(b.cwRibs,x,base+.35,z+(back ? .27 : 0),1.08,.70,back?1.08:1.43,1.35);
     box(iron,x,base+.745,z,.63,.15,.67,.78);
@@ -106,13 +117,13 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   colliders.push(hit(-5.1,-4.5,-25.35,-25.05));
   for(let i=0;i<=8;i++) box(iron,-INNER+i*INNER/4,.52,TOP,.09,1.14,.09);
   for(const y of [.48,1.05]) box(iron,0,y,TOP,INNER*2,.075,.078);
-  colliders.push(hit(-INNER,INNER,LANDING,TOP),hit(-INNER,INNER,END,END+.6));
-  const gap={...hit(-INNER,INNER,END+.6,LANDING),tag:'counterweight-undocked'};
+  colliders.push(hit(-INNER,INNER,LANDING,TOP),hit(-INNER,INNER,END,rear));
+  const gap={...hit(-INNER,INNER,rear,LANDING),tag:'counterweight-undocked'};
   colliders.push(gap);
 
-  for(let i=0;i<=8;i++) box(iron,-INNER+i*INNER/4,-C.DROP+.52,END+.57,.09,1.07,.09);
-  for(const y of [.48,1.01]) box(iron,0,-C.DROP+y,END+.57,2*INNER,.075,.078);
-  const zBridge=(END+.6+LANDING)/2, zWeight=-33.2;
+  for(let i=0;i<=8;i++) box(iron,-INNER+i*INNER/4,-C.DROP+.52,rear-.025,.09,1.07,.09);
+  for(const y of [.48,1.01]) box(iron,0,-C.DROP+y,rear-.025,2*INNER,.075,.078);
+
   const node=name=>{const n=new TransformNode(name,scene); n.parent=movingRoom; return n;};
   const bridge=node('cw-lift-deck'), weight=node('cw-ballast-carriage');
   bridge.position.set(X,0,zBridge); weight.position.set(X,0,zWeight);
@@ -122,14 +133,21 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
     stats.dynamicTriangles+=g.triangleCount; stats.dynamicDrawCalls++;
   }
   moving(bridge,'cw-planked-drawbridge',mats.cwOak,g=>{
-    for(let i=0;i<13;i++) g.addBox(-3.6+i*.60,-.108,0,.592,.216,2.8,0,1.18,.02);
-    for(const z of [-1.14,1.14]) g.addBox(0,-.31,z,7.8,.31,.28,0,1.5,.02);
+    for(let i=0;i<13;i++) g.addBox(-3.6+i*.60,-.108,0,.592,.216,halfDeck*2,0,1.18,.02);
+    for(const z of [-halfDeck+.23,halfDeck-.23]) g.addBox(0,-.31,z,7.8,.31,.28,0,1.5,.02);
   });
   moving(bridge,'cw-platform-ironwork',mats.cwIron,g=>{
-    for(const z of [-1.35,1.35]) {
-      g.addBox(0,.92,z,7.8,.095,.075,0,1.65);
-      for(const x of [-3.72,-1.86,0,1.86,3.72]) g.addBox(x,.46,z,.08,.92,.08);
-    }
+    const rail=(a,b,z)=>{
+      g.addBox((a+b)*.5,.92,z,b-a,.095,.075,0,1.65);
+      for(const x of [a,(a+b)*.5,b]) g.addBox(x,.46,z,.08,.92,.08);
+    };
+    rail(-3.85,3.85,halfDeck-.045);
+    rail(-3.85,-1.21,-halfDeck+.045); rail(1.21,3.85,-halfDeck+.045);
+  });
+  moving(bridge,'cw-onboard-control',mats.cwGuide,g=>{
+    g.addBox(2.30,.46,halfDeck-.23,.16,.92,.19,0,.7,.018);
+    g.addBox(2.30,.94,halfDeck-.23,.33,.17,.29,0,.55,.021);
+    g.addStrut([2.3,.99,halfDeck-.24],[2.37,1.22,halfDeck-.33],.032,.027,9,.54);
   });
   moving(weight,'cw-granite-ballast',mats.cwBallast,g=>{
     for(let i=0;i<4;i++) g.addBox(0,-.89+i*.60,0,3.0,.584,2.05,0,1.48,.04);
@@ -143,60 +161,83 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   });
   // Four timber guide posts support a shaft and two bronze sheaves.
   for(const z of [zWeight,zBridge]) for(const s of [-1,1]) {
-    const x=s*(z===zWeight?1.78:4.1);
+    const x=s*(z===zWeight?1.98:4.1);
     const postZ=z===zWeight ? z : END+.35;
     box(oak,x,-1.95,postZ,.32,18.7,.42,2.6);
     for(const y of [-7,-2,3,6.75]) box(iron,x,y,postZ,.35,.18,.45);
+    if(z===zWeight) box(guide,x,7.456,postZ,.49,.145,.55,.78);
   }
-  for(const z of [zWeight,zBridge]) {
-    box(oak,0,7.65,z,2*HW,.56,.62,2.9);
-    for(const x of [-2.9,2.9]) box(bronze,x,7.24,z,.36,.36,.44);
-  }
-  const axisY=6.92, drumsZ=(zWeight+zBridge)/2;
-  oak.addStrut([X-3.4,axisY,drumsZ],[X+3.4,axisY,drumsZ],.22,.22,14,1.9);
-  for(const s of [-1,1]) {
-    box(oak,s*3.52,7.24,drumsZ,.38,.49,zWeight-zBridge+1.2);
-    box(bronze,s*3.37,axisY,drumsZ,.22,.53,.53);
-  }
-  const axle=node('cw-sheaves'); axle.position.set(X,axisY,drumsZ);
-  moving(axle,'cw-spoked-wheels',mats.cwBronze,g=>{
-    for(const x of [-2.9,2.9]) {
-      for(let i=0;i<32;i++) {
-        const a=i*Math.PI/16, d=(i+1)*Math.PI/16;
-        g.addStrut([x,.74*Math.cos(a),.74*Math.sin(a)],[x,.74*Math.cos(d),.74*Math.sin(d)],.077,.077,6);
-        if(i%4===0) g.addStrut([x,0,0],[x,.73*Math.cos(a),.73*Math.sin(a)],.054,.054,7);
-      }
-    }
-  });
-  for(const x of [-2.9,2.9]) for(const z of [zWeight,zBridge]) {
-    iron.addStrut([X+x,axisY+.74,drumsZ],[X+x,axisY+.74,z],.031,.031,8,1.2);
-    iron.addStrut([X+x,axisY+.74,z],[X+x,axisY,z],.031,.031,8);
-  }
+  const axisY=6.88, drumsZ=(zWeight+zBridge)/2;
+  // Separate running lines: rollers at the ends turn each rope vertically;
+  // the ballast lines stay INSIDE the two timber uprights.
+  const runs=[{z:zWeight,xs:[-1.08,1.08],ballast:true},{z:zBridge,xs:[-3.12,3.12],ballast:false}];
   const cables=[];
-  for(const z of [zWeight,zBridge]) for (const x of [-2.9,2.9]) {
-    const line=node('cw-running-line'); line.position.set(X+x,axisY,z);
-    moving(line,'cw-vertical-chain',mats.cwIron,g=>g.addStrut([0,0,0],[0,-1,0],.034,.034,8,.7));
-    cables.push([line,z===zWeight]);
+  const axle=node('cw-sheaves'); axle.position.set(X,axisY,drumsZ);
+  moving(axle,'cw-driving-axle',mats.cwOak,g=>g.addStrut([-3.69,0,0],[3.69,0,0],.20,.20,16,1.7));
+  for(const s of [-1,1]) {
+    box(oak,s*3.58,7.24,drumsZ,.41,.44,zWeight-zBridge+1.4);
+    box(bronze,s*3.52,axisY,drumsZ,.30,.54,.57);
   }
-  for(const s of [-1,1]) moving(weight,'cw-ballast-spreader',mats.cwIron,g=>
-    g.addStrut([s*1.25,1.23,0],[s*2.9,1.48,0],.075,.075,8));
+  function wheel(g,x,radius) {
+    for(let i=0;i<24;i++) {
+      const a=i*Math.PI/12,d=(i+1)*Math.PI/12;
+      for(const dx of [-.047,.047]) g.addStrut([x+dx,radius*Math.cos(a),radius*Math.sin(a)],[x+dx,radius*Math.cos(d),radius*Math.sin(d)],.026,.026,6,.52);
+      if(i%4===0) g.addStrut([x,0,0],[x,radius*Math.cos(a),radius*Math.sin(a)],.041,.041,7,.57);
+    }
+    g.addStrut([x-.11,0,0],[x+.11,0,0],radius*.29,radius*.29,12,.66);
+  }
+  moving(axle,'cw-spoked-wheels',mats.cwGuide,g=>{
+    for(const {xs} of runs) for(const x of xs) wheel(g,x,.61);
+  });
+  for(const {z,xs,ballast} of runs) {
+    box(oak,0,7.78,z,2*HW,.57,.63,2.9);
+    const sign=Math.sign(z-drumsZ), pulleyZ=z-sign*.31;
+    for(const x of xs) {
+      box(bronze,x,7.43,pulleyZ,.35,.39,.39,.65);
+      const pulley=node('cw-idler');pulley.position.set(X+x,axisY+.30,pulleyZ);
+      moving(pulley,'cw-idler-wheel',mats.cwGuide,g=>wheel(g,0,.31));
+      iron.addStrut([X+x,axisY+.61,drumsZ],[X+x,axisY+.61,pulleyZ],.028,.028,8,1.12);
+      const line=node('cw-running-line'); line.position.set(X+x,axisY+.30,z);
+      moving(line,'cw-vertical-rope',mats.cwIron,g=>g.addStrut([0,0,0],[0,-1,0],.028,.028,8,.7));
+      cables.push({line,pulley,ballast});
+    }
+  }
+  // The carriage shoes straddle a bolted steel runner screwed onto each
+  // upright. The shoe's outer limit is x=1.81; oak starts at x=1.82.
+  const rollers=[];
+  for(const s of [-1,1]) {
+    box(guide,s*1.775,-1.8,zWeight,.09,14.8,.22,.89);
+    for(let y=-8.4;y<=5.7;y+=1.07) for(const dz of [-.074,.074])
+      bronze.addStrut([X+s*1.73,y,zWeight+dz],[X+s*1.702,y,zWeight+dz],.022,.017,8,.48);
+    moving(weight,'cw-carriage-clevis',mats.cwGuide,g=>{
+      g.addStrut([s*1.08,1.19,0],[s*1.08,1.48,0],.068,.052,9,.57);
+      for(const y of [-.86,.86]) for(const z of [-.15,.15])
+        g.addBox(s*1.573,y,z,.294,.13,.108,0,.53,.012);
+    });
+    for(const y of [-.86,.86]) for(const z of [-.15,.15]) {
+      const roller=new TransformNode('cw-guide-roller',scene); roller.parent=weight;
+      roller.position.set(s*1.762,y,z);
+      moving(roller,'cw-captive-roller',mats.cwGuide,g=>g.addStrut([-.046,0,0],[.046,0,0],.063,.063,14,.57));
+      rollers.push(roller);
+    }
+  }
 
   // Grilles retract between continuous guide channels and remain seated in
   // them both down and up. The crosshead is above the walking envelope.
   const stops=[];
   for(const s of [-1,1]) {
     const x=s*INNER, deck=-C.DROP;
-    for(const dz of [-1.355,1.355]) {
+    for(const dz of [-halfDeck-.006,halfDeck+.006]) {
       const z=zBridge+dz;
       box(iron,x,deck+1.94,z,.14,3.88,.13,.83);
       colliders.push(hit(x-.07,x+.07,z-.065,z+.065));
       for(const y of [.18,1.93,3.65]) box(bronze,x,deck+y,z,.17,.11,.16,.62);
     }
-    box(oak,x,deck+3.92,zBridge,.23,.23,2.85,1.25);
+    box(oak,x,deck+3.92,zBridge,.23,.23,2*halfDeck+.14,1.25);
     const stop=node('cw-safety-stop'); stop.position.set(X+x,deck,zBridge);
     moving(stop,'cw-stop-grille',mats.cwIron,g=>{
-      for(const z of [-1.25,-.63,0,.63,1.25]) g.addBox(0,.60,z,.045,1.16,.053);
-      for(const y of [.06,1.18]) g.addBox(0,y,0,.075,.071,2.59);
+      for(const z of [-.91,-.46,0,.46,.91].map(p=>p*halfDeck)) g.addBox(0,.60,z,.045,1.16,.053);
+      for(const y of [.06,1.18]) g.addBox(0,y,0,.075,.071,halfDeck*1.94);
     }); stops.push(stop);
   }
   const lx=-6.2,lz=-42.25,y0=-C.DROP;
@@ -231,6 +272,67 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
     g.addStrut([0,.54,.11],[0,.54,.13],.054,.054,10,.36);
   });
 
+  // The cage's lower berth is level with this service landing. An old
+  // inspection door marks the route out of the bastion without opening a void.
+  ledge(stone,-INNER,INNER,END,rear,wellDeck,.49);
+  ledge(b.cwRibs,-doorwayW,doorwayW,END-.64,END,wellDeck,.32);
+  ledge(b.cwRibs,-INNER,INNER,END+.22,END+.45,wellDeck-.49,.22);
+  for(const s of [-1,1]) {
+    const x=s*(INNER+.078);
+    for(const z of [END+.30,rear,front-.06]) {
+      box(guide,x,wellDeck+.48,z,.085,1.02,.085,.69);
+      box(b.cwRibs,x,wellDeck-.29,z,.23,.61,.26,1.0);
+    }
+    for (const y of [.44,.96]) box(guide,x,wellDeck+y,(END+.30+front)/2,.081,.084,front-END-.30,.84);
+    // Spare ballast blocks and braked guide shoes left on floor skids.
+    for(const dz of [-.55,.15,.87]) {
+      box(b.cwBallast,s*3.06,base+.32,-34.7+dz,.75,.49,.64,.73);
+      box(oak,s*3.06,base+.045,-34.7+dz,.90,.09,.67,.75);
+    }
+  }
+  box(b.cwRibs,0,wellDeck+2.20,END+.114,2.29,.33,.22,1.08);
+  for(const s of [-1,1]) box(b.cwRibs,s*1.04,wellDeck+1.03,END+.107,.23,2.06,.215,1.07);
+  const doorFace=END-.47;
+  box(service,0,wellDeck+1.02,doorFace,1.86,2.04,.034,1.2);
+  for(const y of [.27,1.54]) {
+    box(guide,0,wellDeck+y,doorFace+.038,1.79,.105,.046,.67);
+    for(const x of [-.76,-.37,.37,.76]) bronze.addStrut([X+x,wellDeck+y,doorFace+.057],[X+x,wellDeck+y,doorFace+.071],.023,.017,8,.49);
+  }
+  box(guide,.64,wellDeck+1.01,doorFace+.043,.19,.27,.046,.64);
+  guide.addStrut([X+.60,wellDeck+1.025,doorFace+.072],[X+.68,wellDeck+1.025,doorFace+.117],.024,.024,9,.46);
+  for(const x of [-2.25,2.25]) {
+    const z=END+.14,y=wellDeck+1.68;
+    iron.addLathe(X+x,y-.18,z,[[.06,0],[.137,.09],[.122,.12]],8);
+    iron.addLathe(X+x,y+.19,z,[[.14,0],[.13,.06],[.05,.15]],8);
+    for(const dx of [-.095,.095]) box(guide,x+dx,y+.066,z,.029,.255,.039,.55);
+    lanterns.push([X+x,y+.05,z]);
+    addLight(X+x,y+.08,z+.37,5.8,1,.72,.46,1.46);
+  }
+  box(guide,-2.72,wellDeck+.48,END+.27,.23,.96,.22,.81);
+  box(bronze,-2.72,wellDeck+1,END+.285,.30,.20,.26,.67);
+  box(iron,-2.72,wellDeck+1.035,END+.431,.105,.083,.036,.44);
+  // Service furniture remains against the masonry, outside the clear stairs.
+  for(const s of [-1,1]) {
+    const x=s*(HW-.48);
+    box(service,x,.52,-23.94,.69,1.04,1.7,1.03);
+    for(const dz of [-.64,.64]) box(guide,x,.51,-23.94+dz,.722,1.06,.10,.61);
+    for(const dy of [.25,.58,.87]) box(oak,x-s*.349,dy,-23.94,.036,.15,1.63,.95);
+    for(const dz of [-.27,.32]) {
+      const px=x-s*.08,z=-23.94+dz;
+      iron.addStrut([X+px,1.06,z],[X+px+.29,1.07,z+.32],.026,.026,8,.55);
+      bronze.addStrut([X+px+.23,1.07,z+.27],[X+px+.34,1.07,z+.39],.045,.045,8,.58);
+    }
+    colliders.push(hit(x-.37,x+.37,-24.82,-23.06));
+    // Repair irons stored on hooked pegboards at the lower landing.
+    box(service,s*(HW-.095),-C.DROP+1.12,-41.24,.18,.96,1.30,1.0);
+    for(const [dz,h] of [[-.42,.65],[-.06,.49],[.34,.71]]) {
+      const z=-41.24+dz, px=X+s*(HW-.24);
+      guide.addStrut([px,-C.DROP+1.36,z],[px,-C.DROP+1.36-h,z+.16],.028,.022,9,.63);
+      guide.addStrut([px,-C.DROP+1.36-h,z+.07],[px,-C.DROP+1.36-h,z+.26],.044,.044,8,.62);
+      box(bronze,s*(HW-.182),-C.DROP+1.38,z,.16,.073,.079,.59);
+    }
+  }
+
   // Chamber plans are kept in their own datum; the tunnel stays in world
   // coordinates so the old Hall portal is unmodified.
   for(let j=0;j<buckets.length;j++) {
@@ -242,25 +344,84 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   for(let i=startLamp;i<lanterns.length;i++) { lanterns[i][1]+=C.Y_SHIFT;lanterns[i][2]+=C.Z_SHIFT; }
   for(const l of lightDefs) { l.y+=C.Y_SHIFT;l.z+=C.Z_SHIFT; }
   buildCounterweightTunnel(b,colliders,lamp);
-  let now=0,start=null,sound,beat=0;
+  let now=0, atTop=false, trip=null, rider=null, sound=null, beat=0;
+  let bridgeY=wellDeck, gate=0;
+  const closeTime=.64, openTime=.55;
+  const zWorld=zBridge+C.Z_SHIFT, rearWorld=rear+C.Z_SHIFT;
   const beats=[.04,.85,1.95,3.12,4.26,5.36,6.45,C.SECONDS];
+  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+  const lowerLayer={
+    floor:()=>wellDeck+C.Y_SHIFT,
+    zone:()=> 'ПАЛАТА ПРОТИВОВЕСОВ · СЛУЖЕБНЫЙ ЯРУС',
+    move(x,z,c) {
+      const r=.28, down=!atTop&&!trip;
+      // At the lower level 2D upper-stair colliders are on a different floor.
+      // The berth itself stays accessible even when the platform is away.
+      x=clamp(x,X-INNER+r,X+INNER-r);
+      z=clamp(z,END+C.Z_SHIFT+r,down?front+C.Z_SHIFT-r:rearWorld-r);
+      if (down && z>rearWorld-r && Math.abs(x-X)>1.21-r && z<rearWorld+r) z=rearWorld+(c.posZ>rearWorld?r:-r);
+      if(Math.abs(x-(X-2.72))<r+.15 && z<END+C.Z_SHIFT+.43+r) return [c.posX,c.posZ];
+      return [x,z];
+    },
+  };
+  const rideLayer={
+    riding:true, floor:()=>bridgeY+C.Y_SHIFT,
+    zone:()=> 'ПАЛАТА ПРОТИВОВЕСОВ · ПОДЪЁМНИК',
+    move(_x,_z,c) {return [c.posX,c.posZ];},
+  };
+  function begin({audio,controller}={},onboard=false) {
+    if(trip) return;
+    if(onboard) {
+      if(!controller) return;
+      rider=controller;
+      rider.velX=rider.velZ=0;
+      rider.movementLayer=rideLayer;
+    }
+    trip={start:now,up:!atTop}; sound=audio;beat=0;
+  }
   const action={id:'counterweight_brake',x:X+lx+.12,y:C.Y_SHIFT-C.DROP+1.18,z:lz+C.Z_SHIFT,radius:1.75,maxDy:.83,
-    prompt:'ОТПУСТИТЬ ТОРМОЗ ПРОТИВОВЕСА',isEnabled:()=>start===null,
-    activate({audio}={}) {if(start===null){start=now;sound=audio;}}};
+    prompt:()=>atTop?'ОПУСТИТЬ МОСТ':'ПОДНЯТЬ МОСТ',isEnabled:()=>!trip,activate:ctx=>begin(ctx)};
+  const board={id:'counterweight_ride',x:X+2.30,z:zWorld+halfDeck-.23,
+    getY:()=>bridgeY+C.Y_SHIFT+1.13,radius:1.95,maxDy:.92,
+    prompt:()=>atTop?'СПУСТИТЬСЯ НА ПОДЪЁМНИКЕ':'ПОДНЯТЬСЯ НА ПОДЪЁМНИКЕ',
+    isEnabled:p=>!trip && !!p && Math.abs(p.x-X)<INNER-.27 && p.z>rearWorld+.04 && p.z<front+C.Z_SHIFT-.08,
+    activate:ctx=>{if(board.isEnabled(ctx?.player))begin(ctx,true);}};
+  const call={id:'counterweight_lower_call',x:X-2.72,y:wellDeck+C.Y_SHIFT+1.035,z:END+C.Z_SHIFT+.43,
+    radius:1.65,maxDy:.83,prompt:'ВЫЗВАТЬ ПОДЪЁМНИК ВНИЗ',isEnabled:()=>atTop&&!trip,activate:ctx=>{if(atTop)begin(ctx);}};
   function update(time) {
     now=time;
-    const elapsed=start===null?0:time-start, pose=counterweightPose(elapsed);
-    bridge.position.y=pose.bridgeY; weight.position.y=pose.weightY;
-    axle.rotation.x=(pose.bridgeY+C.DROP+C.LIFT_TRAVEL)/.74;
-    lever.rotation.z=start===null?-.48:Math.min(1,elapsed*2)*.98-.48;
-    for(const [node,isWeight] of cables) node.scaling.y=axisY-(isWeight?pose.weightY+1.48:pose.bridgeY+.24);
-    for(const stop of stops) stop.position.y=-C.DROP+(pose.latched?Math.min(1,(elapsed-C.SECONDS)/.55)*2.38:0);
-    gap.enabled=elapsed<C.SECONDS+.55;
-    while(beat<beats.length && elapsed>=beats[beat]) {
-      if(elapsed-beats[beat]<.30) sound?.playCounterweight?.(beat===0?'release':beat===beats.length-1?'seat':'chain');
-      beat++;
+    let pose=counterweightPose(atTop?C.SECONDS:0);
+    gate=atTop?1:0;
+    if(trip) {
+      const elapsed=time-trip.start;
+      const motion=trip.up?elapsed:Math.max(0,elapsed-closeTime);
+      pose=counterweightPose(trip.up?motion:C.SECONDS-motion);
+      gate=trip.up?clamp((elapsed-C.SECONDS)/openTime,0,1):1-clamp(elapsed/closeTime,0,1);
+      while(beat<beats.length && motion>=beats[beat]) {
+        if(motion-beats[beat]<.30) sound?.playCounterweight?.(beat===0?'release':beat===beats.length-1?'seat':'chain');
+        beat++;
+      }
+      if(elapsed>=C.SECONDS+(trip.up?openTime:closeTime)) {
+        atTop=trip.up;trip=null;sound=null;
+        if(rider) {
+          rider.floorY=pose.bridgeY+C.Y_SHIFT;
+          rider.movementLayer=atTop?null:lowerLayer;
+          rider=null;
+        }
+      }
     }
+    bridgeY=pose.bridgeY;
+    bridge.position.y=bridgeY;weight.position.y=pose.weightY;
+    axle.rotation.x=(bridgeY-wellDeck)/.61;
+    lever.rotation.z=pose.bridgeY>wellDeck+.02?.50:-.48;
+    for(const {line,pulley,ballast} of cables) {
+      line.scaling.y=axisY+.30-(ballast?pose.weightY+1.48:bridgeY+.23);
+      pulley.rotation.x=(ballast?1:-1)*(bridgeY-wellDeck)/.31;
+    }
+    for(const roller of rollers) roller.rotation.x=(roller.position.z<0?1:-1)*(4.5-pose.weightY)/.063;
+    for(const stop of stops) stop.position.y=-C.DROP+gate*2.38;
+    gap.enabled=!atTop||!!trip;
   }
   update(0);
-  return {action,update,lightDefs,stats};
+  return {action,actions:[action,board,call],update,lightDefs,stats};
 }

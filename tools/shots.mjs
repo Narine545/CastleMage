@@ -51,6 +51,7 @@ const VIEWPOINTS = [
   { slug: '52-counterweight-docked', pos: [-50.85,-4.71,-53.92], target: [-43.12,-5.06,-54.35], docked: true },
   { slug: '53-counterweight-tunnel', pos: [-45.48,1.11,-26.8], target: [-46.18,-.2,-34.6] },
   { slug: '54-counterweight-brake', pos: [-50.85,-4.71,-54.15], target: [-52.45,-5.2,-54.45] },
+  { slug: '55-counterweight-service-door', pos: [-44.52,-9.41,-54.12], target: [-46.28,-10.12,-56.1], lower: true },
   { slug: '13-scriptorium-press', pos: [-9.5, 1.65, 6.8], target: [-12.25, 1.5, 3.85] },
   { slug: '14-necropolis-portal', pos: [23.1, 1.65, -10.94], target: [22.25, 1.95, -15.3] },
   { slug: '15-necropolis-landing', pos: [23.4, -1.59, -20.46], target: [27.55, -3.8, -31.2] },
@@ -126,7 +127,7 @@ async function main() {
   const outDir = path.resolve(args.out);
   fs.mkdirSync(outDir, { recursive: true });
 
-  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.encounter && !v.docked && v.slug !== '31-armillary');
+  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.encounter && !v.docked && !v.lower && v.slug !== '31-armillary');
   if (viewpoints.length === 0) {
     console.error('No viewpoints match --only filter.');
     process.exit(2);
@@ -229,21 +230,36 @@ async function main() {
       console.log('Graphics options and FPS checked.');
     }
 
+    let bridgeTested=false;
     for (const vp of viewpoints) {
-      if (vp.docked) {
+      if ((vp.docked || vp.lower) && !bridgeTested) {
         await page.evaluate(() => window.__CM_DEBUG__.pose([-51.15,-4.71,-54.45],[-52.24,-5.18,-54.45]));
-        await page.waitForFunction(() => document.body.innerText.includes('ОТПУСТИТЬ ТОРМОЗ ПРОТИВОВЕСА'), {timeout: 25000});
+        await page.waitForFunction(() => document.body.innerText.includes('ПОДНЯТЬ МОСТ'), {timeout: 25000});
         await page.keyboard.press('e');
         await page.waitForFunction(() => window.__CM_DEBUG__.world.colliders.find(c => c.tag==='counterweight-undocked')?.enabled===false, {timeout: 60000});
         await page.evaluate(() => {
           const c=window.__CM_DEBUG__.controller, original=[c.posX,c.posZ];
           try {
-            c.posX=-50.85; c.posZ=-53.96;
+            c.posX=-50.85; c.posZ=-53.65;
             for(let i=0;i<95;i++) [c.posX,c.posZ]=c._resolveCollisions(c.posX+.1,c.posZ);
             if(c.posX < -42.2) throw new Error('Docked bridge did not permit a full crossing');
           } finally { [c.posX,c.posZ]=original; }
         });
+        bridgeTested=true;
         console.log('Brake activated with E; bridge seated and collision traversal checked.');
+      }
+      if (vp.lower) {
+        await page.evaluate(() => window.__CM_DEBUG__.pose([-44.64,-4.71,-53.63],[-43.86,-5.23,-53.03]));
+        await page.waitForFunction(() => document.body.innerText.includes('СПУСТИТЬСЯ НА ПОДЪЁМНИКЕ'), {timeout: 25000});
+        await page.keyboard.press('e');
+        await page.waitForFunction(() => window.__CM_DEBUG__.controller.movementLayer?.zone().includes('СЛУЖЕБНЫЙ ЯРУС'), {timeout: 60000});
+        await page.evaluate(() => {
+          const c=window.__CM_DEBUG__.controller, layer=c.movementLayer;
+          if(Math.abs(c.floorY+11.06)>.025) throw new Error('Lift did not deliver the camera to the service level');
+          const p=layer.move(-46.16,-56.0,c);
+          if(p[1]>-55.8) throw new Error('Lower platform did not open onto the service landing');
+        });
+        console.log('Rode the lift down with E and verified access to the service landing.');
       }
       await page.evaluate((p, t) => window.__CM_DEBUG__.pose(p, t), vp.pos, vp.target);
       if (vp.encounter) {

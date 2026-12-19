@@ -32,7 +32,7 @@ test('Machine bastion joins the real hall contour through the doorway, with two 
 test('Brake moves carriage and bridge in opposite directions, only opens crossing after seating',()=>{
   const e=new NullEngine(), scene=new Scene(e);
   try {
-    const b=Object.fromEntries(['cwTunnel','cwRibs','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast'].map(k=>[k,new GeoBuilder(k,null)]));
+    const b=Object.fromEntries(['cwGuide','cwService','cwTunnel','cwRibs','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast'].map(k=>[k,new GeoBuilder(k,null)]));
     const colliders=[], device=buildCounterweight(scene,b,{},colliders,[]);
     const gap=colliders.find(c=>c.tag==='counterweight-undocked');
     const bridge=scene.getTransformNodeByName('cw-lift-deck'), weight=scene.getTransformNodeByName('cw-ballast-carriage');
@@ -50,5 +50,24 @@ test('Brake moves carriage and bridge in opposite directions, only opens crossin
     device.update(9+CW.SECONDS+.6);
     assert.equal(gap.enabled,false);
     assert.ok(Math.abs(weightStart-weight.position.y-CW.LIFT_TRAVEL)<1e-8);
+    const ride=device.actions.find(a=>a.id==='counterweight_ride');
+    const player={x:CW.X+2.1,z:ride.z-.18};
+    const controller={posX:player.x,posZ:player.z};
+    assert.ok(ride.isEnabled(player));
+    ride.activate({player,controller});
+    assert.ok(controller.movementLayer.riding);
+    device.update(9+2*CW.SECONDS+1.3);
+    assert.equal(bridge.position.y,-CW.DROP-CW.LIFT_TRAVEL);
+    assert.ok(gap.enabled);
+    assert.equal(controller.movementLayer.floor(),-CW.DROP-CW.LIFT_TRAVEL+CW.Y_SHIFT);
+    assert.equal(controller.movementLayer.riding,undefined);
+    ride.activate({player,controller});
+    device.update(9+3*CW.SECONDS+1.9);
+    assert.equal(controller.movementLayer,null);
+    assert.equal(gap.enabled,false);
+    device.action.activate();
+    device.update(9+4*CW.SECONDS+2.6);
+    assert.equal(bridge.position.y,-CW.DROP-CW.LIFT_TRAVEL);
+    assert.ok(device.action.isEnabled());
   } finally { scene.dispose(); e.dispose(); }
 });

@@ -50,6 +50,7 @@ export const LORE_ANCHORS = {
   scriptorium_desks: { x: -9.90, y: 1.10, z: 7.55, radius: 2.35 },
   scriptorium_press: { x: SCRIPTORIUM.press.x + 0.62, y: 1.15, z: SCRIPTORIUM.press.z + 0.35, radius: 2.15 },
   sealed_archive: { x: -8.70, y: 1.02, z: 2.83, radius: 2.20 },
+  counterweight_lower_door: { x:CW.X, y:CW.Y_SHIFT-CW.DROP-CW.LIFT_TRAVEL+1.22, z:CW.END+CW.Z_SHIFT+.10, radius:1.55, maxDy:.65 },
   counterweight_register: { x: CW.X-4.8, y: CW.Y_SHIFT+.9, z: CW.Z_SHIFT-25.2, radius: 1.6 },
   cloister_well: { x: CLOISTER.WELL_X, y: 1.25, z: CLOISTER.WELL_Z, radius: 2.55 },
   cloister_epitaph: { x: CLOISTER.X_W + 0.38, y: 1.45, z: CLOISTER.CZ, radius: 2.35 },
@@ -84,7 +85,7 @@ export function buildCastleScene(scene) {
     'viaductCobble', 'obsStone', 'obsFloor', 'obsDome', 'obsCopper',
     'obsDarkWood', 'obsBanner', 'obsStarchart', 'obsClockRose',
     // West Wing: Great Hall of Ash & Oaths + Sunken Crypt
-    'cwTunnel', 'cwRibs', 'cwWall', 'cwTreads', 'cwOak', 'cwIron', 'cwBronze', 'cwBallast',
+    'cwGuide', 'cwService', 'cwTunnel', 'cwRibs', 'cwWall', 'cwTreads', 'cwOak', 'cwIron', 'cwBronze', 'cwBallast',
     'ghStone', 'ghFloor', 'ghTimber', 'ghCarpet', 'ghBanner',
     'ghCryptStone', 'ghRoofSlate', 'ghGlass',
     // Open-Air Cloister (Открытый Клуатр — 12 bespoke austere textures, ZERO gold/brass)
@@ -309,7 +310,7 @@ export function buildCastleScene(scene) {
     meshes,
     colliders,
     interactables,
-    actions: [...scriptorium.actions,bell.action,cloister.wellMechanism.action, counterweight.action],
+    actions: [...scriptorium.actions,bell.action,cloister.wellMechanism.action, ...counterweight.actions],
     bell,
     scriptorium,
     update,

@@ -32,6 +32,7 @@ export class WalkController {
     this.lastStepHalf = 0;
     this.touchMove = 0;
     this.ladderClimb = null;
+    this.movementLayer = null;
 
     // Initialize yaw/pitch looking toward SPAWN_TARGET
     const dx = ARCH.SPAWN_TARGET[0] - ARCH.SPAWN_POS[0];
@@ -378,16 +379,18 @@ export class WalkController {
 
     const nextX = this.posX + this.velX * dt;
     const nextZ = this.posZ + this.velZ * dt;
-    const [rx, rz] = this._resolveCollisions(nextX, nextZ);
+    const layer=this.movementLayer;
+    const [rx, rz] = layer ? layer.move(nextX,nextZ,this) : this._resolveCollisions(nextX, nextZ);
     this.posX = rx;
     this.posZ = rz;
 
     // Silky smooth step-up onto the 3 chamfered dais steps
     const targetFloor = getFloorHeight(this.posX, this.posZ);
-    this.floorY += (targetFloor - this.floorY) * (1.0 - Math.exp(-12.0 * dt));
+    if(layer) this.floorY=layer.floor();
+    else this.floorY += (targetFloor - this.floorY) * (1.0 - Math.exp(-12.0 * dt));
 
     // Gentle organic head-bob + stone footstep trigger
-    const speed = Math.hypot(this.velX, this.velZ);
+    const speed = layer?.riding ? 0 : Math.hypot(this.velX, this.velZ);
     let bobY = Math.sin(time * 1.4) * 0.008; // idle breathing
     let bobX = 0;
     if (speed > 0.25) {

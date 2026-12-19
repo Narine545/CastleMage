@@ -375,7 +375,7 @@ function boot() {
     if (playing && !activeLore) {
       const px = controller.posX, pz = controller.posZ;
       audio.setEnvironment(px, pz);
-      const zone = getZoneName(px, pz);
+      const zone = controller.movementLayer?.zone?.() ?? getZoneName(px, pz);
       if (zone !== lastZone) {
         lastZone = zone;
         zoneLabel.textContent = zone;
@@ -461,6 +461,7 @@ function boot() {
         controller.velX = 0;
         controller.velZ = 0;
         controller.ladderClimb = null;
+        controller.movementLayer = null;
         controller.posX = pos[0];
         controller.posZ = pos[2];
         controller.floorY = pos[1] - ARCH.EYE_H;
