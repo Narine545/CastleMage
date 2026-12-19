@@ -50,9 +50,9 @@ export function computeCloisterRoofStations() {
  * yews, paths and herb clumps. Exported for navigation/clearance regression tests.
  */
 export const CLOISTER_LEDGERS = [
-  { x: -17.45, z: -20.15, w: 0.98, d: 1.32, rot: 0.015 },  // NW quadrant
-  { x: -13.45, z: -20.15, w: 0.98, d: 1.32, rot: -0.012 }, // NE quadrant
-  { x: -17.35, z: -24.35, w: 0.98, d: 1.32, rot: -0.010 }, // SW quadrant
+  { x: -17.45, z: -20.15, w: 0.98, d: 1.32, rot: 0 },  // NW quadrant
+  { x: -13.45, z: -20.15, w: 0.98, d: 1.32, rot: 0 },  // NE quadrant
+  { x: -17.35, z: -24.35, w: 0.98, d: 1.32, rot: 0 },  // SW quadrant
 ];
 
 /**
@@ -167,10 +167,6 @@ function addPiercedCloisterWall(b, at, inN, outN, uDir, opts) {
     tracery = 'none', // 'none' | 'twin' | 'lancet'
     withExtTrim = true,
     withInTrim = true,
-    // Blind finished panel (carved stone, recessed behind the tracery): used where a
-    // neighboring wing stands 0.4-1.1 m beyond the opening, so an open window would
-    // stare into a blank foreign wall instead of sky. South loggia windows stay open.
-    blindPanel = false,
   } = opts;
   const stone = b.cloisterStone;
   const carved = b.cloisterCarved;
@@ -194,25 +190,14 @@ function addPiercedCloisterWall(b, at, inN, outN, uDir, opts) {
   if (openYBot > yBot + 0.005) {
     emitRect(stone, -openHW, openHW, yBot, openYBot, 0, inN);
     emitRect(stone, -openHW, openHW, extYBot, openYBot, wallT, outN);
-    // Horizontal stone sill reveal & projecting chamfered coping ledge (pure carved stone)
-    carved.addQuad(
-      at(-openHW, openYBot, -0.04), at(openHW, openYBot, -0.04),
-      at(openHW, openYBot, wallT + 0.05), at(-openHW, openYBot, wallT + 0.05),
-      [0, 1, 0], [[0, 0], [(openHW * 2) / UV_CARVED, 0], [(openHW * 2) / UV_CARVED, 0.35], [0, 0.35]],
-    );
-    // Subtle underside sill drip lip on inner & outer faces
-    emitRect(carved, -openHW - 0.02, openHW + 0.02, openYBot - 0.09, openYBot, -0.04, inN, UV_CARVED);
-    emitRect(carved, -openHW - 0.02, openHW + 0.02, openYBot - 0.09, openYBot, wallT + 0.05, outN, UV_CARVED);
-    carved.addQuad(
-      at(-openHW - 0.02, openYBot - 0.09, -0.04), at(openHW + 0.02, openYBot - 0.09, -0.04),
-      at(openHW + 0.02, openYBot - 0.09, 0.0), at(-openHW - 0.02, openYBot - 0.09, 0.0),
-      [0, -1, 0],
-    );
-    carved.addQuad(
-      at(-openHW - 0.02, openYBot - 0.09, wallT), at(openHW + 0.02, openYBot - 0.09, wallT),
-      at(openHW + 0.02, openYBot - 0.09, wallT + 0.05), at(-openHW - 0.02, openYBot - 0.09, wallT + 0.05),
-      [0, -1, 0],
-    );
+    // Solid chamfered sill block (Pass 17): one closed box protruding 0.15 m beyond BOTH
+    // wall faces and extending past the jamb colonnettes, so every foot lands on stone and
+    // no end of the sill ever reads as a hole from an oblique angle (the old quad sandwich
+    // had no end caps and its ends stopped short of the colonnette feet — they hung in air).
+    {
+      const [scx, scy, scz] = at(0, openYBot - 0.055, wallT * 0.5);
+      carved.addBox(scx, scy, scz, openHW * 2 + 0.36, 0.11, wallT + 0.30, Math.atan2(uDir[2], uDir[0]), 1.6, 0.014);
+    }
   } else {
     // Grounded exterior cliff skirt strictly below threshold y = yBot
     emitRect(stone, -openHW, openHW, extYBot, yBot, wallT, outN);
@@ -264,28 +249,6 @@ function addPiercedCloisterWall(b, at, inN, outN, uDir, opts) {
     carved.addSweptTube(archPts.map(([u, y]) => at(u, y, wallT + 0.02)), 0.075, { sides: 6, smooth: smoothArch });
   }
 
-  // Blind finished panel recessed behind the tracery (both faces, 14 mm apart so the
-  // two skins never z-fight): the opening reads as an intentional blind bifora whose
-  // carved panel sits deep in the reveal, not as a hole onto a foreign blank wall.
-  if (blindPanel) {
-    const dPIn = wallT * 0.60;
-    const dPOut = dPIn + 0.014;
-    const segsP = 16;
-    for (let i = 0; i < segsP; i++) {
-      const ua = -openHW + (i / segsP) * (openHW * 2);
-      const ub = -openHW + ((i + 1) / segsP) * (openHW * 2);
-      const ya = archY(ua), yb = archY(ub);
-      carved.addQuad(
-        at(ua, openYBot, dPIn), at(ub, openYBot, dPIn), at(ub, yb, dPIn), at(ua, ya, dPIn),
-        inN, [[ua / UV_CARVED, openYBot / UV_CARVED], [ub / UV_CARVED, openYBot / UV_CARVED], [ub / UV_CARVED, yb / UV_CARVED], [ua / UV_CARVED, ya / UV_CARVED]],
-      );
-      carved.addQuad(
-        at(ub, openYBot, dPOut), at(ua, openYBot, dPOut), at(ua, ya, dPOut), at(ub, yb, dPOut),
-        outN, [[ub / UV_CARVED, openYBot / UV_CARVED], [ua / UV_CARVED, openYBot / UV_CARVED], [ua / UV_CARVED, ya / UV_CARVED], [ub / UV_CARVED, yb / UV_CARVED]],
-      );
-    }
-  }
-
   // Engaged jamb colonnettes + impost blocks on BOTH faces of an opening: every window,
   // from either side, has finished shafts landing on the sill and capitals under the
   // springing (no more tracery tubes ending in mid-air at a bare jamb reveal).
@@ -308,46 +271,35 @@ function addPiercedCloisterWall(b, at, inN, outN, uDir, opts) {
   // Optional unglazed pure-stone Gothic twin-lancet tracery (ZERO gold/brass, ZERO glass!)
   if (tracery === 'twin') {
     const dm = wallT * 0.5;
+    const [mx, , mz] = at(0, 0, dm);
     const subSpring = openSpring - 0.12;
     addJambColonnettes();
-    // Coupled (paired) central colonnettes front-and-back across the wall thickness,
-    // like the inner bifora arcade — never a single flat post floating mid-wall
-    for (const ds of [dm - 0.105, dm + 0.105]) {
-      const [mx, , mz] = at(0, 0, ds);
-      carved.addLathe(mx, openYBot, mz, [
-        [0.096, 0], [0.096, 0.08], [0.062, 0.15],
-        [0.060, subSpring - openYBot - 0.17],
-        [0.098, subSpring - openYBot - 0.04], [0.106, subSpring - openYBot],
-      ], 8, { smooth: false, capTop: true });
-    }
-    // Shared double capital block tying the coupled colonnettes under the sub-arches
-    {
-      const [cx0, cy0, cz0] = at(0, subSpring - 0.015, dm);
-      carved.addBox(cx0, cy0, cz0, 0.26, 0.11, wallT * 0.62, Math.atan2(uDir[2], uDir[0]), 1.2, 0.012);
-    }
-    // Twin pointed sub-arches on BOTH tracery planes (smooth: false -> zero flipped miters!)
+    // Single slender octagonal stone mullion at mid-depth (Pass 15 reference design —
+    // the Pass 16 doubled front/back planes read as glitchy rays, reverted in Pass 17)
+    carved.addLathe(mx, openYBot, mz, [
+      [0.105, 0], [0.105, 0.09], [0.068, 0.16],
+      [0.066, subSpring - openYBot - 0.18],
+      [0.108, subSpring - openYBot - 0.04], [0.118, subSpring - openYBot],
+    ], 8, { smooth: false, capTop: true });
+    // Twin pointed sub-arches (smooth: false for crisp facet stone & zero flipped miter tris!)
     const subHW = openHW * 0.5;
     const subRise = Math.max(0.32, openRise * 0.56);
-    for (const ds of [dm - 0.105, dm + 0.105]) {
-      for (const sc of [-subHW, subHW]) {
-        const sPts = samplePointedArch(subHW, subSpring, subRise, 10, 0.88)
-          .map(([u, y]) => at(sc + u, Math.min(y, archY(sc + u) - 0.02), ds));
-        carved.addSweptTube(sPts, 0.042, { sides: 6, smooth: false });
-      }
+    for (const sc of [-subHW, subHW]) {
+      const sPts = samplePointedArch(subHW, subSpring, subRise, 10, 0.88)
+        .map(([u, y]) => at(sc + u, Math.min(y, archY(sc + u) - 0.02), dm));
+      carved.addSweptTube(sPts, 0.044, { sides: 6, smooth: false });
     }
-    // Pierced circular stone oculus rings on both planes, seated between sub-arches & apex
+    // Pierced circular stone oculus ring seated between the twin sub-arches & outer apex
     const apex = openSpring + openRise;
     const ocuR = Math.min(0.24, (apex - subSpring) * 0.28);
     const ocuY = apex - ocuR - 0.09;
     if (ocuR >= 0.10 && ocuY - ocuR > subSpring + 0.04) {
-      for (const ds of [dm - 0.105, dm + 0.105]) {
-        const oPts = Array.from({ length: 16 }, (_, i) => {
-          const a = (i / 16) * Math.PI * 2;
-          return at(Math.cos(a) * ocuR, ocuY + Math.sin(a) * ocuR, ds);
-        });
-        carved.addSweptTube(oPts, 0.034, { sides: 6, closed: true, smooth: false });
-        carved.addStrut(at(0, subSpring, ds), at(0, ocuY - ocuR + 0.01, ds), 0.032, 0.032, 6);
-      }
+      const oPts = Array.from({ length: 16 }, (_, i) => {
+        const a = (i / 16) * Math.PI * 2;
+        return at(Math.cos(a) * ocuR, ocuY + Math.sin(a) * ocuR, dm);
+      });
+      carved.addSweptTube(oPts, 0.036, { sides: 6, closed: true, smooth: false });
+      carved.addStrut(at(0, subSpring, dm), at(0, ocuY - ocuR + 0.01, dm), 0.034, 0.034, 6);
     }
   } else if (tracery === 'lancet') {
     // Austere narrow lancet finished the same way: jamb colonnettes on both faces
@@ -903,15 +855,15 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
     }
   }
 
-  // NORTH outer wall (z = -16.60): 3 twin-lancet traceried BLIND panels. The Upper Landing
-  // bastion stands only 0.42 m beyond this wall, so open windows stared into its blank
-  // masonry (and through its doorway slit) — finished blind bifora are the honest form here.
+  // NORTH outer wall (z = -16.60): 3 open twin-lancet traceried viewing arches looking toward
+  // Grand Corridor stained glass, West Ascent, Upper Landing & Hall 1 cathedral keep.
+  // (Pass 16 blind panels reverted in Pass 17 — the curator wants the openings open.)
   for (let i = 0; i < 3; i++) {
     const xa = nsBays[i], xb = nsBays[i + 1], xm = (xa + xb) * 0.5, bhw = (xb - xa) * 0.5;
     addPiercedCloisterWall(b, (u, y, d) => [xm + u, y, C.Z_N + d], [0, 0, -1], [0, 0, 1], [1, 0, 0], {
       uMin: -bhw, uMax: bhw, yBot: 0, yTop: outH,
       openHW: 1.18, openYBot: pH + 0.06, openSpring: 2.52, openRise: 0.98,
-      tracery: 'twin', blindPanel: true, withExtTrim: false, // keep exterior flush at z = -16.04 (0.42 m clear of Upper Landing)
+      tracery: 'twin', withExtTrim: false, // keep exterior flush at z = -16.04 (0.42 m clear of Upper Landing)
     });
     if (i > 0) {
       carved.addBox(xa, outH * 0.5 - 0.1, C.Z_N - 0.08, 0.34, outH - 0.2, 0.18, 0, 1.8, 0.014);
@@ -933,8 +885,7 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
       addPiercedCloisterWall(b, (u, y, d) => [C.X_E + d, y, zm + u], [-1, 0, 0], [1, 0, 0], [0, 0, 1], {
         uMin: -bhw, uMax: bhw, yBot: 0, yTop: outH,
         openHW: 1.06, openYBot: pH + 0.10, openSpring: 2.52, openRise: 0.92,
-        // Blind twin panels: the Conservatory west wall stands 0.76 m beyond this face
-        tracery: 'twin', blindPanel: true, withExtTrim: true,
+        tracery: 'twin', withExtTrim: true,
       });
     }
     if (i > 0) {
@@ -960,8 +911,7 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
       addPiercedCloisterWall(b, (u, y, d) => [C.X_W - d, y, zm + u], [1, 0, 0], [-1, 0, 0], [0, 0, 1], {
         uMin: -bhw, uMax: bhw, yBot: 0, yTop: outH,
         openHW: 0.72, openYBot: pH + 0.14, openSpring: 2.58, openRise: 0.88,
-        // Blind lancet panels: the Great Hall bastion wall stands 1.06 m beyond this face
-        tracery: 'lancet', blindPanel: true,
+        tracery: 'lancet',
       });
     }
     if (i > 0) {
@@ -997,9 +947,9 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
     carved.addBox(nx + 0.28, 0.14, nz, 0.62, 0.28, 1.88, 0, 1.6, 0.018);
     stone.addBox(nx + 0.24, 0.42, nz, 0.48, 0.28, 1.56, 0, 1.6, 0.016);
     carved.addBox(nx + 0.24, 0.59, nz, 0.54, 0.08, 1.66, 0, 1.4, 0.012);
-    // Bespoke memorial stele (Pass 16): carved stone core + dedicated epitaph-textured
-    // front panel (weathered inscription field with beveled border groove — never reused
-    // ashlar masonry) + raised carved-stone cross relief in place of the old iron plates
+    // Bespoke memorial stele: carved stone core + dedicated epitaph-textured front panel
+    // (weathered inscription field, beveled border groove and a relief cross baked into
+    // the texture — Pass 17: the pale geometry cross boxes read as plastic, removed)
     stone.addBox(nx + 0.08, 1.46, nz, 0.16, 1.66, 1.16, 0, 1.4, 0.014);
     const panelX = nx + 0.168, panelHW = 0.54, panelY0 = 0.81, panelY1 = 2.11;
     b.cloisterEpitaph.addQuad(
@@ -1007,8 +957,6 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
       [panelX, panelY1, nz + panelHW], [panelX, panelY1, nz - panelHW],
       [1, 0, 0], [[0, 0], [1, 0], [1, 1], [0, 1]],
     );
-    carved.addBox(nx + 0.185, 1.66, nz, 0.045, 0.56, 0.065, 0, 0.9, 0.010);
-    carved.addBox(nx + 0.185, 1.75, nz, 0.045, 0.065, 0.34, 0, 0.9, 0.010);
     // 2 extinguished blackened-iron wall-bracket lanterns flanking the niche
     for (const zs of [-1, 1]) {
       const lz = nz + zs * 1.42;
@@ -1122,24 +1070,9 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
     timber.addStrut([C.X_W + 0.10, yOutD - 0.04, z], [ieW, yInD - 0.03, z], 0.048, 0.048, 4);
     timber.addStrut([C.X_E - 0.10, yOutD - 0.04, z], [ieE, yInD - 0.03, z], 0.048, 0.048, 4);
   }
-  // Tie beams ONLY over the mid-pier stations (where the arcade actually carries load),
-  // beds embedded 0.12 m into both walls, stone corbels under BOTH ends.
-  for (const tx of [nsMidW, nsMidE]) {
-    timber.addBox(tx, arcH - 0.06, (C.Z_N + C.GZ_N) * 0.5, 0.15, 0.16, C.WALK_W + 0.24, 0, 1.8, 0.010);
-    timber.addBox(tx, arcH - 0.06, (C.Z_S + C.GZ_S) * 0.5, 0.15, 0.16, C.WALK_W + 0.24, 0, 1.8, 0.010);
-    carved.addBox(tx, arcH - 0.19, C.Z_N - 0.07, 0.20, 0.15, 0.26, 0, 1.2, 0.014);
-    carved.addBox(tx, arcH - 0.19, C.GZ_N + 0.09, 0.20, 0.15, 0.26, 0, 1.2, 0.014);
-    carved.addBox(tx, arcH - 0.19, C.Z_S + 0.07, 0.20, 0.15, 0.26, 0, 1.2, 0.014);
-    carved.addBox(tx, arcH - 0.19, C.GZ_S - 0.09, 0.20, 0.15, 0.26, 0, 1.2, 0.014);
-  }
-  for (const tz of [ewMidS, ewMidN]) {
-    timber.addBox((C.X_W + C.GX_W) * 0.5, arcH - 0.06, tz, C.WALK_W + 0.24, 0.16, 0.15, 0, 1.8, 0.010);
-    timber.addBox((C.X_E + C.GX_E) * 0.5, arcH - 0.06, tz, C.WALK_W + 0.24, 0.16, 0.15, 0, 1.8, 0.010);
-    carved.addBox(C.X_W + 0.07, arcH - 0.19, tz, 0.26, 0.15, 0.20, 0, 1.2, 0.014);
-    carved.addBox(C.GX_W - 0.09, arcH - 0.19, tz, 0.26, 0.15, 0.20, 0, 1.2, 0.014);
-    carved.addBox(C.X_E - 0.07, arcH - 0.19, tz, 0.26, 0.15, 0.20, 0, 1.2, 0.014);
-    carved.addBox(C.GX_E + 0.09, arcH - 0.19, tz, 0.26, 0.15, 0.20, 0, 1.2, 0.014);
-  }
+  // No ambulatory tie beams (Pass 17): from the garth they cut across the gate arches as
+  // pale intruding bands — the curator read them as showing-through texture glitches.
+  // The arcade-aligned common rafters + wall plates carry the roof rhythm on their own.
 
   // =========================================================================
   // 6. CENTRAL HERO PIECE: ANCIENT OCTAGONAL RAINWATER WELL (Lore #25, ZERO gold!)

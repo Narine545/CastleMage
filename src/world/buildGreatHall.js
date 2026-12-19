@@ -1363,9 +1363,10 @@ export function buildGreatHall(b, colliders, candleSpots, lanternAnchors, rng) {
     uMin: -G.LAND_HW, uMax: G.LAND_HW, yBot: ly, yTopFn: landTopFn,
     openHW: G.STAIR_HW, openYBot: ly, openSpring: ly + G.STAIR_SPRING, openRise: G.STAIR_RISE,
     wallT: 0.62, extOffset: 0.62, extTopFnOverride: landGableFn,
-    // Pass 16: finished jambs + exterior trim — this doorway is visible from the
-    // Cloister slot south-east of the bastion and previously read as a raw hole
-    withTrim: true, withExtTrim: true, centerOffset: 0.86,
+    // Exterior trim (Pass 16): this doorway is visible from the Cloister slot
+    // south-east of the bastion and previously read as a raw hole. Interior jamb
+    // shafts stay off (Pass 17: they shimmered against the wall at glancing angles).
+    withTrim: true, withJambs: false, withExtTrim: true, centerOffset: 0.86,
   });
   for (const zs of [-1, 1]) {
     const wz = zc + zs * G.LAND_HW;

@@ -312,57 +312,83 @@ test('Pass 16: East throat has zero coplanar overlaps (no duplicate skin, no bur
   assert.ok(minY > 0.004, `throat threshold geometry must sit proud of y=0 flagstones, min centroid y=${minY}`);
 });
 
-test('Pass 16: north/west/east windows are sealed blind panels; south loggia stays open', () => {
+test('Pass 17: all cloister windows are OPEN (Pass 16 blind panels reverted), sills solid spans', () => {
   const { b } = buildCloisterFixture();
   const C = CLOISTER;
   const allTris = [...builderTriangles(b.cloisterCarved), ...builderTriangles(b.cloisterStone)];
   const y = 2.2;
-  // Panel skins sit 0.336/0.350 m behind the inner face; scan origins sit 1.2 m inside,
-  // so a sealed panel signs at t ~= 1.54 while wall faces sign at 1.20 and proud trim < 1.15.
-  const isPanelHit = (t) => t > 1.45 && t < 1.65;
+  const isPanelHit = (t) => t > 1.45 && t < 1.65; // Pass 16 blind skins signed here — must be gone
   const nearWall = (pred) => allTris.filter((tri) => pred(...centroid(tri)));
-  // Count sealed-bay clusters along a scan, bridging <=0.3 m gaps (central mullions,
-  // sub-arch tubes) so one bifora still reads as ONE sealed bay.
-  const countClusters = (hits) => {
-    let clusters = 0, gap = Infinity;
-    for (const hit of hits) {
-      if (hit) { if (gap > 3) clusters++; gap = 0; } else gap++;
+  const scanWall = (tris, from, to, originAt, dir) => {
+    let panelHits = 0, openHits = 0;
+    for (let v = from; v <= to; v += 0.1) {
+      const t = raycastTriangles(tris, originAt(v), dir);
+      if (isPanelHit(t)) panelHits++;
+      if (t === Infinity || t > 3) openHits++;
     }
-    return clusters;
+    return { panelHits, openHits };
   };
-  const scanHits = (tris, from, to, originAt, dir) => {
-    const hits = [];
-    for (let v = from; v <= to; v += 0.1) hits.push(isPanelHit(raycastTriangles(tris, originAt(v), dir)));
-    return hits;
+  // Every outer wall window is a genuine opening again (views into the slots between wings)
+  const north = scanWall(
+    nearWall((cx, cy, cz) => cz > C.Z_N - 0.2 && cz < C.Z_N + C.WALL_T + 0.2 && cy > 0 && cy < 4.6),
+    C.X_W + 0.3, C.X_E - 0.3, (x) => [x, y, C.Z_N - 1.2], [0, 0, 1]);
+  assert.equal(north.panelHits, 0, 'north windows must be open, no blind panel skins');
+  assert.ok(north.openHits >= 10, `north windows must open to the sky slots, got ${north.openHits} clear rays`);
+  const south = scanWall(
+    nearWall((cx, cy, cz) => cz < C.Z_S + C.WALL_T + 0.2 && cz > C.Z_S - 0.2 && cy > 0 && cy < 4.6),
+    C.X_W + 0.3, C.X_E - 0.3, (x) => [x, y, C.Z_S + 1.2], [0, 0, -1]);
+  assert.equal(south.panelHits, 0, 'south windows must stay open');
+  assert.ok(south.openHits >= 10, `south windows must stay open, got ${south.openHits} clear rays`);
+  const west = scanWall(
+    nearWall((cx, cy, cz) => cx < C.X_W + 0.2 && cx > C.X_W - C.WALL_T - 0.2 && cy > 0 && cy < 4.6),
+    C.Z_S + 0.3, C.Z_N - 0.3, (z) => [C.X_W + 1.2, y, z], [-1, 0, 0]);
+  assert.equal(west.panelHits, 0, 'west lancets must be open');
+  assert.ok(west.openHits >= 5, `west lancets must open to the Great Hall slot, got ${west.openHits} clear rays`);
+  const east = scanWall(
+    nearWall((cx, cy, cz) => cx > C.X_E - 0.2 && cx < C.X_E + C.WALL_T + 0.2 && cy > 0 && cy < 4.6),
+    C.Z_S + 0.3, C.Z_N - 0.3, (z) => [C.X_E - 1.2, y, z], [1, 0, 0]);
+  assert.equal(east.panelHits, 0, 'east twins must be open');
+  assert.ok(east.openHits >= 10, `east twins + throat must be open, got ${east.openHits} clear rays`);
+
+  // Solid sill blocks: horizontal carved slabs at sill height in each wall band,
+  // one span per window, wide enough to carry the jamb colonnette feet
+  const sillSpans = (pred, axisIdx) => {
+    // Interval-merge per-triangle extents along the wall axis (box-top tris are wide;
+    // centroid clustering would shatter one sill into single-triangle clusters)
+    const ivs = [];
+    for (const tri of builderTriangles(b.cloisterCarved)) {
+      const e1 = [tri[1][0] - tri[0][0], tri[1][1] - tri[0][1], tri[1][2] - tri[0][2]];
+      const e2 = [tri[2][0] - tri[0][0], tri[2][1] - tri[0][1], tri[2][2] - tri[0][2]];
+      const ny = Math.abs(e1[2] * e2[0] - e1[0] * e2[2]);
+      const nl = Math.hypot(e1[1] * e2[2] - e1[2] * e2[1], ny, e1[0] * e2[1] - e1[1] * e2[0]) || 1;
+      if (ny / nl < 0.85) continue;
+      const c = centroid(tri);
+      if (c[1] < 0.72 || c[1] > 1.30 || !pred(...c)) continue; // sill tops: N/S 1.10, E 1.14, W 1.18 (pH=1.04 + offsets); bottoms 0.11 below
+      const vs = tri.map((v) => v[axisIdx]);
+      ivs.push([Math.min(...vs), Math.max(...vs)]);
+    }
+    ivs.sort((a2, b2) => a2[0] - b2[0]);
+    const spans = [];
+    for (const [lo, hi] of ivs) {
+      const last = spans[spans.length - 1];
+      if (last && lo - last[1] <= 0.1) last[1] = Math.max(last[1], hi);
+      else spans.push([lo, hi]);
+    }
+    return spans.map(([a2, b2]) => b2 - a2);
   };
-  // NORTH outer wall: 3 blind twin bays, sealed from BOTH faces (Upper Landing beyond)
-  const northTris = nearWall((cx, cy, cz) => cz > C.Z_N - 0.2 && cz < C.Z_N + C.WALL_T + 0.2 && cy > 0 && cy < 4.6);
-  const northIn = countClusters(scanHits(northTris, C.X_W + 0.3, C.X_E - 0.3, (x) => [x, y, C.Z_N - 1.2], [0, 0, 1]));
-  assert.equal(northIn, 3, `expected 3 sealed north blind bays from inside, got ${northIn}`);
-  const isPanelHitOut = (t) => t > 1.30 && t < 1.55; // outer skin 0.35 m behind exterior face, origin 1.2 m outside
-  const northOutHits = [];
-  for (let x = C.X_W + 0.3; x <= C.X_E - 0.3; x += 0.1) {
-    northOutHits.push(isPanelHitOut(raycastTriangles(northTris, [x, y, C.Z_N + C.WALL_T + 1.2], [0, 0, -1])));
-  }
-  assert.equal(countClusters(northOutHits), 3, 'north blind panels must also seal from outside');
-  // WEST outer wall: 2 blind lancets (Great Hall bastion 1.06 m beyond; center niche excluded by depth)
-  const westTris = nearWall((cx, cy, cz) => cx < C.X_W + 0.2 && cx > C.X_W - C.WALL_T - 0.2 && cy > 0 && cy < 4.6);
-  const westBays = countClusters(scanHits(westTris, C.Z_S + 0.3, C.Z_N - 0.3, (z) => [C.X_W + 1.2, y, z], [-1, 0, 0]));
-  assert.equal(westBays, 2, `expected 2 sealed west blind lancets, got ${westBays}`);
-  // EAST outer wall: 2 blind twins flanking the open throat bay (Conservatory 0.76 m beyond)
-  const eastTris = nearWall((cx, cy, cz) => cx > C.X_E - 0.2 && cx < C.X_E + C.WALL_T + 0.2 && cy > 0 && cy < 4.6);
-  const eastBays = countClusters(scanHits(eastTris, C.Z_S + 0.3, C.Z_N - 0.3, (z) => [C.X_E - 1.2, y, z], [1, 0, 0]));
-  assert.equal(eastBays, 2, `expected 2 sealed east blind twins (throat bay stays open), got ${eastBays}`);
-  // SOUTH loggia twins remain genuinely OPEN above the abyss: zero panel hits, wide clear exits
-  const southTris = nearWall((cx, cy, cz) => cz < C.Z_S + C.WALL_T + 0.2 && cz > C.Z_S - 0.2 && cy > 0 && cy < 4.6);
-  let southPanelHits = 0, southOpenHits = 0;
-  for (let x = C.X_W + 0.3; x <= C.X_E - 0.3; x += 0.1) {
-    const t = raycastTriangles(southTris, [x, y, C.Z_S + 1.2], [0, 0, -1]);
-    if (isPanelHit(t)) southPanelHits++;
-    if (t === Infinity) southOpenHits++;
-  }
-  assert.equal(southPanelHits, 0, 'south windows must not be blind — they open to the sky');
-  assert.ok(southOpenHits >= 10, `expected wide-open south lights, got ${southOpenHits} clear rays`);
+  const bigSills = (spans) => spans.filter((sp) => sp > 1.0); // ignore cap-fan debris spans
+  const northSills = bigSills(sillSpans((cx, cy, cz) => cz > C.Z_N - 0.25 && cz < C.Z_N + C.WALL_T + 0.25, 0));
+  assert.equal(northSills.length, 3, `expected 3 north sill blocks, got spans ${JSON.stringify(northSills)}`);
+  assert.ok(Math.min(...northSills) > 2.2, 'north sills must span past both jamb colonnette feet');
+  const southSills = bigSills(sillSpans((cx, cy, cz) => cz < C.Z_S + C.WALL_T + 0.25 && cz > C.Z_S - 0.25, 0));
+  assert.equal(southSills.length, 3, `expected 3 south sill blocks, got spans ${JSON.stringify(southSills)}`);
+  assert.ok(Math.min(...southSills) > 2.2, 'south sills must span past both jamb colonnette feet');
+  const westSills = bigSills(sillSpans((cx, cy, cz) => cx < C.X_W + 0.25 && cx > C.X_W - C.WALL_T - 0.25, 2));
+  assert.equal(westSills.length, 2, `expected 2 west sill blocks, got spans ${JSON.stringify(westSills)}`);
+  assert.ok(Math.min(...westSills) > 1.6, 'west sills must span past both jamb colonnette feet');
+  const eastSills = bigSills(sillSpans((cx, cy, cz) => cx > C.X_E - 0.25 && cx < C.X_E + C.WALL_T + 0.25, 2));
+  assert.equal(eastSills.length, 2, `expected 2 east sill blocks (throat bay has none), got spans ${JSON.stringify(eastSills)}`);
+  assert.ok(Math.min(...eastSills) > 2.0, 'east sills must span past both jamb colonnette feet');
 });
 
 test('Pass 16: ledger slabs are grid-aligned, clear of kerbs/paths/yews/sundial, with bespoke panels', () => {
@@ -387,7 +413,7 @@ test('Pass 16: ledger slabs are grid-aligned, clear of kerbs/paths/yews/sundial,
     return [(slab.w * cs + slab.d * sn) * 0.5, (slab.w * sn + slab.d * cs) * 0.5];
   };
   for (const slab of CLOISTER_LEDGERS) {
-    assert.ok(Math.abs(slab.rot) < 0.05, `slab at ${slab.x},${slab.z} must stay grid-aligned, never crooked`);
+    assert.ok(Math.abs(slab.rot) < 0.001, `slab at ${slab.x},${slab.z} must sit exactly on the quadrant grid (Pass 17)`);
     const [ex, ez] = slabExtents(slab);
     assert.ok(slab.x - ex > C.GX_W + 0.28 && slab.x + ex < C.GX_E - 0.28, `slab ${slab.x} must sit fully inside the moss bed`);
     assert.ok(slab.z - ez > C.GZ_S + 0.28 && slab.z + ez < C.GZ_N - 0.28, `slab ${slab.z} must sit fully inside the moss bed`);
