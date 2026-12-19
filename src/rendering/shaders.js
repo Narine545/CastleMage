@@ -14,6 +14,26 @@ vec4 psxSnap(vec4 clipPos, vec2 snapRes, float strength) {
 }
 `;
 
+// The sky and masonry sample the same drifting banks along the view ray.
+// Below the last bank, opacity reaches one: pier ends cannot silhouette
+// against the lower hemisphere. The top is below all walkable floors here.
+const ABYSS_GLSL = `
+vec4 abyssMist(vec3 eye, vec3 ray, float depth, float time) {
+  float down=max(-ray.y,.0001);
+  float hit=clamp((eye.y+12.0)/down,0.0,depth);
+  vec2 p=(eye+ray*hit).xz;
+  float t=time*.18;
+  float a=sin(p.x*.27+p.y*.14+t+1.7*sin(p.y*.16-t*.61));
+  float b=sin(p.y*.32-p.x*.18-t*.84+1.1*sin(p.x*.22+t*.46));
+  float drift=a*.62+b*.38;
+  float below=-(eye.y+ray.y*depth);
+  float upper=smoothstep(8.5,18.2,below+drift*1.15);
+  float opaque=max(upper*.88,smoothstep(16.0,23.0,below));
+  vec3 ink=mix(vec3(.031,.047,.088),vec3(.112,.151,.230),.45+.28*drift);
+  return vec4(ink,opaque);
+}
+`;
+
 // Shared lighting & atmosphere block (GLSL ES 1.00 compatible)
 const WORLD_LIGHTING_GLSL = `
 uniform vec3 uCameraPos;
@@ -208,6 +228,7 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask) {
   return col;
 }
 
+${ABYSS_GLSL}
 vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
   float dist = length(wp - camPos);
   // Exponential distance fog
@@ -249,10 +270,6 @@ vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
   mistTint = mix(mistTint, vec3(0.18, 0.12, 0.085), greatT * 0.74);
   mistTint = mix(mistTint, vec3(0.07, 0.11, 0.09), cryptT * 0.86);
   mistTint = mix(mistTint, vec3(0.16, 0.22, 0.32), necroT * 0.86);
-  // Deepen nocturnal abyssal chasm fog below exterior foundation skirts (fully masked out inside y=-7.20 Crypt!)
-  float abyssF = smoothstep(-3.2, -26.0, wp.y) * 0.82 * (1.0 - cryptT);
-  mistTint = mix(mistTint, vec3(0.06, 0.085, 0.17), abyssF);
-  mistF = clamp(mistF + abyssF, 0.0, 0.88);
   // A separate ground-hugging bank in the open court.  It is strongest at the
   // slabs and disappears quickly above the broken crosses.
   float necroCourtT = smoothstep(16.8, 18.2, wp.x) * (1.0 - smoothstep(30.8, 32.2, wp.x))
@@ -263,6 +280,10 @@ vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
 
   col = mix(col, fogTint, fogF);
   col = mix(col, mistTint, mistF);
+  if(wp.y < -7.35) {
+    vec4 abyss=abyssMist(camPos,(wp-camPos)/max(dist,.001),dist,uTime);
+    col=mix(col,abyss.rgb,abyss.a);
+  }
   return col;
 }
 `;
@@ -491,10 +512,12 @@ export function registerShaders() {
   Effect.ShadersStore.skyDomeFragmentShader = `
     precision highp float;
     uniform float uTime;
+    uniform vec3 uCameraPos;
     uniform vec3 uMoonSkyDir;
     uniform float uClipY;
     varying vec3 vDir;
     ${skyCloudGLSL}
+    ${ABYSS_GLSL}
     void main() {
       vec3 d=normalize(vDir);
       if(uClipY>.5 && d.y<-.02) discard;
@@ -527,9 +550,29 @@ export function registerShaders() {
         vec3 rock=mix(vec3(.60,.67,.82),vec3(.99,.94,.84),smoothstep(.23,.70,mare));
         col=mix(col,rock*(.92+.26*micro)*(1.06-.19*dot(p,p)),disc);
       }
+      // Rare meteors on a tangent plane, independent of longitude seams.
+      float event=floor((uTime+6.)/19.);
+      float age=mod(uTime+6.,19.);
+      if(age<.92) {
+        float angle=event*2.399963+.72;
+        vec3 origin=normalize(vec3(cos(angle),.74,sin(angle)));
+        vec3 east=normalize(cross(vec3(0.,1.,0.),origin));
+        vec3 up=cross(origin,east);
+        vec2 local=vec2(dot(d,east),dot(d,up));
+        vec2 path=normalize(vec2(1.,-.58));
+        vec2 fromHead=local-path*(age*.31-.14);
+        float tail=dot(fromHead,-path);
+        float off=length(fromHead+path*clamp(tail,0.,.067));
+        float streak=exp(-off*off/.000007)*(1.-smoothstep(0.,.067,tail));
+        col+=vec3(.69,.82,1.)*streak*sin(age/.92*3.14159)*smoothstep(.84,.99,dot(d,origin));
+      }
       float cloud=nightCloud(d,uTime);
       vec3 rim=mix(vec3(.021,.033,.072),vec3(.23,.30,.42),exp(-dist*4.6));
       col=mix(col,rim,cloud*.88);
+      if(d.y<-.025) {
+        vec4 abyss=abyssMist(uCameraPos,d,210.,uTime);
+        col=mix(col,abyss.rgb,abyss.a);
+      }
       gl_FragColor=vec4(col,1.);
     }
   `;
@@ -565,7 +608,7 @@ export function registerShaders() {
       float m=length(d-normalize(uMoonSkyDir));
       float absorb=(1.-nightCloud(d,uTime)*.91)*smoothstep(.054,.24,m)*smoothstep(.015,.18,d.y);
       float phase=dot(floor(d*400.+.5),vec3(.96,1.55,2.23));
-      float twinkle=.89+.11*sin(phase+uTime*.92);
+      float twinkle=.78+.22*sin(phase+uTime*(1.1+.95*fract(phase*.71)));
       float core=exp(-rr*rr*4.4)*(1.-smoothstep(.65,1.,rr));
       gl_FragColor=vec4(vColor,core*twinkle*absorb*.81);
     }

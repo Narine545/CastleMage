@@ -43,7 +43,7 @@ export function buildBell(scene, mats) {
     const m=b.toMesh(scene,mat);m.parent=parent;nodes.push(m);return m;
   }
   build('bell-headstock',mats.bellOak,axle,b=>{
-    b.addBox(0,0,0,2.30,.30,.36,0,1.38,.034);
+    b.addBox(0,0,0,1.54,.30,.36,0,1.38,.034);
     // A visible lever fixed to the headstock takes the pull from the rope.
     b.addSweptTube([[.74,0,0],[.74,.055,.25],[.74,.035,.56],[.74,-.035,.68]],.054,{sides:8,smooth:true});
   });
@@ -52,21 +52,40 @@ export function buildBell(scene, mats) {
       b.addSweptTube([[x,.158,-.128],[x,-.15,-.128],[x,-.208,0],[x,-.15,.128],[x,.158,.128]],.025,{sides:8,smooth:true});
       for(const z of [-.125,.125]) b.addLathe(x,.152,z,[[.043,0],[.038,.028],[.025,.041]],6);
     }
-    for(const s of [-1,1]) b.addStrut([s*1.10,0,0],[s*1.32,0,0],.074,.073,12);
+    for(const s of [-1,1]) b.addStrut([s*.70,0,0],[s*.966,0,0],.053,.053,12);
+  });
+  // Stationary wall plates and cantilevered bronze journals. Only the
+  // narrow iron trunnions turn inside these; wood stops before the brackets.
+  build('bell-bearing-wall-plates',mats.iron,mount,b=>{
+    for(const s of [-1,1]) {
+      b.addBox(s*.967,-.023,0,.065,.36,.29,0,1.2,.012);
+      for(const y of [-.144,.101]) for(const z of [-.102,.102])
+        b.addStrut([s*.913,y,z],[s*.943,y,z],.027,.027,6);
+      for(const z of [-.074,.074])
+        b.addStrut([s*.93,-.146,z],[s*.82,-.049,z],.026,.031,8);
+    }
   });
   build('bell-bearing-caps',mats.necroBell,mount,b=>{
-    for(const s of [-1,1]) {
-      b.addBox(s*1.22,-.073,0,.29,.11,.33,0,1.2,.016);
-      b.addSweptTube(Array.from({length:17},(_,i)=>{const t=i*Math.PI/16;return [s*1.24,Math.sin(t)*.115,Math.cos(t)*.12];}),.035,{sides:8});
-    }
+    for(const s of [-1,1])
+      b.addSweptTube(Array.from({length:24},(_,i)=>{
+        const t=i*2*Math.PI/24;return [s*.856,Math.sin(t)*.077,Math.cos(t)*.077];
+      }),.024,{sides:8,closed:true,smooth:true});
   });
   build('bell-bronze-shell',mats.necroBell,axle,emitBellShell);
   build('bell-clapper-shaft',mats.iron,clapper,b=>b.addStrut([0,0,0],[0,-BALL_DROP,0],.023,.027,10));
   build('bell-clapper-ball',mats.necroBell,clapper,b=>b.addLathe(0,-BALL_DROP,0,[[.012,-.09],[.061,-.067],[.09,-.021],[.083,.039],[.044,.070],[.022,.081]],16));
   const rope=new TransformNode('bell-pull-rope',scene);rope.parent=mount;
   build('bell-hemp-rope',mats.bellOak,rope,b=>{
-    b.addSweptTube([[0,0,0],[.04,-.32,.064],[-.05,-1.15,.08],[-.02,-1.86,.13]],.021,{sides:8,smooth:true});
-    b.addSweptTube([[0,-1.69,.12],[.091,-1.81,.12],[.084,-1.97,.16],[-.026,-1.995,.135],[-.066,-1.864,.127],[0,-1.69,.12]],.020,{sides:8,smooth:true});
+    const eye=Array.from({length:24},(_,i)=>{
+      const t=i*2*Math.PI/24;
+      return [.072*Math.sin(t),-1.82+.153*Math.cos(t),.13+.023*(1-Math.cos(t))];
+    });
+    b.addSweptTube([[0,0,0],[.04,-.32,.064],[-.05,-1.15,.08],[-.014,-1.60,.119],eye[0]],.021,{sides:10,smooth:true});
+    b.addSweptTube(eye,.020,{sides:10,closed:true,smooth:true});
+    // Whipping binds the spliced eye to the standing part, with no loose end.
+    b.addSweptTube(Array.from({length:49},(_,i)=>{
+      const a=i*Math.PI/4;return [-.008+.022*Math.cos(a),-1.602-i*.00142,.122+.022*Math.sin(a)];
+    }),.006,{sides:6,smooth:true});
   });
   const action={ id:'necro_bell_pull', x:X+.74,y:AXLE-1.78,z:Z+.82,radius:2.5,maxDy:1.25,
     prompt:'ПОТЯНУТЬ ЗА ВЕРЁВКУ КОЛОКОЛА', isEnabled:()=>!Number.isFinite(start),

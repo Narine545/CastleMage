@@ -236,7 +236,7 @@ export function createMaterialLibrary(scene) {
   // Sky dome shader
   const skyMat = new ShaderMaterial('mat_sky', scene, { vertex: 'skyDome', fragment: 'skyDome' }, {
     attributes: ['position'],
-    uniforms: ['world', 'viewProjection', 'uTime', 'uMoonSkyDir', 'uClipY'],
+    uniforms: ['world', 'viewProjection', 'uTime', 'uMoonSkyDir', 'uClipY', 'uCameraPos'],
   });
   skyMat.setVector3('uMoonSkyDir', moonSkyDir);
   skyMat.setFloat('uClipY', 0.0);
@@ -678,6 +678,7 @@ export function createMaterialLibrary(scene) {
       m.setArray4('uLightColorInt', colIntBuf);
     }
     skyMat.setFloat('uTime', time);
+    skyMat.setVector3('uCameraPos',cameraPos);
     starsMat.setFloat('uTime',time);
     mats.glass.setVector3('uCameraPos', cameraPos);
     mats.glass.setFloat('uTime', time);

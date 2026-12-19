@@ -36,6 +36,7 @@ const VIEWPOINTS = [
   { slug: '06-cloister-well', pos: [-15.4, 1.65, -17.7], target: [-15.4, 1.0, -22.2] },
   { slug: '07-cloister-epitaph', pos: [-18.6, 1.65, -22.2], target: [-21.42, 1.45, -22.2] },
   { slug: '08-viaduct', pos: [17.8, 1.65, -12.2], target: [30.0, 1.2, -12.2] },
+  { slug: '37-viaduct-abyss', pos: [23.2, 1.65, -9.55], target: [19.5, -18, -3.0] },
   { slug: '09-observatory-armillary', pos: [36.0, 1.9, -12.2], target: [39.8, 2.1, -12.2] },
   { slug: '10-great-hall-throne', pos: [-34.5, 1.65, -12.2], target: [-51.6, 2.35, -12.2] },
   { slug: '11-great-hall-banquet', pos: [-33.5, 1.65, -10.5], target: [-40.2, 1.15, -10.55] },

@@ -9,6 +9,11 @@ test('Bell interaction drives both pivots and sounds once per contact',()=>{
   const engine=new NullEngine(),scene=new Scene(engine);
   try {
     const bell=buildBell(scene,{});
+    const wood=scene.getMeshByName('bell-headstock').getBoundingInfo().boundingBox;
+    const bearings=scene.getMeshByName('bell-bearing-caps');
+    assert.ok(wood.minimum.x>-.81 && wood.maximum.x<.81);
+    assert.equal(bearings.parent,bell.axle.parent);
+    assert.notEqual(bearings.parent,bell.axle);
     const knocks=[];
     const audio={playNecropolisBell:amp=>knocks.push(amp)};
     assert.equal(bell.action.isEnabled(),true);
