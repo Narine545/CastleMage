@@ -356,11 +356,17 @@ vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
   float drift=.070+.028*sin(wp.x*.63+wp.z*.35+uTime*.34);
   mistF=mix(mistF,0.,necroT)+groundBand*drift*mistDist;
 
+  // Interior of the west machine bastion is a closed shaft, not the abyss.
+  float machine=(1.-smoothstep(6.9,8.1,abs(wp.x+46.16)))
+               *(1.-smoothstep(-33.5,-32.7,wp.z))*smoothstep(-57.4,-56.2,wp.z);
+  float bottomMist=.064*exp(-max(wp.y+15.66,0.)*.84)*mistDist;
+  mistF=mix(mistF,bottomMist,machine);
+  mistTint=mix(mistTint,vec3(.12,.108,.097),machine);
   col = mix(col, fogTint, fogF);
   col = mix(col, mistTint, mistF);
   if(wp.y < -7.35) {
     vec4 abyss=abyssMist(camPos,(wp-camPos)/max(dist,.001),dist,uTime);
-    col=mix(col,abyss.rgb,abyss.a);
+    col=mix(col,abyss.rgb,abyss.a*(1.-machine));
   }
   return col;
 }

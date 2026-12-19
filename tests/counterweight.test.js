@@ -9,21 +9,30 @@ import { getFloorHeight, getRoomPolygon, isPointInPolygon } from '../src/utils/a
 
 test('Machine bastion joins the real hall contour through the doorway, with two matched stair runs',()=>{
   const p=getRoomPolygon(), inside=(x,z)=>isPointInPolygon(x,z,p);
-  for(const z of [-20.9,-21.7,-22.2,-26,-42]) assert.ok(inside(CW.X,z));
-  assert.ok(!inside(CW.X+CW.DOOR_HW+.1,-21.7));
+  const chamber=CW.THROAT_Z+CW.Z_SHIFT;
+  for(const z of [-20.9,-21.7,-22.2,-26,chamber-.01,-52]) assert.ok(inside(CW.X,z));
+  assert.ok(!inside(CW.X+CW.DOOR_HW+.1,-26));
+  assert.equal(getFloorHeight(CW.X,CW.TUNNEL_TOP),0);
+  assert.equal(getFloorHeight(CW.X,CW.TUNNEL_BOTTOM),CW.Y_SHIFT);
+  assert.equal(getFloorHeight(CW.X,chamber),CW.Y_SHIFT);
+  const tunnelRun=(CW.TUNNEL_TOP-CW.TUNNEL_BOTTOM)/CW.TUNNEL_STEPS;
+  for(let i=0;i<CW.TUNNEL_STEPS;i++) {
+    const y=getFloorHeight(CW.X,CW.TUNNEL_TOP-(i+.5)*tunnelRun);
+    assert.ok(Math.abs(y-i*CW.Y_SHIFT/CW.TUNNEL_STEPS)<1e-9);
+  }
   for(const sign of [-1,1]) {
     const x=CW.X+sign*5.2;
-    assert.equal(getFloorHeight(x,CW.TOP),0);
-    assert.equal(getFloorHeight(x,CW.LANDING),-CW.DROP);
+    assert.equal(getFloorHeight(x,CW.TOP+CW.Z_SHIFT),CW.Y_SHIFT);
+    assert.equal(getFloorHeight(x,CW.LANDING+CW.Z_SHIFT),CW.Y_SHIFT-CW.DROP);
     const run=(CW.TOP-CW.LANDING)/CW.STEPS;
-    for(let i=0;i<CW.STEPS;i++) assert.ok(Math.abs(getFloorHeight(x,CW.TOP-(i+.5)*run)+i*CW.DROP/CW.STEPS)<1e-9);
+    for(let i=0;i<CW.STEPS;i++) assert.ok(Math.abs(getFloorHeight(x,CW.TOP+CW.Z_SHIFT-(i+.5)*run)-CW.Y_SHIFT+i*CW.DROP/CW.STEPS)<1e-9);
   }
 });
 
 test('Brake moves carriage and bridge in opposite directions, only opens crossing after seating',()=>{
   const e=new NullEngine(), scene=new Scene(e);
   try {
-    const b=Object.fromEntries(['cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast'].map(k=>[k,new GeoBuilder(k,null)]));
+    const b=Object.fromEntries(['cwTunnel','cwRibs','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast'].map(k=>[k,new GeoBuilder(k,null)]));
     const colliders=[], device=buildCounterweight(scene,b,{},colliders,[]);
     const gap=colliders.find(c=>c.tag==='counterweight-undocked');
     const bridge=scene.getTransformNodeByName('cw-lift-deck'), weight=scene.getTransformNodeByName('cw-ballast-carriage');

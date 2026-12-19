@@ -46,9 +46,11 @@ const VIEWPOINTS = [
   { slug: '10-great-hall-throne', pos: [-34.5, 1.65, -12.2], target: [-51.6, 2.35, -12.2] },
   { slug: '11-great-hall-banquet', pos: [-33.5, 1.65, -10.5], target: [-40.2, 1.15, -10.55] },
   { slug: '12-crypt-sarcophagus', pos: [-46.16, -5.55, 21.5], target: [-46.16, -5.4, 27.0] },
-  { slug: '50-counterweight-threshold', pos: [-46.16,1.65,-18.1], target: [-46.16,2,-27] },
-  { slug: '51-counterweight-shaft', pos: [-49.9,1.65,-25.8], target: [-45.1,1.2,-37.5] },
-  { slug: '52-counterweight-docked', pos: [-50.85,-2.55,-41.72], target: [-43.12,-2.9,-42.15], docked: true },
+  { slug: '50-counterweight-threshold', pos: [-46.16,1.65,-18.1], target: [-46.16,1,-27] },
+  { slug: '51-counterweight-shaft', pos: [-49.9,-.51,-38], target: [-45.1,-.96,-49.7] },
+  { slug: '52-counterweight-docked', pos: [-50.85,-4.71,-53.92], target: [-43.12,-5.06,-54.35], docked: true },
+  { slug: '53-counterweight-tunnel', pos: [-45.48,1.11,-26.8], target: [-46.18,-.2,-34.6] },
+  { slug: '54-counterweight-brake', pos: [-50.85,-4.71,-54.15], target: [-52.45,-5.2,-54.45] },
   { slug: '13-scriptorium-press', pos: [-9.5, 1.65, 6.8], target: [-12.25, 1.5, 3.85] },
   { slug: '14-necropolis-portal', pos: [23.1, 1.65, -10.94], target: [22.25, 1.95, -15.3] },
   { slug: '15-necropolis-landing', pos: [23.4, -1.59, -20.46], target: [27.55, -3.8, -31.2] },
@@ -229,14 +231,14 @@ async function main() {
 
     for (const vp of viewpoints) {
       if (vp.docked) {
-        await page.evaluate(() => window.__CM_DEBUG__.pose([-51.15,-2.55,-42.25],[-52.24,-3.02,-42.25]));
+        await page.evaluate(() => window.__CM_DEBUG__.pose([-51.15,-4.71,-54.45],[-52.24,-5.18,-54.45]));
         await page.waitForFunction(() => document.body.innerText.includes('ОТПУСТИТЬ ТОРМОЗ ПРОТИВОВЕСА'), {timeout: 25000});
         await page.keyboard.press('e');
         await page.waitForFunction(() => window.__CM_DEBUG__.world.colliders.find(c => c.tag==='counterweight-undocked')?.enabled===false, {timeout: 60000});
         await page.evaluate(() => {
           const c=window.__CM_DEBUG__.controller, original=[c.posX,c.posZ];
           try {
-            c.posX=-50.85; c.posZ=-41.76;
+            c.posX=-50.85; c.posZ=-53.96;
             for(let i=0;i<95;i++) [c.posX,c.posZ]=c._resolveCollisions(c.posX+.1,c.posZ);
             if(c.posX < -42.2) throw new Error('Docked bridge did not permit a full crossing');
           } finally { [c.posX,c.posZ]=original; }

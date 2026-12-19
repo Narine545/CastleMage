@@ -50,7 +50,7 @@ export const LORE_ANCHORS = {
   scriptorium_desks: { x: -9.90, y: 1.10, z: 7.55, radius: 2.35 },
   scriptorium_press: { x: SCRIPTORIUM.press.x + 0.62, y: 1.15, z: SCRIPTORIUM.press.z + 0.35, radius: 2.15 },
   sealed_archive: { x: -8.70, y: 1.02, z: 2.83, radius: 2.20 },
-  counterweight_register: { x: CW.X-4.8, y: .9, z: -25.2, radius: 1.6 },
+  counterweight_register: { x: CW.X-4.8, y: CW.Y_SHIFT+.9, z: CW.Z_SHIFT-25.2, radius: 1.6 },
   cloister_well: { x: CLOISTER.WELL_X, y: 1.25, z: CLOISTER.WELL_Z, radius: 2.55 },
   cloister_epitaph: { x: CLOISTER.X_W + 0.38, y: 1.45, z: CLOISTER.CZ, radius: 2.35 },
   cloister_sundial: { x: CLOISTER.CX + 2.38, y: 1.15, z: CLOISTER.CZ - 2.12, radius: 2.35 },
@@ -84,7 +84,7 @@ export function buildCastleScene(scene) {
     'viaductCobble', 'obsStone', 'obsFloor', 'obsDome', 'obsCopper',
     'obsDarkWood', 'obsBanner', 'obsStarchart', 'obsClockRose',
     // West Wing: Great Hall of Ash & Oaths + Sunken Crypt
-    'cwWall', 'cwTreads', 'cwOak', 'cwIron', 'cwBronze', 'cwBallast',
+    'cwTunnel', 'cwRibs', 'cwWall', 'cwTreads', 'cwOak', 'cwIron', 'cwBronze', 'cwBallast',
     'ghStone', 'ghFloor', 'ghTimber', 'ghCarpet', 'ghBanner',
     'ghCryptStone', 'ghRoofSlate', 'ghGlass',
     // Open-Air Cloister (Открытый Клуатр — 12 bespoke austere textures, ZERO gold/brass)
@@ -348,7 +348,10 @@ export function getZoneName(x, z) {
     }
     return 'ОТКРЫТЫЙ КЛУАТР · ТИХИЕ АРКАДЫ';
   }
-  if (counterweightFloor(x,z) !== null) return z<CW.LANDING ? 'ПАЛАТА ПРОТИВОВЕСОВ · НИЖНИЙ ПОСТ' : 'ПАЛАТА ПРОТИВОВЕСОВ';
+  if (counterweightFloor(x,z) !== null) {
+    if(z>CW.THROAT_Z+CW.Z_SHIFT) return 'ЗАПАДНЫЙ БАСТИОН · ТУННЕЛЬНЫЙ СПУСК';
+    return z<CW.LANDING+CW.Z_SHIFT ? 'ПАЛАТА ПРОТИВОВЕСОВ · НИЖНИЙ ПОСТ' : 'ПАЛАТА ПРОТИВОВЕСОВ';
+  }
   if (x < -15.4) {
     if (z > -3.2 && x < -37.0 && x > -56.0) {
       if (z >= 20.0) return 'НИЖНЯЯ УСЫПАЛЬНИЦА КАСТЕЛЯНОВ';
