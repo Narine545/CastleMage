@@ -48,6 +48,8 @@ const VIEWPOINTS = [
   { slug: '38-necropolis-upper-stair', pos: [27.3,1.15,-24.4], target: [24,-4.4,-40.2] },
   { slug: '39-necropolis-oblique', pos: [37.7,1.4,-25.5], target: [22.3,-3.7,-42.6] },
   { slug: '16-necropolis-court', pos: [27.3, -5.55, -31.1], target: [22.6, -4.85, -46.85] },
+  { slug: '44-necropolis-west-vault-joint', pos: [10.8,-5.55,-43.15], target: [10.9,-4.1,-51.5] },
+  { slug: '45-necropolis-east-vault-joint', pos: [37.4,-5.55,-43.15], target: [37.1,-4.1,-51.5] },
   { slug: '42-necropolis-crypt-light', pos: [24,-5.55,-43.1], target: [24,-4.7,-56.9] },
   { slug: '43-necropolis-ossuary-light', pos: [37.1,-5.55,-44.3], target: [37.1,-4.7,-56.9] },
   { slug: '40-necropolis-votives', pos: [11.15,-5.55,-34.6], target: [9.2,-6.48,-35.68] },
@@ -201,6 +203,22 @@ async function main() {
     });
     // Let the intro veil fade out (420 ms) and the first posed frames render.
     await new Promise((r) => setTimeout(r, 800));
+
+    if (args.only?.has('45-necropolis-east-vault-joint')) {
+      await page.evaluate(()=>{
+        document.querySelector('#graphics-btn').click();
+        for(const id of ['opt-contact-ao','opt-cloud-shadows','opt-fps']) document.getElementById(id).click();
+        const saved=JSON.parse(localStorage.getItem('cm_graphics_options'));
+        if(saved.contactAO || saved.cloudShadows || !saved.fps) throw new Error('Graphics toggles did not save');
+      });
+      await page.waitForFunction(()=>/^\d+ FPS$/.test(document.querySelector('#fps-counter').textContent),{timeout:15000});
+      await page.evaluate(()=>{
+        for(const id of ['opt-contact-ao','opt-cloud-shadows','opt-fps']) document.getElementById(id).click();
+        document.querySelector('#graphics-btn').click();
+        if(!document.querySelector('#fps-counter').hidden) throw new Error('FPS counter should be hidden');
+      });
+      console.log('Graphics options and FPS checked.');
+    }
 
     for (const vp of viewpoints) {
       await page.evaluate((p, t) => window.__CM_DEBUG__.pose(p, t), vp.pos, vp.target);

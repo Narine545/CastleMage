@@ -605,3 +605,26 @@ body.has-target .reticle {
 }
 .spell-hud output { display: block; white-space: pre-line; font-size: .72rem; line-height: 1.5; }
 .spell-controls { display: flex; justify-content: center; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }
+
+.graphics-option {
+  display: flex;
+  gap: .65rem;
+  align-items: center;
+  color: #e4d6bb;
+  font-size: .78rem;
+  cursor: pointer;
+}
+.graphics-option input { accent-color: #cfa360; }
+.fps-counter {
+  position: fixed;
+  top: max(4.25rem, env(safe-area-inset-top));
+  right: max(1.4rem, env(safe-area-inset-right));
+  z-index: 5;
+  pointer-events: none;
+  padding: .35rem .5rem;
+  background: rgba(8, 11, 18, .8);
+  color: #e4d6bb;
+  font: .72rem monospace;
+  font-variant-numeric: tabular-nums;
+}
+.fps-counter[hidden] { display: none; }

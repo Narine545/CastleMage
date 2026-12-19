@@ -1,4 +1,4 @@
-import { NECROPOLIS as N, NECROPOLIS_RECTS as R, NECROPOLIS_FIRES } from './necropolisState.js';
+import { NECROPOLIS as N, NECROPOLIS_CRYPT_BAYS, NECROPOLIS_CRYPT_FACE_Z, NECROPOLIS_RECTS as R, NECROPOLIS_FIRES } from './necropolisState.js';
 
 const FLOOR = N.COURT_FLOOR_Y;
 const TILE = 3.1;
@@ -180,7 +180,7 @@ function stair(b,lights,lanterns) {
 
 // A fully closed pitched roof. Use real depth for the silhouettes because
 // both the stair and the viaduct overlook the roofs from oblique angles.
-function pitchedRoof(b,x0,x1,z0,z1,eave,ridge) {
+function pitchedRoof(b,x0,x1,z0,z1,eave,ridge,southGableBase=eave) {
   const x=(x0+x1)/2;
   for(const xx of [x0,x1]) {
     const run=Math.hypot(xx-x,ridge-eave);
@@ -188,8 +188,11 @@ function pitchedRoof(b,x0,x1,z0,z1,eave,ridge) {
       [(ridge-eave)*Math.sign(xx-x),Math.abs(xx-x),0],
       [[0,0],[(z1-z0)/2.8,0],[(z1-z0)/2.8,run/2.8],[0,run/2.8]]);
   }
-  for(const [z,n] of [[z0,-1],[z1,1]])
-    b.necroStone.addTri([x0,eave,z],[x1,eave,z],[x,ridge,z],[0,0,n],[[x0/TILE,eave/TILE],[x1/TILE,eave/TILE],[x/TILE,ridge/TILE]]);
+  for(const [z,n,y] of [[z0,-1,southGableBase],[z1,1,eave]]) {
+    if(y>=ridge) continue;
+    const f=(ridge-y)/(ridge-eave), l=x+(x0-x)*f, r=x+(x1-x)*f;
+    b.necroStone.addTri([l,y,z],[r,y,z],[x,ridge,z],[0,0,n],[[l/TILE,y/TILE],[r/TILE,y/TILE],[x/TILE,ridge/TILE]]);
+  }
 }
 
 // Recessed carved fascia follows the actual wall plane, replacing its upper
@@ -198,7 +201,9 @@ function frieze(b,p,n,length) {
   b.necroFrieze.addQuad(...p,n,[[0,.29],[length/2.1,.29],[length/2.1,.69],[0,.69]]);
 }
 
-function arcade(b,c,x,z0,z1,side) {
+function arcade(b,c,x,z1,side) {
+  const start=NECROPOLIS_CRYPT_FACE_Z, end=z1+.36;
+  const z0=start+.36;
   const bay=(z1-z0)/4, spring=FLOOR+2.22, top=FLOOR+3.87;
   const front=x-side*.40, back=x+side*.40;
   const outer=side<0?N.COURT_MIN_X:N.COURT_MAX_X, mid=(back+outer)/2;
@@ -210,16 +215,15 @@ function arcade(b,c,x,z0,z1,side) {
     const z=z0+i*bay;
     collision(c,Math.min(front,back),Math.max(front,back),z-.36,z+.36,'gallery-pier');
   }
-  const start=z0-.36,end=z1+.36;
   // The spring line is inside the arcade wall, above every opening. The
   // barrel ends AT the wall rather than piercing the arch or a separate rib.
   barrel(b,mid,hw,start,end,soffit,.72);
   const roof=soffit+.91;
-  pitchedRoof(b,Math.min(front,outer),Math.max(front,outer),start,end,roof,roof+1.55);
+  pitchedRoof(b,Math.min(front,outer),Math.max(front,outer),start,end,roof,roof+1.55,FLOOR+6.22);
   const band=roof-.30;
   quad(b.necroStone,[[front,top,start],[front,top,end],[front,band,end],[front,band,start]],[-side,0,0],[[start,top],[end,top],[end,band],[start,band]]);
   frieze(b,[[front,band,start],[front,band,end],[front,roof,end],[front,roof,start]],[-side,0,0],end-start);
-  for(const [z,sign] of [[start,-1],[end,1]]) {
+  for(const [z,sign] of [[end,1]]) {
     for(let i=0;i<24;i++) {
       const p=j=>[mid+hw*Math.cos(j*PI/24),soffit+.72*Math.sin(j*PI/24),z];
       const a=p(i),d=p(i+1),h=q=>[q[0],roof,z];
@@ -295,7 +299,7 @@ function court(b,c,lights,anchors,candles) {
   paving(b.necroSlate,x0,x1,z0,z1,FLOOR);
   pavementCompass(b.necroSlate,24,-39.6);
   masonry(b.necroStone,x0-.35,x1+.35,z0-.35,z1+.35,FLOOR-4.4,FLOOR-.04);
-  for(const x of [x0-.52,x1]) for(const [a,d] of [[z0-.52,-46.16],[-31.24,z1]]) {
+  for(const x of [x0-.52,x1]) for(const [a,d] of [[z0-.52,NECROPOLIS_CRYPT_FACE_Z],[-31.24,z1]]) {
     masonry(b.necroStone,x,x+.52,a,d,FLOOR-.22,FLOOR+3.45,0);
   }
   masonry(b.necroStone,x0,x1,z0-.52,z0,FLOOR-.22,FLOOR+6.1,0);
@@ -309,8 +313,8 @@ function court(b,c,lights,anchors,candles) {
     aboveLowerStringer(b,s>0?d:a,z1,zTop,COURT_WALL_TOP,s);
   }
   courtGateway(b,z1,lights,anchors);
-  arcade(b,c,13.3,-45.8,-31.6,-1);
-  arcade(b,c,34.7,-45.8,-31.6,1);
+  arcade(b,c,13.3,-31.6,-1);
+  arcade(b,c,34.7,-31.6,1);
 
   votiveShelf(b,c,lights,candles,9.25,-35.75,1,0);
   votiveShelf(b,c,lights,candles,38.72,-41.9,-1,1);
@@ -351,14 +355,14 @@ function keeperTomb(b,c) {
 }
 
 function ossuaryScreen(b,c) {
-  const z=N.COURT_MIN_Z, x=37.1;
+  const z=N.COURT_MIN_Z, x=37.1, scale=.82, half=2.25*scale;
   // A recessed three-bay reliquary screen finishes the eastern crypt.
-  archedWall(b,(u,v,d)=>[x+u,v,z+d],-2.25,2.25,[[-1.25,.46,.45],[0,.54,.56],[1.25,.46,.45]],
+  archedWall(b,(u,v,d)=>[x+u*scale,v,z+d],-2.25,2.25,[[-1.25,.46,.45],[0,.54,.56],[1.25,.46,.45]],
     .54,0,FLOOR+1.44,FLOOR+2.4,FLOOR+.32);
-  masonry(b.necroSlate,x-2.25,x+2.25,z,z+.56,FLOOR,FLOOR+.32,.025);
-  masonry(b.necroSlate,x-2.25,x+2.25,z,z+.58,FLOOR+2.4,FLOOR+2.53,.021);
-  for(const u of [-1.25,0,1.25]) panel(b.necroVotive,x+u,z+.042,FLOOR+.71,.79,.79);
-  collision(c,x-2.25,x+2.25,z,z+.58,'reliquary-screen');
+  masonry(b.necroSlate,x-half,x+half,z,z+.56,FLOOR,FLOOR+.32,.025);
+  masonry(b.necroSlate,x-half,x+half,z,z+.58,FLOOR+2.4,FLOOR+2.53,.021);
+  for(const u of [-1.25,0,1.25]) panel(b.necroVotive,x+u*scale,z+.042,FLOOR+.71,.79*scale,.79*scale);
+  collision(c,x-half,x+half,z,z+.58,'reliquary-screen');
 }
 
 function bellShrine(b,c) {
@@ -393,8 +397,8 @@ function votive(b, x, z, y, side, w, h) {
 
 function crypt(b,c,lights) {
   const z=N.CRYPT_FRONT, spring=FLOOR+2.65, top=FLOOR+6.0;
-  const bays=[[10.9,2.25,1.75],[17.1,2.65,2],[24,3.25,2.75],[30.9,2.65,2],[37.1,2.25,1.75]];
-  const front=z+.60, back=z-.60;
+  const bays=NECROPOLIS_CRYPT_BAYS;
+  const front=NECROPOLIS_CRYPT_FACE_Z, back=z-.60;
   archedWall(b,(u,v,d)=>[u,v,d],N.COURT_MIN_X,N.COURT_MAX_X,bays,front,back,spring,top,FLOOR);
   let last=N.COURT_MIN_X;
   for(const [x,r,h] of bays) {

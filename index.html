@@ -71,6 +71,14 @@
     <div class="hud-buttons">
       <button id="preset-btn" class="btn-chip" type="button" title="Переключить режим графики (V)">◈ &nbsp; ЧЁТКИЙ HD</button>
       <div class="audio-wrap">
+        <div id="graphics-panel" class="audio-panel" role="region" aria-label="Настройки графики" hidden>
+          <label class="graphics-option"><input id="opt-contact-ao" type="checkbox" /> Контактное затенение (AO)</label>
+          <label class="graphics-option"><input id="opt-cloud-shadows" type="checkbox" /> Тени облаков</label>
+          <label class="graphics-option"><input id="opt-fps" type="checkbox" /> Показывать FPS</label>
+        </div>
+        <button id="graphics-btn" class="btn-chip btn-chip-icon" type="button" aria-expanded="false" aria-controls="graphics-panel" aria-label="Настройки графики" title="Настройки графики">⚙</button>
+      </div>
+      <div class="audio-wrap">
         <div id="audio-panel" class="audio-panel" role="region" aria-label="Настройки громкости" hidden>
           <label class="mix-row" for="music-vol">
             <span class="mix-label">♪ МУЗЫКА</span>
@@ -88,6 +96,8 @@
       </div>
     </div>
   </footer>
+
+  <div id="fps-counter" class="fps-counter" hidden>— FPS</div>
 
   <section id="spell-hud" class="spell-hud" aria-label="Ручная армилла" hidden>
     <output></output>

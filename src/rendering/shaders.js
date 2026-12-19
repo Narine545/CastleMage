@@ -1,3 +1,4 @@
+import { NECROPOLIS_CRYPT_BAYS } from '../world/necropolisState.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
 
 export const MAX_LIGHTS = 22;
@@ -67,6 +68,8 @@ const SKY_CLOUD_GLSL = `
 const WORLD_LIGHTING_GLSL = `
 uniform vec3 uCameraPos;
 uniform float uTime;
+uniform float uContactAO;
+uniform float uCloudShadows;
 uniform float uBumpStrength;
 uniform float uSpecStrength;
 uniform float uSpecPower;
@@ -179,10 +182,27 @@ float necropolisMask(vec3 p) {
 // spring line. The crypt crown is still indoors, as are its rear wall peaks.
 float necropolisShelter(vec3 p) {
   float galleryX=max(1.-smoothstep(13.38,14.03,p.x),smoothstep(33.97,34.62,p.x));
-  float galleryZ=smoothstep(-46.23,-45.9,p.z)*(1.-smoothstep(-31.65,-31.21,p.z));
-  float gallery=(1.-smoothstep(-2.67,-2.46,p.y))*galleryX*galleryZ;
+  float galleryZ=smoothstep(-46.36,-46.17,p.z)*(1.-smoothstep(-31.65,-31.21,p.z));
+  float gallery=(1.-smoothstep(-2.46,-2.27,p.y))*galleryX*galleryZ;
   float vault=(1.-smoothstep(-1.78,-1.29,p.y))*(1.-smoothstep(-47.38,-46.40,p.z));
   return max(gallery,vault);
+}
+
+// Analytic contact AO in the burial bays and along the gallery walls.
+// This supplements baked vertex AO without a third render pass or depth halo.
+float burialContact(vec3 p, vec3 n) {
+  float floorJoin=(1.-smoothstep(.02,.67,p.y+7.2))*(1.-smoothstep(.28,.84,n.y));
+  float wall=1.;
+  if(p.z < -46.24) {
+    float gap=8.;
+    ${NECROPOLIS_CRYPT_BAYS.map(([x,r])=>`gap=min(gap,abs(abs(p.x-${x.toFixed(2)})-${r.toFixed(2)}));`).join('\n    ')}
+    wall=min(gap,abs(p.z+57.));
+  } else {
+    wall=min(abs(p.x-8.),abs(p.x-40.));
+  }
+  float floorEdge=(1.-smoothstep(.04,.78,wall))*smoothstep(.55,.90,n.y);
+  float rearJoint=(1.-smoothstep(.03,.45,abs(p.z+57.)))*(1.-smoothstep(.04,.86,n.z));
+  return max(floorJoin,max(floorEdge,rearJoint));
 }
 
 ${SKY_CLOUD_GLSL}
@@ -225,6 +245,8 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask) {
   moonVis=mix(moonVis,.82,necroT);
   moonVis=mix(moonVis,.045,shelter);
   ambient=mix(ambient,vec3(.080,.096,.126)*ao,shelter);
+  if(uContactAO>.5 && necroT>.01 && wp.y < -2.45)
+    ambient*=1.-.34*necroT*burialContact(wp,N);
   moonVis = mix(moonVis, 0.58 + 0.42 * smoothstep(3.0, 10.5, wp.y), obsT);
   moonVis = mix(moonVis, 0.52 + 0.32 * smoothstep(2.0, 11.0, wp.y), greatT);
   moonVis = mix(moonVis, 0.18, cryptT);
@@ -232,7 +254,7 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask) {
   // Modulate only direct moonlight; candles, stained glass and ambient stay put.
   float bridge=viaT*smoothstep(-14.9,-13.8,wp.z)*(1.-smoothstep(-10.4,-9.5,wp.z));
   float cloudExposure=max(necroT*(1.-shelter),bridge);
-  if(cloudExposure>.015) {
+  if(uCloudShadows>.5 && cloudExposure>.015) {
     vec3 moonRay=normalize(-uMoonDir);
     vec2 cloudUV=(wp.xz+moonRay.xz*(19.-wp.y)/moonRay.y)/40.;
     moonVis*=1.-cloudExposure*.34*cloudField(cloudUV,uTime);

@@ -9,7 +9,7 @@ import { getFloorHeight, getRoomPolygon, isPointInPolygon } from '../src/utils/a
 import { GeoBuilder } from '../src/utils/geoBuilder.js';
 import { LORE_ANCHORS } from '../src/world/buildScene.js';
 import { buildNecropolis } from '../src/world/buildNecropolis.js';
-import { NECROPOLIS as n, NECROPOLIS_RECTS as r, NECROPOLIS_FIRES, getNecropolisFloorHeight } from '../src/world/necropolisState.js';
+import { NECROPOLIS as n, NECROPOLIS_CRYPT_BAYS, NECROPOLIS_CRYPT_FACE_Z, NECROPOLIS_RECTS as r, NECROPOLIS_FIRES, getNecropolisFloorHeight } from '../src/world/necropolisState.js';
 
 const builders = Object.fromEntries(['necroStone','necroSlate','necroCeramic','necroPortal', 'necroCopper','necroFrieze','necroRelief','necroVotive','necroRoots','necroWater','iron','wax','ember'].map(k => [k,new GeoBuilder(k)]));
 const colliders = [], lanterns = [], candles=[];
@@ -72,7 +72,7 @@ test('The production capsule descends both offset flights, visits both galleries
   const c=controllerAt(upperX,-12.2);
   const route=[[upperX,landingZ],[lowerX,landingZ],[lowerX,-31.1],[24,-34],[15.3,-36.92],
     [11.0,-36.92],[11.0,-41.2],[15.3,-41.2],[24,-44],[32.6,-40.48],[36.8,-40.48],
-    [36.8,-43.0],[32.5,-43.0],[24,-43.0],[24,-45.6],[24,-50.0]];
+    [36.8,-43.3],[32.5,-43.3],[24,-43.3],[24,-45.6],[24,-50.0]];
   for(const [x,z] of route) walk(c,x,z);
   assert.ok(Math.abs(c.floorY-n.COURT_FLOOR_Y)<.02);
   for(const [x,z] of route.slice(0,-1).reverse()) walk(c,x,z);
@@ -280,5 +280,24 @@ test('Votives stay in the side galleries and leave the courtyard axis clear',()=
   for(const candle of candles) {
     assert.ok(candle.x<13 || candle.x>35);
     assert.ok(shelves.some(s=>candle.x>s.minX&&candle.x<s.maxX&&candle.z>s.minZ&&candle.z<s.maxZ));
+  }
+});
+
+
+test('End vaults connect at the crypt face with no slit or doubled spandrel',()=>{
+  const z=NECROPOLIS_CRYPT_FACE_Z, y=n.COURT_FLOOR_Y;
+  for(const [idx,back,outer] of [[0,12.9,8],[4,35.1,40]]) {
+    const [x,riseX,riseY]=NECROPOLIS_CRYPT_BAYS[idx];
+    const hallRadius=Math.abs(back-outer)*.5, hallX=(back+outer)*.5;
+    // Every sampled point of the crypt opening fits inside the gallery vault.
+    for(let i=0;i<=24;i++) {
+      const t=i*Math.PI/24, xx=x+riseX*Math.cos(t);
+      assert.ok(Math.abs(xx-hallX)<hallRadius);
+      const roof=y+3.83+.72*Math.sqrt(1-((xx-hallX)/hallRadius)**2);
+      assert.ok(y+2.65+riseY*Math.sin(t)<roof);
+    }
+    assert.equal(planeCoverage(2,[x+.081,y+4.49,z]),1);
+    assert.equal(planeCoverage(2,[x+.081,y+3.90,z]),0);
+    assert.equal(planeCoverage(2,[x+riseX+.05,y+2.37,z]),1);
   }
 });

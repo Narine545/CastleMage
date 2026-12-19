@@ -32,7 +32,7 @@ const WORLD_UNIFORMS = [
   'uCameraPos', 'uBumpStrength', 'uSpecStrength', 'uSpecPower', 'uRoughMix',
   'uEmissiveGain', 'uEmissiveTint', 'uClipY', 'uReceiveCookie',
   'uFogColor', 'uMistColor', 'uFogDensity', 'uAmbientSky', 'uAmbientGround',
-  'uMoonDir', 'uMoonColor', 'uLightPosRange', 'uLightColorInt',
+  'uMoonDir', 'uMoonColor','uContactAO','uCloudShadows', 'uLightPosRange', 'uLightColorInt',
 ];
 
 function loadTex(scene, url, { repeat = true, mipNearest = true, bilinear = false, hasAlpha = false } = {}) {
@@ -750,5 +750,12 @@ export function createMaterialLibrary(scene) {
     dustMat.setFloat('uTime', time);
   }
 
-  return { mats, tex, mirror, applyRetroParams, updateFrame };
+  function setGraphicsOptions({contactAO,cloudShadows}) {
+    for(const m of worldMats) {
+      m.setFloat('uContactAO',contactAO?1:0);
+      m.setFloat('uCloudShadows',cloudShadows?1:0);
+    }
+  }
+  setGraphicsOptions({contactAO:true,cloudShadows:true});
+  return { mats, tex, mirror, applyRetroParams, updateFrame, setGraphicsOptions };
 }

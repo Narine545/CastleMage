@@ -7,6 +7,7 @@ import { ARCH, RETRO_PRESETS } from './config.js';
 import { DungeonSynthAudio } from './audio/dungeonSynth.js';
 import { WalkController } from './gameplay/controller.js';
 import { findNearestTarget } from './gameplay/proximity.js';
+import { GRAPHICS_PREFS_KEY, parseGraphicsPreferences } from './rendering/graphicsPreferences.js';
 import { RetroPipeline } from './rendering/retroPost.js';
 import { buildKeeperEncounter } from './world/buildKeeperEncounter.js';
 import { buildCastleScene, getZoneName } from './world/buildScene.js';
@@ -70,6 +71,28 @@ function boot() {
   const audioBtn = $('audio-btn');
   const audioMixBtn = $('audio-mix-btn');
   const audioPanel = $('audio-panel');
+  const graphicsBtn = $('graphics-btn');
+  const graphicsPanel = $('graphics-panel');
+  const fpsCounter = $('fps-counter');
+  const graphicsFields = { contactAO: $('opt-contact-ao'), cloudShadows: $('opt-cloud-shadows'), fps: $('opt-fps') };
+  let savedGraphics;
+  try { savedGraphics=localStorage.getItem(GRAPHICS_PREFS_KEY); } catch { /* storage unavailable */ }
+  const graphicsOptions=parseGraphicsPreferences(savedGraphics);
+  let nextFpsUpdate=0;
+  function applyGraphicsOptions() {
+    world.matLib.setGraphicsOptions(graphicsOptions);
+    fpsCounter.hidden=!graphicsOptions.fps;
+    nextFpsUpdate=0;
+  }
+  for(const [key,input] of Object.entries(graphicsFields)) {
+    input.checked=graphicsOptions[key];
+    input.addEventListener('change',()=>{
+      graphicsOptions[key]=input.checked;
+      applyGraphicsOptions();
+      try { localStorage.setItem(GRAPHICS_PREFS_KEY,JSON.stringify(graphicsOptions)); } catch { /* storage unavailable */ }
+    });
+  }
+  applyGraphicsOptions();
   const musicVolInput = $('music-vol');
   const musicValLabel = $('music-val');
   const sfxVolInput = $('sfx-vol');
@@ -226,9 +249,23 @@ function boot() {
     if (playing && !activeLore && audioPanel.hidden) canvas.focus();
   });
 
+  function setGraphicsPanel(open) {
+    graphicsPanel.hidden=!open;
+    graphicsBtn.setAttribute('aria-expanded',String(open));
+    if(open) {
+      audioPanel.hidden=true;
+      audioMixBtn.setAttribute('aria-expanded','false');
+      document.exitPointerLock?.();
+    }
+    controller.setEnabled(playing && !activeLore && !open);
+  }
+  graphicsBtn.addEventListener('click',()=>setGraphicsPanel(graphicsPanel.hidden));
+  graphicsPanel.addEventListener('pointerdown',e=>e.stopPropagation());
+
   audioMixBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const open = audioPanel.hidden;
+    if(open && !graphicsPanel.hidden) setGraphicsPanel(false);
     audioPanel.hidden = !open;
     audioMixBtn.setAttribute('aria-expanded', String(open));
     if (open) document.exitPointerLock?.();
@@ -254,6 +291,10 @@ function boot() {
   loreClose.addEventListener('click', closeLore);
 
   window.addEventListener('keydown', (e) => {
+    if(!graphicsPanel.hidden) {
+      if(e.code==='Escape') { setGraphicsPanel(false); graphicsBtn.focus(); }
+      return;
+    }
     if (playing && !activeLore && (e.code === 'Digit1' || e.code === 'Digit2')) {
       encounter?.select(e.code === 'Digit1' ? 'spark' : 'seal');
     } else if (e.code === 'Space' && playing && !activeLore && !e.repeat && encounter?.cast()) {
@@ -313,6 +354,10 @@ function boot() {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
     lastTime = now;
     const t = now * 0.001;
+    if(graphicsOptions.fps && now>=nextFpsUpdate) {
+      nextFpsUpdate=now+550;
+      fpsCounter.textContent=`${Math.round(engine.getFps())} FPS`;
+    }
 
     pulseBoost = Math.max(0, pulseBoost - dt * 0.45);
     controller.update(t, dt);

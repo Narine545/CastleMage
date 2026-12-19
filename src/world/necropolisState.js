@@ -35,6 +35,13 @@ export const NECROPOLIS = Object.freeze({
   CRYPT_FRONT: -46.8,
 });
 
+// End openings fit entirely inside the galleries' transverse barrel section
+// at the common joint. The facade alone closes the exposed spandrels there.
+export const NECROPOLIS_CRYPT_BAYS = Object.freeze([
+  [10.9,1.92,1.75],[17.1,2.65,2],[24,3.25,2.75],[30.9,2.65,2],[37.1,1.92,1.75],
+].map(Object.freeze));
+export const NECROPOLIS_CRYPT_FACE_Z = NECROPOLIS.CRYPT_FRONT + .60;
+
 const n = NECROPOLIS;
 const rect = (x0, x1, z0, z1) => Object.freeze({ x0, x1, z0, z1 });
 export const NECROPOLIS_RECTS = Object.freeze({
