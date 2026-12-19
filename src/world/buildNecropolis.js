@@ -272,7 +272,26 @@ function courtGateway(b,z,lights,anchors) {
   }
 }
 
-function court(b,c,lights,anchors) {
+// Distinct groups, tucked back under the galleries rather than across the
+// processional axis: spent wax, a shallow bowl and a few still-burning candles.
+function votiveShelf(b,c,lights,candles,x,z,side,variant) {
+  const y=FLOOR+.56, depth=.77, length=variant?1.48:1.18;
+  masonry(b.necroStone,x-depth/2,x+depth/2,z-length/2,z+length/2,FLOOR,y-.105,.045);
+  masonry(b.necroSlate,x-depth/2-.045,x+depth/2+.045,z-length/2-.045,z+length/2+.045,y-.105,y,.028);
+  collision(c,x-depth/2-.045,x+depth/2+.045,z-length/2-.045,z+length/2+.045,'votive-shelf');
+  const bowlZ=z+(variant?.32:-.25), bowlX=x+side*.11;
+  b.necroCeramic.addLathe(bowlX,y,bowlZ,[[.098,0],[.113,.024],[.155,.067],[.168,.115],
+    [.157,.128],[.143,.113],[.128,.064],[.075,.042],[0,.042]],16,{uvScaleU:2,uvScaleV:.45});
+  b.wax.addLathe(bowlX,y+.045,bowlZ,[[.063,0],[.068,.015],[.04,.033],[0,.037]],8);
+  const group=variant?[[-.12,-.42,.11],[.23,-.11,.21],[-.16,.05,.16],[.12,.54,.085]]:
+    [[-.16,.16,.18],[.19,.26,.11],[.03,-.04,.245]];
+  for(const [dx,dz,h] of group) candles.push({x:x+dx*side,y,z:z+dz,h,r:.036,halo:.21});
+  for(const [dx,dz,k] of [[.16,-.18,1],[-.09,.44,.74]])
+    b.wax.addLathe(x+dx*side,y,z+dz,[[.085*k,0],[.074*k,.012],[.029*k,.019],[.024*k,.048*k],[0,.049*k]],10);
+  lamp(lights,x+side*.13,y+.22,z,variant?1.37:1.13);
+}
+
+function court(b,c,lights,anchors,candles) {
   const {x0,x1,z0,z1}=R.court;
   paving(b.necroSlate,x0,x1,z0,z1,FLOOR);
   pavementCompass(b.necroSlate,24,-39.6);
@@ -294,6 +313,8 @@ function court(b,c,lights,anchors) {
   arcade(b,c,13.3,-45.8,-31.6,-1);
   arcade(b,c,34.7,-45.8,-31.6,1);
 
+  votiveShelf(b,c,lights,candles,9.25,-35.75,1,0);
+  votiveShelf(b,c,lights,candles,38.72,-41.9,-1,1);
   keeperTomb(b,c);
   bellShrine(b,c);
   for(const [rx,rz,dx,dz] of [[8.08,-43.8,.07,1],[39.92,-39.9,.07,-1]]) {
@@ -448,10 +469,10 @@ function addBrazier(b, colliders, brazierSpots, lightDefs, x, z, phase) {
   colliders.push({ type: 'circle', x, z, r: rBase + 0.06, tag: 'necro-brazier' });
 }
 
-export function buildNecropolis(b, colliders, lanternAnchors) {
+export function buildNecropolis(b, colliders, lanternAnchors, candleSpots=[]) {
   const brazierSpots=[], lightDefs=[];
   stair(b,lightDefs,lanternAnchors);
-  court(b,colliders,lightDefs,lanternAnchors);
+  court(b,colliders,lightDefs,lanternAnchors,candleSpots);
   crypt(b,colliders,lightDefs);
   NECROPOLIS_FIRES.forEach(([x,z],i)=>addBrazier(b,colliders,brazierSpots,lightDefs,x,z,1.2+2.5*i));
   lamp(lightDefs,10,FLOOR+2.1,-40.2,4.2);

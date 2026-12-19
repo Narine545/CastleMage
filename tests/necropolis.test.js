@@ -11,9 +11,9 @@ import { LORE_ANCHORS } from '../src/world/buildScene.js';
 import { buildNecropolis } from '../src/world/buildNecropolis.js';
 import { NECROPOLIS as n, NECROPOLIS_RECTS as r, NECROPOLIS_FIRES, getNecropolisFloorHeight } from '../src/world/necropolisState.js';
 
-const builders = Object.fromEntries(['necroStone','necroSlate','necroPortal', 'necroCopper','necroFrieze','necroRelief','necroVotive','necroRoots','necroWater','iron','wax','ember'].map(k => [k,new GeoBuilder(k)]));
-const colliders = [], lanterns = [];
-const scene = buildNecropolis(builders, colliders, lanterns);
+const builders = Object.fromEntries(['necroStone','necroSlate','necroCeramic','necroPortal', 'necroCopper','necroFrieze','necroRelief','necroVotive','necroRoots','necroWater','iron','wax','ember'].map(k => [k,new GeoBuilder(k)]));
+const colliders = [], lanterns = [], candles=[];
+const scene = buildNecropolis(builders, colliders, lanterns,candles);
 const poly = getRoomPolygon();
 function controllerAt(x,z) {
   return Object.assign(Object.create(WalkController.prototype), {
@@ -270,4 +270,15 @@ test('Court gateway preserves a clear opening and has single-surface bearings',(
   }
   assert.equal(planeCoverage(1,[r.lower.x0-.30,y,z+.19]),0);
   assert.equal(planeCoverage(1,[r.lower.x0-1.1,y,z+.19]),1);
+});
+
+
+test('Votives stay in the side galleries and leave the courtyard axis clear',()=>{
+  const shelves=colliders.filter(c=>c.tag==='necro-votive-shelf');
+  assert.equal(shelves.length,2);
+  assert.equal(candles.length,7);
+  for(const candle of candles) {
+    assert.ok(candle.x<13 || candle.x>35);
+    assert.ok(shelves.some(s=>candle.x>s.minX&&candle.x<s.maxX&&candle.z>s.minZ&&candle.z<s.maxZ));
+  }
 });

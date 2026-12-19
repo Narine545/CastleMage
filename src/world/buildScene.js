@@ -88,7 +88,7 @@ export function buildCastleScene(scene) {
     'cloisterSlate', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
     'cloisterEpitaph', 'cloisterLedger',
     // Lower Necropolis: turning stair, burial galleries, crypt and star basin
-    'necroStone', 'necroSlate', 'necroPortal', 'necroCopper', 'necroFrieze', 'necroRelief', 'necroBell', 'necroVotive', 'necroRoots', 'necroWater',
+    'necroStone', 'necroSlate', 'necroCeramic', 'necroPortal', 'necroCopper', 'necroFrieze', 'necroRelief', 'necroBell', 'necroVotive', 'necroRoots', 'necroWater',
     // Shared specialty transparent static buckets
     'clearGlass', 'clocheGlass', 'waterJet',
   ];
@@ -133,7 +133,7 @@ export function buildCastleScene(scene) {
 
   // 2c-1. Lower Necropolis: a real exterior stair and open grave court beyond
   // the Viaduct's south parapet opening.
-  const necropolis = buildNecropolis(builders, colliders, lanternAnchors);
+  const necropolis = buildNecropolis(builders, colliders, lanternAnchors, candleSpots);
   const bell = buildBell(scene,mats);
 
   // 2d. Build West Wing: Ascending Stairs, Upper Landing, «Великий Зал Пепла и Клятв» & Crypt Stairwell!
@@ -186,7 +186,7 @@ export function buildCastleScene(scene) {
   // Include sky, exterior spires, chandeliers, flames, halos, floating candles & armillary in floor reflection!
   for (const mesh of scriptorium.reflectMeshes) mirror.renderList.push(mesh);
   if (exterior.skyDome) mirror.renderList.push(exterior.skyDome,exterior.stars);
-  if (exterior.silMesh) mirror.renderList.push(exterior.silMesh);
+  if (exterior.silMesh) mirror.renderList.push(exterior.silMesh,...exterior.towerMeshes);
   for (const ch of lighting.chandeliers) {
     for (const m of ch.meshes) mirror.renderList.push(m);
   }

@@ -119,6 +119,9 @@ export function createMaterialLibrary(scene) {
     // Pass 16 bespoke single-panel textures: inscription-field epitaph stele & engraved ledger slabs
     cloisterEpitaph: loadTex(scene, './textures/cloister_epitaph.png', { repeat: false }),
     cloisterLedger: loadTex(scene, './textures/cloister_ledger.png', { repeat: false }),
+    skylineStone: loadTex(scene, './textures/skyline_ashlar.jpg'),
+    skylineSlate: loadTex(scene, './textures/skyline_slate.jpg'),
+    necroCeramic: loadTex(scene, './textures/necro_votive_ceramic.jpg'),
     necroStone: loadTex(scene, './textures/necropolis_ashlar.jpg'),
     necroPortal: loadTex(scene, './textures/necro_portal_limestone.jpg'),
     necroCopper: loadTex(scene, './textures/necro_copper_tiles.jpg'),
@@ -356,13 +359,22 @@ export function createMaterialLibrary(scene) {
   });
   necroWater.setFloat('uStarVisibility',1);
 
-  const silMat = new ShaderMaterial('mat_silhouette', scene, { vertex: 'silhouette', fragment: 'silhouette' }, {
-    attributes: ['position', 'normal', 'color'],
-    uniforms: ['world', 'viewProjection', 'uMoonSkyDir', 'uClipY','uCameraPos','uTime'],
-  });
-  silMat.setVector3('uMoonSkyDir', moonSkyDir);
-  silMat.setFloat('uClipY', 0.0);
-  silMat.backFaceCulling = false;
+  function skylineMat(name, texture) {
+    const m = new ShaderMaterial(name, scene, { vertex: 'silhouette', fragment: 'silhouette' }, {
+      attributes: ['position', 'normal', 'color','uv'],
+      uniforms: ['world', 'viewProjection', 'uMoonSkyDir', 'uClipY','uCameraPos','uTime','uTextured'],
+      samplers: ['uSurface'],
+    });
+    m.setVector3('uMoonSkyDir', moonSkyDir);
+    m.setFloat('uClipY', 0);
+    m.setFloat('uTextured', texture ? 1 : 0);
+    m.setTexture('uSurface',texture ?? tex.skylineStone);
+    m.backFaceCulling=false;
+    return m;
+  }
+  const silMat=skylineMat('mat_silhouette'), skylineStone=skylineMat('mat_skylineStone',tex.skylineStone),
+    skylineSlate=skylineMat('mat_skylineSlate',tex.skylineSlate);
+  const skylineMats=[silMat,skylineStone,skylineSlate];
 
   const mats = {
     ashlar: makeWorldMat('mat_ashlar', tex.ashlar, { tint: '#cbd0d8', bump: 0.55, spec: 0.14, specPower: 18 }),
@@ -477,7 +489,8 @@ export function createMaterialLibrary(scene) {
     scryingWater: makeArcaneMat('mat_scryingWater', 1.0, false),
     runeRing: makeArcaneMat('mat_runeRing', 2.0, true),
     dust: dustMat,
-    silhouette: silMat,
+    silhouette: silMat, skylineStone, skylineSlate,
+    necroCeramic: makeWorldMat('mat_necroCeramic',tex.necroCeramic,{tint:'#c79580',bump:.31,spec:.14,receiveCookie:false}),
   };
 
   // Mark conservatory glasshouse (2.0), antique crown viewing glass (3.0), and curved blown cloche glass (4.0)
@@ -565,7 +578,7 @@ export function createMaterialLibrary(scene) {
     mats.obsClockRose.setFloat('uClipY', 1.0);
     mats.ghGlass.setFloat('uClipY', 1.0);
     mats.consGlass.setFloat('uClipY', 1.0);
-    silMat.setFloat('uClipY', 1.0);
+    for(const m of skylineMats) m.setFloat('uClipY',1);
   });
   mirror.onAfterRenderObservable.add(() => {
     for (const m of allSnapMats) {
@@ -579,7 +592,7 @@ export function createMaterialLibrary(scene) {
     mats.obsClockRose.setFloat('uClipY', 0.0);
     mats.ghGlass.setFloat('uClipY', 0.0);
     mats.consGlass.setFloat('uClipY', 0.0);
-    silMat.setFloat('uClipY', 0.0);
+    for(const m of skylineMats) m.setFloat('uClipY',0);
   });
 
   // Textures with mipmaps (TRILINEAR in HD, NEAREST_NEAREST_MIPNEAREST in PSX)
@@ -594,6 +607,7 @@ export function createMaterialLibrary(scene) {
     tex.cloisterStone, tex.cloisterCarved, tex.cloisterFlagstone, tex.cloisterGravel,
     tex.cloisterMoss, tex.cloisterSlate, tex.cloisterTimber, tex.cloisterIron,
     tex.cloisterEpitaph, tex.cloisterLedger,
+    tex.skylineStone,tex.skylineSlate,tex.necroCeramic,
     tex.necroStone, tex.necroSlate, tex.necroPortal, tex.necroCopper, tex.necroFrieze, tex.necroRelief, tex.necroRoots, tex.necroVotive, tex.necroBell, tex.bellOak,
   ];
   // Procedural DynamicTextures without mipmaps (BILINEAR in HD, NEAREST in PSX — WebGL1 mipmap-safe!)
@@ -685,8 +699,7 @@ export function createMaterialLibrary(scene) {
     }
     skyMat.setFloat('uTime', time);
     skyMat.setVector3('uCameraPos',cameraPos);
-    silMat.setVector3('uCameraPos',cameraPos);
-    silMat.setFloat('uTime',time);
+    for(const m of skylineMats) {m.setVector3('uCameraPos',cameraPos);m.setFloat('uTime',time);}
     starsMat.setFloat('uTime',time);
     mats.glass.setVector3('uCameraPos', cameraPos);
     mats.glass.setFloat('uTime', time);

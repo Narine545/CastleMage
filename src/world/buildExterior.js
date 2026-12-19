@@ -7,24 +7,33 @@ import { GeoBuilder } from '../utils/geoBuilder.js';
 /**
  * Helper: sculpted distant silhouetted Gothic castle spire / turret with conical roof & optional lit amber window!
  */
-function addCastleTower(gb, cx, cz, baseY, r, bodyH, spireH, litWindows = []) {
+function addCastleTower(gb, roofs, cx, cz, baseY, r, bodyH, spireH, litWindows = []) {
   gb.setTint(0.85, 0.90, 1.0);
   // Octagonal keep shaft with battlement parapet flare
   const bodyProf = [
     [r * 1.18, 0],
     [r, bodyH * 0.18],
-    [r * 0.92, bodyH - 1.2],
+    [r * .94, bodyH-8.1], [r*.99,bodyH-8.02], [r*.99,bodyH-7.70], [r*.937,bodyH-7.61],
+    [r * .92, bodyH-2.1], [r*1.04,bodyH-1.62], [r*1.04,bodyH-1.46],
     [r * 1.16, bodyH - 0.8],
     [r * 1.16, bodyH],
   ];
-  gb.addLathe(cx, baseY, cz, bodyProf, 8, { smooth: false });
+  gb.addLathe(cx, baseY, cz, bodyProf, 8, { smooth: false, uvScaleU: 8, uvScaleV: 3.4 });
   // Tall needle-sharp Gothic conical slate spire
-  gb.addLathe(cx, baseY + bodyH, cz, [
-    [r * 1.08, 0],
+  roofs.addLathe(cx, baseY + bodyH, cz, [
+    [r * 1.19, 0], [r*1.19,.13],
     [r * 0.62, spireH * 0.35],
     [r * 0.22, spireH * 0.75],
     [0.06, spireH],
-  ], 8, { smooth: false });
+  ], 8, { smooth: false, uvScaleU: 8, uvScaleV: 2.8, capBottom:false });
+  roofs.addLathe(cx,baseY+bodyH+spireH,cz,[[.06,0],[r*.07,.25],[r*.065,.52],[.018,1.27]],8,
+    {smooth:false,uvScaleV:.9,capBottom:false});
+  // Corbels break the cornice silhouette without masking the slate eaves.
+  for(let j=0;j<8;j++) {
+    const a=(j+.5)*Math.PI/4, d=r*.927;
+    gb.addBox(cx+Math.cos(a)*d,baseY+bodyH-1.51,cz+Math.sin(a)*d,
+      r*.29,.94,r*.22,-a,1.4,.04);
+  }
   gb.resetTint();
 
   // Exact interpolated outer shaft radius at local height y (strictly inside the stone drum, below the conical roof!)
@@ -52,7 +61,6 @@ function addCastleTower(gb, cx, cz, baseY, r, bodyH, spireH, litWindows = []) {
     const nx = Math.cos(facetAng), nz = Math.sin(facetAng);
     const wx = cx + nx * faceR;
     const wz = cz + nz * faceR;
-    const base = gb.vertexCount;
     const hw = Math.min(0.32, r * 0.11);
     const tx = -nz * hw, tz = nx * hw;
     const pts = [
@@ -61,6 +69,12 @@ function addCastleTower(gb, cx, cz, baseY, r, bodyH, spireH, litWindows = []) {
       [wx + tx, wy + 0.68, wz + tz],
       [wx - tx, wy + 0.68, wz - tz],
     ];
+    pts.push([wx,wy+1.16,wz]);
+    const frame=pts.map(([x,y,z])=>[x+nx*.058,y,z+nz*.058]);
+    gb.addSweptTube([frame[0],frame[1],frame[2],frame[4],frame[3]],.093,
+      {sides:5,closed:true,uvScaleV:1.2});
+    gb.addStrut([wx+nx*.058,wy-.66,wz+nz*.058],[wx+nx*.058,wy+.91,wz+nz*.058],.043,.043,5);
+    const base=gb.vertexCount;
     for (const p of pts) {
       gb.positions.push(p[0], p[1], p[2]);
       gb.normals.push(nx, 0, nz);
@@ -69,6 +83,7 @@ function addCastleTower(gb, cx, cz, baseY, r, bodyH, spireH, litWindows = []) {
     }
     gb.pushTri(base, base + 1, base + 2, [nx, 0, nz]);
     gb.pushTri(base, base + 2, base + 3, [nx, 0, nz]);
+    gb.pushTri(base+3,base+2,base+4,[nx,0,nz]);
   }
 }
 
@@ -112,30 +127,31 @@ export function buildExterior(scene, mats) {
 
   // 2. Silhouetted Gothic castle wings & distant mountain crags
   const sil = new GeoBuilder('exteriorSilhouettes', null);
+  const towers=new GeoBuilder('skyline-masonry',null), roofs=new GeoBuilder('skyline-slate',null);
 
   // Adjacent castle spires outside the EAST & NORTH-EAST windows (real parallax as player walks!)
   // Keep central North line-of-sight (x ~ 0..6, z ~ 40) open AND keep the East Viaduct & Observatory corridor
   // (x in [14, 48], z in [-21, -3]) wide open over the abyssal moonlit chasm!
   // All tower drums start deep in the abyss (baseY = -48) and rise past their glowing window height below the cone eaves!
-  addCastleTower(sil, 34, 18, -48, 3.8, 61, 18, [[8.8, Math.PI * 1.18]]); // The lone glowing amber window referenced in telescope lore!
-  addCastleTower(sil, 48, 22, -48, 2.9, 55, 16, []);
-  addCastleTower(sil, 64, -22, -48, 4.4, 64, 22, [[11.5, Math.PI * 0.92]]);
-  addCastleTower(sil, 58, 34, -48, 5.2, 68, 25, [[14.8, Math.PI * 1.25]]);
+  addCastleTower(towers,roofs, 34, 18, -48, 3.8, 61, 18, [[8.8, Math.PI * 1.18]]); // The lone glowing amber window referenced in telescope lore!
+  addCastleTower(towers,roofs, 48, 22, -48, 2.9, 55, 16, []);
+  addCastleTower(towers,roofs, 64, -22, -48, 4.4, 64, 22, [[11.5, Math.PI * 0.92]]);
+  addCastleTower(towers,roofs, 58, 34, -48, 5.2, 68, 25, [[14.8, Math.PI * 1.25]]);
   // Distant curtain wall & peaked gable roof far beyond the Observatory chasm
-  sil.setTint(0.8, 0.85, 0.95);
-  sil.addBox(64, -18, 6, 4.5, 48, 28, 0.08, 4.0, 0);
+  towers.setTint(0.8, 0.85, 0.95);
+  towers.addBox(64, -18, 6, 4.5, 48, 28, 0.08, 4.0, 0);
   // Distant North-West bell-tower flanking the moonlit vista
-  addCastleTower(sil, -22, 46, -48, 4.6, 66, 26, [[13.5, -Math.PI * 0.38], [6.5, -Math.PI * 0.38]]);
-  addCastleTower(sil, -15, 50, -48, 2.6, 56, 16, []);
+  addCastleTower(towers,roofs, -22, 46, -48, 4.6, 66, 26, [[13.5, -Math.PI * 0.38], [6.5, -Math.PI * 0.38]]);
+  addCastleTower(towers,roofs, -15, 50, -48, 2.6, 56, 16, []);
   // Far North-East needle spire
-  addCastleTower(sil, 22, 56, -48, 4.2, 68, 26, [[15.5, -Math.PI * 0.56]]);
+  addCastleTower(towers,roofs, 22, 56, -48, 4.2, 68, 26, [[15.5, -Math.PI * 0.56]]);
   // Distant Southern, South-West & West castle turrets (relocated far West of the Great Hall at x=-24..-56!)
-  addCastleTower(sil, -34, -48, -48, 4.0, 62, 22, [[10.0, 0.72]]);
+  addCastleTower(towers,roofs, -34, -48, -48, 4.0, 62, 22, [[10.0, 0.72]]);
   // Keep the southern skyline tower behind the new crypt, not inside it.
-  addCastleTower(sil, 18, -79, -48, 4.4, 64, 24, [[12.0, 2.05], [6.0, 2.05]]);
-  addCastleTower(sil, -84, -18, -48, 4.2, 66, 22, [[10.5, 0.12]]);
-  addCastleTower(sil, -74, 22, -48, 3.8, 62, 20, [[9.0, -0.45]]);
-  addCastleTower(sil, 52, -42, -48, 3.4, 60, 18, [[8.5, 2.1]]);
+  addCastleTower(towers,roofs, 18, -79, -48, 4.4, 64, 24, [[12.0, 2.05], [6.0, 2.05]]);
+  addCastleTower(towers,roofs, -84, -18, -48, 4.2, 66, 22, [[10.5, 0.12]]);
+  addCastleTower(towers,roofs, -74, 22, -48, 3.8, 62, 20, [[9.0, -0.45]]);
+  addCastleTower(towers,roofs, 52, -42, -48, 3.4, 60, 18, [[8.5, 2.1]]);
   sil.resetTint();
 
   // Two concentric rings of jagged mountain crags descending deep below the chasm floor (no bright sky peeking underneath!)
@@ -159,6 +175,7 @@ export function buildExterior(scene, mats) {
   addRidge(108, 3.0, 6.2, 84, [0.68, 0.74, 0.88]);
 
   const silMesh = sil.toMesh(scene, mats.silhouette);
+  const towerMeshes=[towers.toMesh(scene,mats.skylineStone),roofs.toMesh(scene,mats.skylineSlate)];
 
   // 3. Distant flocks of nocturnal ravens silently circling the North-East spire & East Viaduct chasm!
   const ravens = [];
@@ -185,5 +202,5 @@ export function buildExterior(scene, mats) {
     }
   }
 
-  return { skyDome, stars, silMesh, ravens };
+  return { skyDome, stars, silMesh, towerMeshes, ravens };
 }

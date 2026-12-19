@@ -1160,16 +1160,19 @@ export function registerShaders() {
     attribute vec3 position;
     attribute vec3 normal;
     attribute vec4 color;
+    attribute vec2 uv;
     uniform mat4 world;
     uniform mat4 viewProjection;
     varying vec3 vWorldPos;
     varying vec3 vNormal;
     varying vec4 vColor;
+    varying vec2 vUV;
     void main() {
       vec4 wp = world * vec4(position, 1.0);
       vWorldPos = wp.xyz;
       vNormal = normalize(mat3(world) * normal);
       vColor = color;
+      vUV=uv;
       gl_Position = viewProjection * wp;
     }
   `;
@@ -1178,17 +1181,20 @@ export function registerShaders() {
     precision highp float;
     uniform vec3 uMoonSkyDir;
     uniform float uClipY;
+    uniform float uTextured;
+    uniform sampler2D uSurface;
     uniform vec3 uCameraPos;
     uniform float uTime;
     ${ABYSS_GLSL}
     varying vec3 vWorldPos;
     varying vec3 vNormal;
     varying vec4 vColor;
+    varying vec2 vUV;
     void main() {
       if (uClipY > 0.5 && vWorldPos.y < -0.5) discard;
       // Glowing tiny distant amber window pinprick flag stored in alpha < 0.5
       if (vColor.a < 0.5) {
-        gl_FragColor = vec4(vec3(1.65, 1.02, 0.36), 1.0);
+        gl_FragColor = vec4(vec3(1.21, .77, .30), 1.0);
         return;
       }
       float dist = length(vWorldPos.xz);
@@ -1196,6 +1202,13 @@ export function registerShaders() {
       float rim = pow(max(dot(normalize(vNormal), normalize(uMoonSkyDir)), 0.0), 2.5);
       vec3 base = mix(vec3(0.032, 0.048, 0.095), vec3(0.11, 0.17, 0.30), haze) * vColor.rgb;
       base += vec3(0.18, 0.27, 0.44) * rim * (1.0 - haze * 0.6);
+      if(uTextured>.5) {
+        vec3 albedo=texture2D(uSurface,vUV).rgb;
+        float moon=max(dot(normalize(vNormal),normalize(uMoonSkyDir)),0.);
+        vec3 stone=albedo*vColor.rgb*(vec3(.24,.31,.47)+vec3(.32,.39,.52)*moon);
+        float distanceHaze=smoothstep(34.,158.,length(vWorldPos-uCameraPos));
+        base=mix(stone,vec3(.099,.147,.234),distanceHaze*.73);
+      }
       if(vWorldPos.y < -7.35) {
         vec3 delta=vWorldPos-uCameraPos;
         float range=length(delta);
