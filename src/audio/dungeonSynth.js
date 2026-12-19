@@ -968,6 +968,18 @@ export class DungeonSynthAudio {
     return false;
   }
 
+  playCloisterWell(kind) {
+    if(!this.enabled || !this.ctx || this.sfxVol<=.001) return;
+    const t=this.ctx.currentTime;
+    if(kind==='splash') {
+      this._noiseBurst(t,.39,.097,880,'lowpass');
+      this._noiseBurst(t+.08,.24,.037,2250,'bandpass');
+    } else {
+      this._noiseBurst(t,.19,.040,420,'bandpass');
+      this._noiseBurst(t+.09,.085,.023,1500,'bandpass');
+    }
+  }
+
   playNecropolisBell(strength = 1) {
     if (!this.enabled || !this.ctx || this.sfxVol <= 0.001) return;
     const t=this.ctx.currentTime;

@@ -34,6 +34,7 @@ const VIEWPOINTS = [
   { slug: '04-corridor-west-gate', pos: [0.0, 1.65, -12.2], target: [-13.9, 1.55, -12.85] },
   { slug: '05-conservatory-fountain', pos: [0.0, 1.65, -18.4], target: [0.0, 1.35, -22.2] },
   { slug: '06-cloister-well', pos: [-15.4, 1.65, -17.7], target: [-15.4, 1.0, -22.2] },
+  { slug: '49-cloister-portal', pos: [-4.8,1.65,-21.0], target: [-8.5,2.05,-22.2] },
   { slug: '46-cloister-hinges', pos: [-10.06,1.65,-23.70], target: [-8.60,1.60,-22.87] },
   { slug: '47-cloister-garth-arch', pos: [-10.21,1.65,-22.2], target: [-15.4,1.8,-22.2] },
   { slug: '48-cloister-yew-ledger', pos: [-15.80,1.65,-23.30], target: [-17.85,1.08,-24.55] },

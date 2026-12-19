@@ -107,6 +107,8 @@ export function createMaterialLibrary(scene) {
     ghRoofSlate: loadTex(scene, './textures/gh_roof_slate.png'),
     // Unique textures for the Open-Air Cloister (Открытый Клуатр — strictly stone, iron, weathered oak & muted foliage)
     cloisterStone: loadTex(scene, './textures/cloister_stone.png'),
+    cloisterPortal: loadTex(scene, './textures/cloister_portal_trim.jpg'),
+    cloisterRope: loadTex(scene, './textures/cloister_well_rope.jpg'),
     cloisterCarved: loadTex(scene, './textures/cloister_carved.png'),
     cloisterFlagstone: loadTex(scene, './textures/cloister_flagstone.png'),
     cloisterGravel: loadTex(scene, './textures/cloister_gravel.png'),
@@ -115,7 +117,7 @@ export function createMaterialLibrary(scene) {
     cloisterTimber: loadTex(scene, './textures/cloister_timber.png'),
     cloisterIron: loadTex(scene, './textures/cloister_iron.png'),
     cloisterBark: loadTex(scene, './textures/cloister_yew_bark.jpg'),
-    cloisterYew: loadTex(scene, './textures/cloister_yew_spray.png', { repeat: false, mipNearest: false }),
+    cloisterYew: loadTex(scene, './textures/cloister_yew_spray.png', { repeat: false }),
     cloisterHerb: loadTex(scene, './textures/cloister_foliage_herb.png', { repeat: false, mipNearest: false }),
     // Pass 16 bespoke single-panel textures: inscription-field epitaph stele & engraved ledger slabs
     cloisterEpitaph: loadTex(scene, './textures/cloister_epitaph.png', { repeat: false }),
@@ -452,6 +454,8 @@ export function createMaterialLibrary(scene) {
     ghGlass: makeGlassMat('mat_ghGlass', tex.ghGlass, false),
     // Unique Open-Air Cloister materials (cold damp stone, wet slate, weathered oak, blackened iron — NO gold/brass!)
     cloisterStone: makeWorldMat('mat_cloisterStone', tex.cloisterStone, { tint: '#dce2ea', bump: 0.62, spec: 0.16, specPower: 20, roughMix: 0.72, receiveCookie: false }),
+    cloisterPortal: makeWorldMat('mat_cloisterPortal', tex.cloisterPortal, { tint: '#adb9ae', bump: .3, spec: .12, receiveCookie: false }),
+    cloisterRope: makeWorldMat('mat_cloisterRope', tex.cloisterRope, { tint: '#ada18a', bump: .25, spec: .06, receiveCookie: false }),
     cloisterCarved: makeWorldMat('mat_cloisterCarved', tex.cloisterCarved, { tint: '#d4dce6', bump: 0.46, spec: 0.18, specPower: 22, roughMix: 0.66, receiveCookie: false }),
     cloisterFlagstone: makeWorldMat('mat_cloisterFlagstone', tex.cloisterFlagstone, { tint: '#d0dae6', bump: 0.54, spec: 0.44, specPower: 34, roughMix: 0.38, receiveCookie: false }),
     cloisterGravel: makeWorldMat('mat_cloisterGravel', tex.cloisterGravel, { tint: '#cfd6de', bump: 0.58, spec: 0.12, specPower: 14, roughMix: 0.84, receiveCookie: false }),
@@ -506,11 +510,12 @@ export function createMaterialLibrary(scene) {
   const makeFountainWaterMat = (name, splashRadius, splashCount) => {
     const m = new ShaderMaterial(name, scene, { vertex: 'fountainWater', fragment: 'fountainWater' }, {
       attributes: ['position', 'uv'],
-      uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos', 'uPulseBoost', 'uSplashRadius', 'uSplashCount'],
+      uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos', 'uPulseBoost', 'uSplashRadius', 'uSplashCount','uWellRippleAge'],
       needAlphaBlending: true,
     });
     m.setFloat('uSplashRadius', splashRadius);
     m.setFloat('uSplashCount', splashCount);
+    m.setFloat('uWellRippleAge',99);
     m.setFloat('uPulseBoost', 0.0);
     m.backFaceCulling = false;
     m.disableDepthWrite = true;
@@ -608,7 +613,7 @@ export function createMaterialLibrary(scene) {
     tex.corrStone, tex.corrFloor, tex.corrRug,
     tex.viaductCobble, tex.obsStone, tex.obsFloor, tex.obsDome, tex.obsCopper, tex.obsBanner,
     tex.ghStone, tex.ghFloor, tex.ghTimber, tex.ghCarpet, tex.ghCryptStone, tex.ghRoofSlate,
-    tex.cloisterStone, tex.cloisterCarved, tex.cloisterFlagstone, tex.cloisterGravel,
+    tex.cloisterStone, tex.cloisterPortal, tex.cloisterRope, tex.cloisterCarved, tex.cloisterFlagstone, tex.cloisterGravel,
     tex.cloisterMoss, tex.cloisterBark, tex.cloisterYew, tex.cloisterSlate, tex.cloisterTimber, tex.cloisterIron,
     tex.cloisterEpitaph, tex.cloisterLedger,
     tex.skylineCrag,tex.skylineStone,tex.skylineSlate,tex.necroCeramic,

@@ -84,7 +84,7 @@ export function buildCastleScene(scene) {
     'ghStone', 'ghFloor', 'ghTimber', 'ghCarpet', 'ghBanner',
     'ghCryptStone', 'ghRoofSlate', 'ghGlass',
     // Open-Air Cloister (Открытый Клуатр — 12 bespoke austere textures, ZERO gold/brass)
-    'cloisterStone', 'cloisterCarved', 'cloisterFlagstone', 'cloisterGravel', 'cloisterMoss',
+    'cloisterStone', 'cloisterCarved', 'cloisterPortal', 'cloisterFlagstone', 'cloisterGravel', 'cloisterMoss',
     'cloisterSlate', 'cloisterBark', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
     'cloisterEpitaph', 'cloisterLedger',
     // Lower Necropolis: turning stair, burial galleries, crypt and star basin
@@ -292,6 +292,7 @@ export function buildCastleScene(scene) {
     if (lighting.lightDefs[25]) lighting.lightDefs[25].intensity *= (1.0 + pulseBoost * 0.72);
 
     bell.update(time);
+    cloister.wellMechanism.update(time);
     const scriptoriumEvents = scriptorium.update(dt);
     matLib.updateFrame(time, cameraPos, lighting.lightDefs, pulseBoost);
     return scriptoriumEvents;
@@ -302,7 +303,7 @@ export function buildCastleScene(scene) {
     meshes,
     colliders,
     interactables,
-    actions: [...scriptorium.actions,bell.action],
+    actions: [...scriptorium.actions,bell.action,cloister.wellMechanism.action],
     bell,
     scriptorium,
     update,

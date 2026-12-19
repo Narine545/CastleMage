@@ -542,6 +542,12 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
     buildConservatoryPilaster(b, xs, NORTH_Z);
   }
 
+  const portalBand=.24;
+  function portalWallFace(x, a, d, ya, yd, ta, td, builder) {
+    const pt=(u,y)=>[x,y,CLOISTER.CZ+u];
+    builder.addQuad(pt(a,ya),pt(d,yd),pt(d,td),pt(a,ta),[1,0,0],
+      [[a/1.25,ya/1.52],[d/1.25,yd/1.52],[d/1.25,td/1.52],[a/1.25,ta/1.52]]);
+  }
   for (const s of [-1, 1]) {
     const wx = s * HALF_W;
     const ewx = wx + s * 0.28;
@@ -552,10 +558,11 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
       for (const [za, zb] of [[NORTH_Z, pHi], [pLo, SOUTH_Z]]) {
         const segL = za - zb;
         const segMid = (za + zb) * 0.5;
-        b.consStone.addQuad(
-          [wx, 0, za], [wx, 0, zb], [wx, DWARF_H, zb], [wx, DWARF_H, za],
-          [1, 0, 0], [[0, 0], [(segL / 13.6) * 4.5, 0], [(segL / 13.6) * 4.5, 0.9], [0, 0.9]]
-        );
+        const right=za===NORTH_Z;
+        const xa=za-CLOISTER.CZ, xb=zb-CLOISTER.CZ;
+        const narrow=right?xb:xa, outer=narrow+(right?portalBand:-portalBand);
+        portalWallFace(wx,right?outer:xb,right?xa:outer,0,0,DWARF_H,DWARF_H,b.consStone);
+        portalWallFace(wx,Math.min(narrow,outer),Math.max(narrow,outer),0,0,DWARF_H,DWARF_H,b.cloisterPortal);
         const eza = za === NORTH_Z ? NORTH_Z + 0.28 : za;
         const ezb = zb === SOUTH_Z ? SOUTH_Z - 0.28 : zb;
         b.consStone.addQuad(
@@ -592,8 +599,10 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
         const pLo = CLOISTER.CZ - hw, pHi = CLOISTER.CZ + hw;
         for (const [za, zb] of [[zA, pHi], [pLo, zB]]) {
           const sl = Math.abs(za - zb);
-          b.consStone.addQuad([wx, DWARF_H, za], [wx, DWARF_H, zb], [wx, EAVE_Y, zb], [wx, EAVE_Y, za],
-            [1, 0, 0], [[0, 0], [sl / 2.4, 0], [sl / 2.4, (EAVE_Y - DWARF_H) / 2.4], [0, (EAVE_Y - DWARF_H) / 2.4]]);
+          const right=zb===pHi, near=(right?zb:za)-CLOISTER.CZ;
+          const far=(right?za:zb)-CLOISTER.CZ, edge=near+(right?portalBand:-portalBand);
+          portalWallFace(wx,Math.min(edge,far),Math.max(edge,far),DWARF_H,DWARF_H,EAVE_Y,EAVE_Y,b.consStone);
+          portalWallFace(wx,Math.min(near,edge),Math.max(near,edge),DWARF_H,DWARF_H,CLOISTER.THROAT_SPRING,CLOISTER.THROAT_SPRING,b.cloisterPortal);
           b.consStone.addQuad([ewx, DWARF_H, zb], [ewx, DWARF_H, za], [ewx, EAVE_Y, za], [ewx, EAVE_Y, zb],
             [-1, 0, 0], [[0, 0], [sl / 2.4, 0], [sl / 2.4, (EAVE_Y - DWARF_H) / 2.4], [0, (EAVE_Y - DWARF_H) / 2.4]]);
         }
@@ -603,8 +612,14 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
           const ub = -hw + ((k + 1) / segs) * (hw * 2);
           const za = CLOISTER.CZ + ua, zb = CLOISTER.CZ + ub;
           const ya = cloisterPortalArchY(ua), yb = cloisterPortalArchY(ub);
-          b.consStone.addQuad([wx, ya, za], [wx, yb, zb], [wx, EAVE_Y, zb], [wx, EAVE_Y, za],
-            [1, 0, 0], [[ua / 2.4, ya / 2.4], [ub / 2.4, yb / 2.4], [ub / 2.4, EAVE_Y / 2.4], [ua / 2.4, EAVE_Y / 2.4]]);
+          const oa=ua*(hw+portalBand)/hw, ob=ub*(hw+portalBand)/hw;
+          const lift=u=>portalBand*(1-Math.abs(u)/hw);
+          const oaY=ya+lift(ua), obY=yb+lift(ub);
+          // Flush voussoirs replace the wall face in this band. Unlike a
+          // second arch laid over the first, the surfaces meet edge to edge.
+          b.cloisterPortal.addQuad([wx,ya,za],[wx,yb,zb],[wx,obY,CLOISTER.CZ+ob],[wx,oaY,CLOISTER.CZ+oa],[1,0,0],
+            [[k*.24,0],[(k+1)*.24,0],[(k+1)*.24,.36],[k*.24,.36]],k%3===0?[.88,.92,.90]:null);
+          portalWallFace(wx,oa,ob,oaY,obY,EAVE_Y,EAVE_Y,b.consStone);
           b.consStone.addQuad([ewx, yb, zb], [ewx, ya, za], [ewx, EAVE_Y, za], [ewx, EAVE_Y, zb],
             [-1, 0, 0], [[ub / 2.4, yb / 2.4], [ua / 2.4, ya / 2.4], [ua / 2.4, EAVE_Y / 2.4], [ub / 2.4, EAVE_Y / 2.4]]);
         }

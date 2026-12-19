@@ -1318,7 +1318,8 @@ export function registerShaders() {
     uniform vec3 uCameraPos;
     uniform float uPulseBoost;
     uniform float uSplashRadius; // normalized UV radius (0..0.5) where pouring jets strike
-    uniform float uSplashCount;  // 0, 4, or 8
+    uniform float uSplashCount;
+    uniform float uWellRippleAge;
     varying vec3 vWorldPos;
     varying vec2 vUV;
 
@@ -1342,6 +1343,11 @@ export function registerShaders() {
         vec2 dropC = vec2(0.06, -0.05);
         float dr = length(p - dropC);
         float ring = (1.0 - smoothstep(0.004, 0.022, abs(dr - dp * 0.42))) * (1.0 - dp) * 0.35;
+        float age=max(uWellRippleAge,0.);
+        float waveD=length(p-vec2(.088,0.));
+        float swell=(1.-smoothstep(.008,.038,abs(waveD-age*.41)))
+                    *exp(-age*1.8)*step(0.,uWellRippleAge)*(1.-smoothstep(.64,1.08,age));
+        ring+=swell*.82;
         float w = sin(r * 26.0 - uTime * 0.85) * 0.008 + ring * 0.03;
         vec2 g = normalize(p + vec2(1e-5)) * (cos(r * 26.0 - uTime * 0.85) * 0.05 + ring * 0.28);
         vec3 N = normalize(vec3(-g.x, 1.0, -g.y));

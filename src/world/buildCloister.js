@@ -1,3 +1,4 @@
+import { buildCloisterWell } from './buildCloisterWell.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 import { pointedArchY, samplePointedArch } from '../utils/archMath.js';
 import { CLOISTER } from './cloisterState.js';
@@ -1083,31 +1084,23 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
   carved.addLathe(wx, -0.004, wz, [
     [C.WELL_APRON_R, 0], [C.WELL_APRON_R, 0.055], [C.WELL_APRON_R - 0.08, 0.078],
   ], 8, { rotY: Math.PI / 8, smooth: false, capTop: true });
-  // Thick hollow 8-sided weathered stone wellhead drum + deep descending wet interior shaft
-  stone.addLathe(wx, 0.06, wz, [
-    [wR + 0.06, 0], [wR, 0.08], [wR - 0.02, 0.72], [wR + 0.06, 0.80],
-    [wR + 0.04, 0.84], [wR - 0.19, 0.84], [wR - 0.20, 0.72], [wR - 0.20, -1.40],
-  ], 8, { rotY: Math.PI / 8, smooth: false, capTop: false, capBottom: false });
-  // Dark stone shaft floor far beneath the calm rainwater
-  stone.addLathe(wx, -1.40, wz, [[wR - 0.18, 0], [wR - 0.18, 0.04]], 8, { rotY: Math.PI / 8, smooth: false, capTop: true });
-  // Broad overhanging chamfered carved stone coping ring (y = 0.82 .. 0.92)
-  carved.addLathe(wx, 0.80, wz, [
-    [wR - 0.02, 0], [wR + 0.09, 0.04], [wR + 0.09, 0.10], [wR + 0.05, 0.125],
-    [wR - 0.21, 0.125], [wR - 0.23, 0.09], [wR - 0.20, 0.04],
-  ], 8, { rotY: Math.PI / 8, smooth: false, capTop: false, capBottom: false });
-  // 8 subtle vertical carved stone corner-pilaster strips around the octagonal well drum (pure stone!)
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-    carved.addBox(wx + Math.cos(a) * (wR - 0.01), 0.44, wz + Math.sin(a) * (wR - 0.01), 0.09, 0.68, 0.09, -a, 0.8, 0.010);
-  }
+  const innerR=wR-.20;
+  const oct={rotY:Math.PI/8,smooth:false,capTop:false,capBottom:false};
+  // Separate exterior and shaft lining meet the coping on exact bearing
+  // edges. No stone rim is hidden inside a second, competing stone rim.
+  stone.addLathe(wx,.06,wz,[[wR+.055,0],[wR,.075],[wR-.018,.66],[wR,.74]],8,oct);
+  stone.addLathe(wx,-1.40,wz,[[innerR,2.20],[innerR,.04]],8,oct);
+  stone.addLathe(wx,-1.40,wz,[[innerR,0],[innerR,.04]],8,{...oct,capTop:true});
+  carved.addLathe(wx,.80,wz,[[wR,0],[wR+.08,.03],[wR+.09,.086],[wR+.05,.125],
+    [innerR+.014,.125],[innerR,.094],[innerR,0]],8,oct);
   // Calm dark moonlit rainwater surface inside the well shaft (distinct vertices via addTri -> 0 degen tris!)
   const waterGb = new GeoBuilder('cloisterWellWater', null);
-  const wSegs = 16;
-  const wr = wR - 0.18;
+  const wSegs = 8;
+  const wr = wR - 0.199;
   const wy = 0.38;
   for (let i = 0; i < wSegs; i++) {
-    const a0 = (i / wSegs) * Math.PI * 2;
-    const a1 = ((i + 1) / wSegs) * Math.PI * 2;
+    const a0 = (i / wSegs) * Math.PI * 2 + Math.PI/8;
+    const a1 = ((i + 1) / wSegs) * Math.PI * 2 + Math.PI/8;
     const c0 = Math.cos(a0), s0 = Math.sin(a0);
     const c1 = Math.cos(a1), s1 = Math.sin(a1);
     waterGb.addTri(
@@ -1138,44 +1131,14 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
   const wellArch = samplePointedArch(postZ, 1.96, 0.66, 12, 0.92).map(([u, y]) => [wx, y, wz + u]);
   iron.addSweptTube(wellArch, 0.024, { sides: 6, smooth: false });
   iron.addLathe(wx, 2.60, wz, [[0.024, 0], [0.036, 0.06], [0.008, 0.22]], 4, { smooth: false });
-  // Horizontal iron axle + turned weathered-oak windlass roller (y = 1.86) + S-crank handle
-  iron.addStrut([wx, 1.86, wz - postZ - 0.08], [wx, 1.86, wz + postZ + 0.18], 0.020, 0.020, 8);
-  const drumLen = 0.86;
-  const drumSegs = 12;
-  const drumR = 0.095;
-  for (let i = 0; i < drumSegs; i++) {
-    const a0 = (i / drumSegs) * Math.PI * 2, a1 = ((i + 1) / drumSegs) * Math.PI * 2;
-    const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
-    const n = [(c0 + c1) * 0.5, (s0 + s1) * 0.5, 0];
-    timber.addQuad(
-      [wx + c0 * drumR, 1.86 + s0 * drumR, wz - drumLen * 0.5],
-      [wx + c0 * drumR, 1.86 + s0 * drumR, wz + drumLen * 0.5],
-      [wx + c1 * drumR, 1.86 + s1 * drumR, wz + drumLen * 0.5],
-      [wx + c1 * drumR, 1.86 + s1 * drumR, wz - drumLen * 0.5],
-      n, [[0, i * 0.2], [1.2, i * 0.2], [1.2, (i + 1) * 0.2], [0, (i + 1) * 0.2]],
-    );
+  // Fixed iron journal housings carry the rotating axle at both standards.
+  for(const side of [-1,1]) {
+    const z=wz+side*postZ;
+    iron.addBox(wx,1.86,z,.128,.128,.096,0,.55,.014);
+    for(const dz of [-.056,.056])
+      iron.addStrut([wx,1.86,z+dz-.012],[wx,1.86,z+dz+.012],.061,.061,12);
   }
-  // Iron windlass end-bands & S-crank handle on the north end
-  for (const zs of [-1, 1]) {
-    iron.addBox(wx, 1.86, wz + zs * (drumLen * 0.5 - 0.03), drumR * 2.08, drumR * 2.08, 0.04, 0, 0.6, 0.012);
-  }
-  iron.addStrut([wx, 1.86, wz + postZ + 0.16], [wx + 0.22, 1.68, wz + postZ + 0.16], 0.016, 0.014, 5);
-  iron.addStrut([wx + 0.22, 1.68, wz + postZ + 0.16], [wx + 0.22, 1.68, wz + postZ + 0.34], 0.018, 0.018, 6);
-  // Hanging dark iron chain/rope plunging vertically from the windlass drum straight into the dark water
-  iron.addStrut([wx + 0.04, 1.78, wz + 0.02], [wx + 0.04, wy - 0.08, wz + 0.02], 0.011, 0.011, 5);
-  // Weathered oak-stave bucket bound with blackened iron hoops resting on the eastern well coping rim
-  const bkx = wx + wR - 0.08, bkz = wz - 0.14, bky = 0.922;
-  timber.addLathe(bkx, bky, bkz, [
-    [0.105, 0], [0.138, 0.24], [0.124, 0.24], [0.095, 0.04],
-  ], 10, { smooth: false, capTop: false, capBottom: true });
-  for (const [hy, hr] of [[0.06, 0.114], [0.19, 0.133]]) {
-    iron.addLathe(bkx, bky + hy, bkz, [[hr, 0], [hr + 0.006, 0.012], [hr, 0.024]], 10, { smooth: false, capTop: false, capBottom: false });
-  }
-  // Bucket bail handle draped down one side
-  iron.addSweptTube(
-    sampleQuad3([bkx, bky + 0.22, bkz - 0.13], [bkx + 0.16, bky + 0.10, bkz], [bkx, bky + 0.22, bkz + 0.13], 6),
-    0.007, { sides: 4, smooth: false },
-  );
+  const wellMechanism=scene?buildCloisterWell(scene,mats):null;
   colliders.push({ type: 'circle', x: wx, z: wz, r: C.WELL_R + 0.08, tag: 'cloister-well' });
 
   // =========================================================================
@@ -1275,5 +1238,5 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
     { x: C.X_W + 0.85, y: 2.15, z: C.CZ, range: 7.8, r: 0.60, g: 0.68, b: 0.82, base: 1.55, fl: 0.015, sp: 1.6 },
   ].map((l, i) => ({ ...l, intensity: l.base, phase: 4.1 + i * 2.17 }));
 
-  return { wellWaterMesh, lightDefs, yewBranches };
+  return { wellWaterMesh, lightDefs, yewBranches, wellMechanism };
 }
