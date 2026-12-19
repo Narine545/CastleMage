@@ -17,6 +17,7 @@ function makeCloisterBuilders() {
     'cloisterStone', 'cloisterCarved', 'cloisterFlagstone', 'cloisterGravel', 'cloisterMoss',
     'cloisterSlate', 'cloisterBark', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
     'cloisterEpitaph', 'cloisterLedger', 'cloisterPrayer', 'cloisterGarthStone',
+    'cloisterIvyRunner', 'cloisterDriedWhite', 'cloisterDriedLavender', 'cloisterDriedRose', 'cloisterOfferingCoin',
     'cloisterFallenTwig', 'cloisterWhiteCanopy', 'cloisterLilacCanopy', 'cloisterGrassCanopy',
     'cloisterNightflowers', 'cloisterLilac', 'cloisterFern', 'cloisterIvy', 'cloisterSilverShrub',
     // Forbidden decoration buckets — included to assert ZERO geometry is ever added to them!
@@ -550,4 +551,24 @@ test('Wild garth preserves open crossroads and replaces the sundial with a solid
   const bowl=colliders.find(c=>c.tag==='cloister-rain-bowl');
   assert.deepEqual([bowl.x,bowl.z,bowl.r],[CLOISTER_RAIN_BOWL.x,CLOISTER_RAIN_BOWL.z,CLOISTER_RAIN_BOWL.r]);
   assert.equal(colliders.some(c=>c.tag==='cloister-sundial'),false);
+});
+
+test('Three distinct dried offerings and small coins stay on the slabs but outside each cross', () => {
+  const { b }=buildCloisterFixture();
+  for(const [i,name] of ['DriedWhite','DriedLavender','DriedRose'].entries()) {
+    const slab=CLOISTER_LEDGERS[i], ps=b['cloister'+name].positions;
+    assert.ok(ps.length>=12);
+    for(let j=0;j<ps.length;j+=3) {
+      const [x,y,z]=ps.slice(j,j+3);
+      assert.ok(Math.abs(x-slab.x)<slab.w/2-.06 && Math.abs(z-slab.z)<slab.d/2-.06);
+      assert.ok(Math.abs(x-slab.x)>.122 && y>.065);
+    }
+  }
+  const coins=b.cloisterOfferingCoin.positions;
+  assert.ok(coins.length>0);
+  for(let i=0;i<coins.length;i+=3) {
+    const [x,y,z]=coins.slice(i,i+3);
+    assert.ok(CLOISTER_LEDGERS.some(l=>Math.abs(x-l.x)>.14 && Math.abs(x-l.x)<.37 && Math.abs(z-l.z)<.44));
+    assert.ok(y>=.065&&y<.073);
+  }
 });

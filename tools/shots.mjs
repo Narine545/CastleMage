@@ -41,6 +41,8 @@ const VIEWPOINTS = [
   { slug: '60-cloister-well-lowered', pos: [-15.12,1.65,-19.96], target: [-15.42,.57,-22.20], wellCycle: true },
   { slug: '61-cloister-groundcover', pos: [-15.1,1.65,-20.4], target: [-13.51,-.03,-20.21] },
   { slug: '62-cloister-visible-ivy', pos: [-14.35,1.65,-24.05], target: [-11.64,1.53,-25.55] },
+  { slug: '63-cloister-ledger-offering', pos: [-12.15,1.65,-21.15], target: [-13.44,.04,-20.17] },
+  { slug: '64-cloister-wrapped-ivy', pos: [-11.78,1.65,-23.96], target: [-11.35,1.55,-25.64] },
   { slug: '46-cloister-hinges', pos: [-10.06,1.65,-23.70], target: [-8.60,1.60,-22.87] },
   { slug: '47-cloister-garth-arch', pos: [-10.21,1.65,-22.2], target: [-15.4,1.8,-22.2] },
   { slug: '48-cloister-yew-ledger', pos: [-15.80,1.65,-23.30], target: [-17.85,1.08,-24.55] },

@@ -1,3 +1,4 @@
+import { addCloisterIvy } from './cloisterIvy.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 import { CLOISTER as C, CLOISTER_KERB_WIDTH, cloisterBedBounds } from './cloisterState.js';
 import { addWellWaterSurface } from './buildCloisterWell.js';
@@ -94,23 +95,27 @@ export function addWildGarth(scene,b,mats,colliders,plant,rng,ledgers) {
     }
   }
 
-  function ivy(x,z,top,w,h,turn,n,flip=false) {
-    const dx=Math.cos(turn)*w*.5,dz=Math.sin(turn)*w*.5;
-    // The top is tight to masonry; the lower tips drift away from its face.
-    const p=(s,u)=>[x+s*dx+n[0]*(1-u)*.10,top-(1-u)*h,z+s*dz+n[2]*(1-u)*.10];
-    b.cloisterIvy.addQuad(p(-1,0),p(1,0),p(1,1),p(-1,1),n,
-      flip?[[1,0],[0,0],[0,1],[1,1]]:UV);
-    const stalk=[[x,top-.045,z],[x+n[0]*.026,top-h*.29,z+n[2]*.026],
-      [x+n[0]*.065,top-h*.62,z+n[2]*.065]];
-    b.cloisterBark.addSweptTube(stalk,.010,{sides:6,radiusEnd:.003,smooth:true,uvScaleV:.39});
+  addCloisterIvy(b);
+  addLedgerOfferings(b,ledgers);
+}
+
+export function addLedgerOfferings(b,ledgers) {
+  // The center reserve encloses both orientations of the engraved cross.
+  // Each sprig is offset to a long edge, with a different lay and species.
+  const offerings=[
+    {mat:'cloisterDriedWhite', x:-.268,z:.20,w:.19,d:.48,turn:.18,coins:[]},
+    {mat:'cloisterDriedLavender', x:.274,z:-.21,w:.20,d:.52,turn:-.19,
+      coins:[[-.271,.26,.026,.3],[-.222,.34,.022,-1.1]]},
+    {mat:'cloisterDriedRose', x:-.276,z:-.08,w:.19,d:.50,turn:-.21,
+      coins:[[.276,-.35,.027,1.5]]},
+  ];
+  for(const [i,slab] of ledgers.entries()) {
+    const o=offerings[i];
+    floorCard(b[o.mat],slab.x+o.x,.069,slab.z+o.z,o.w,o.d,o.turn);
+    for(const [x,z,r,rotY] of o.coins) {
+      b.cloisterOfferingCoin.addLathe(slab.x+x,.065,slab.z+z,
+        [[r*.91,0],[r,.0015],[r,.0046],[r*.91,.006]],14,
+        {rotY,smooth:false,capBottom:false,uvScaleV:.021});
+    }
   }
-  // Mount on exposed faces, in full view from the cross paths and loggia.
-  // No sprites buried within piers, draped across doorways or pasted to glass.
-  ivy(C.GX_E-.292,C.GZ_S+.045,2.87,.83,2.35,Math.PI/2,[-1,0,0]);
-  ivy(C.GX_E-.306,C.GZ_S+.21,1.95,.48,1.38,1.30,[-1,0,0],true);
-  ivy(C.GX_W+.292,C.GZ_N-.02,2.64,.78,2.08,Math.PI/2,[1,0,0],true);
-  ivy(C.GX_W+.301,C.GZ_N-.26,1.89,.49,1.38,1.33,[1,0,0]);
-  ivy(C.CX+2.15,C.Z_S+.193,3.33,.84,2.43,0,[0,0,1],true);
-  ivy(C.CX-2.15,C.Z_N-.193,3.05,.68,1.96,0,[0,0,-1]);
-  ivy(C.X_W+.205,C.CZ-1.82,3.12,.61,2.05,Math.PI/2,[1,0,0],true);
 }

@@ -1128,7 +1128,7 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
   colliders.push({ type: 'circle', x: wx, z: wz, r: C.WELL_R + 0.08, tag: 'cloister-well' });
 
   // =========================================================================
-  // 7. MOSSY GARTH FLORA, YEW TREES, WEATHERED SLABS & STONE SUNDIAL (Lore #26)
+  // 7. MOSSY GARTH FLORA, YEW TREES, WEATHERED SLABS, PRAYER & RAIN BOWL
   // =========================================================================
   // 3 asymmetric dark sculpted churchyard yew trees in NW, SW, NE quadrants
   const yewBranches = [];

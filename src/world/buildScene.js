@@ -90,6 +90,7 @@ export function buildCastleScene(scene) {
     'ghStone', 'ghFloor', 'ghTimber', 'ghCarpet', 'ghBanner',
     'ghCryptStone', 'ghRoofSlate', 'ghGlass',
     // Open-Air Cloister (Открытый Клуатр — 12 bespoke austere textures, ZERO gold/brass)
+    'cloisterIvyRunner', 'cloisterDriedWhite', 'cloisterDriedLavender', 'cloisterDriedRose', 'cloisterOfferingCoin',
     'cloisterFallenTwig', 'cloisterWhiteCanopy', 'cloisterLilacCanopy', 'cloisterGrassCanopy',
     'cloisterNightflowers', 'cloisterLilac', 'cloisterFern', 'cloisterIvy', 'cloisterSilverShrub', 'cloisterGarthStone', 'cloisterPrayer',
     'cloisterStone', 'cloisterCarved', 'cloisterPortal', 'cloisterFlagstone', 'cloisterGravel', 'cloisterMoss',
@@ -119,7 +120,7 @@ export function buildCastleScene(scene) {
   builders.consIvy.defaultAoFn = null;
   builders.cloisterYew.defaultAoFn = null;
   builders.cloisterHerb.defaultAoFn = null;
-  for(const key of ['Nightflowers','Lilac','Fern','Ivy','SilverShrub','WhiteCanopy','LilacCanopy','GrassCanopy']) builders['cloister'+key].defaultAoFn=null;
+  for(const key of ['Nightflowers','Lilac','Fern','Ivy','IvyRunner','SilverShrub','WhiteCanopy','LilacCanopy','GrassCanopy']) builders['cloister'+key].defaultAoFn=null;
   builders.necroRoots.defaultAoFn = null;
   builders.ember.defaultAoFn = null;
 
