@@ -11,7 +11,7 @@ import { LORE_ANCHORS } from '../src/world/buildScene.js';
 import { buildNecropolis } from '../src/world/buildNecropolis.js';
 import { NECROPOLIS as n, NECROPOLIS_RECTS as r, NECROPOLIS_FIRES, getNecropolisFloorHeight } from '../src/world/necropolisState.js';
 
-const builders = Object.fromEntries(['necroStone','necroSlate','necroCopper','necroFrieze','necroRelief','necroVotive','necroRoots','necroWater','iron','wax','ember'].map(k => [k,new GeoBuilder(k)]));
+const builders = Object.fromEntries(['necroStone','necroSlate','necroPortal', 'necroCopper','necroFrieze','necroRelief','necroVotive','necroRoots','necroWater','iron','wax','ember'].map(k => [k,new GeoBuilder(k)]));
 const colliders = [], lanterns = [];
 const scene = buildNecropolis(builders, colliders, lanterns);
 const poly = getRoomPolygon();
@@ -49,7 +49,7 @@ test('Necropolis emits finite bespoke geometry with localized water and real lig
   }
   assert.equal(builders.necroWater.triangleCount,2);
   assert.equal(scene.brazierSpots.length,NECROPOLIS_FIRES.length);
-  assert.equal(lanterns.length,2);
+  assert.equal(lanterns.length,4);
   assert.ok(scene.lightDefs.some(l=>l.b>l.r && l.z<n.CRYPT_FRONT));
   assert.ok(colliders.some(c=>c.tag==='necro-star-basin'));
   assert.ok(colliders.some(c=>c.tag==='necro-gallery-pier'));
@@ -198,7 +198,7 @@ test('Votive sprites preserve their square source aspect on either wall', () => 
 function planeCoverage(axis, target) {
   let count=0;
   const [u,v]=[0,1,2].filter(i=>i!==axis);
-  for(const b of [builders.necroStone,builders.necroSlate]) {
+  for(const b of [builders.necroStone,builders.necroSlate,builders.necroPortal]) {
     for(let i=0;i<b.indices.length;i+=3) {
       const [a,d,e]=b.indices.slice(i,i+3).map(index=>b.positions.slice(index*3,index*3+3));
       if(![a,d,e].every(p=>Math.abs(p[axis]-target[axis])<1e-6)) continue;
@@ -258,4 +258,16 @@ test('Copper roof slopes cover both galleries and run the full depth of the cryp
   assert.ok(slopes.some(([x,y])=>x>34&&y>n.COURT_FLOOR_Y+6));
   assert.ok(slopes.some(([x,y,z])=>x===24&&y>n.COURT_FLOOR_Y+8&&z===n.COURT_MIN_Z));
   assert.equal(builders.necroFrieze.triangleCount,8);
+});
+
+
+test('Court gateway preserves a clear opening and has single-surface bearings',()=>{
+  const z=r.lower.z0, y=n.COURT_FLOOR_Y+2.85;
+  for(const face of [z,z+.54]) {
+    assert.equal(planeCoverage(2,[lowerX+.13,y+.23,face]),0);
+    assert.equal(planeCoverage(2,[lowerX+.13,y+1.13,face]),1);
+    assert.equal(planeCoverage(2,[r.lower.x0-.28,y+.31,face]),1);
+  }
+  assert.equal(planeCoverage(1,[r.lower.x0-.30,y,z+.19]),0);
+  assert.equal(planeCoverage(1,[r.lower.x0-1.1,y,z+.19]),1);
 });

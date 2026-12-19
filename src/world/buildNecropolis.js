@@ -24,7 +24,7 @@ function collision(c, x0,x1,z0,z1,tag) {
 }
 /** Facing, arch stones and soffit share the same boundary samples. No trim
  * plane is laid over another, and the band never extends into the next bay. */
-function archedWall(b, at, start, end, bays, front, back, spring, top, foot) {
+function archedWall(b, at, start, end, bays, front, back, spring, top, foot, trim=b.necroSlate) {
   const face = (builder,u0,u1,l0,l1,h0,h1,d,sign) => {
     if(u1-u0<1e-6 || Math.max(h0-l0,h1-l1)<1e-6) return;
     const o=at(0,0,0), n=at(0,0,sign).map((v,i)=>v-o[i]);
@@ -37,7 +37,7 @@ function archedWall(b, at, start, end, bays, front, back, spring, top, foot) {
       face(b.necroStone,last,x-r,foot,foot,top,top,d,sign);
       for(let i=1;i<points.length;i++) {
         const [u,y]=points[i-1], [v,z]=points[i];
-        face(b.necroSlate,u,v,y,z,y+.25,z+.25,d,sign);
+        face(trim,u,v,y,z,y+.25,z+.25,d,sign);
         face(b.necroStone,u,v,y+.25,z+.25,top,top,d,sign);
       }
     }
@@ -251,7 +251,28 @@ function pavementCompass(b,x,z) {
   }
 }
 
-function court(b,c) {
+// The gateway occupies the same depth as the entrance wall. The lower
+// cheeks are already built by court(); only their exposed tops are capped.
+function courtGateway(b,z,lights,anchors) {
+  const {x0,x1}=R.lower, front=z+LOWER_WALL, cx=(x0+x1)/2;
+  const left=x0-.74, right=x1+.74;
+  const spring=COURT_WALL_TOP, top=spring+1.43;
+  archedWall(b,(u,v,d)=>[u,v,d],left,right,[[cx,(x1-x0)/2,1.03]],
+    front,z,spring,top,spring,b.necroPortal);
+  for(const [x,normal] of [[left,-1],[right,1]]) {
+    quad(b.necroStone,[[x,spring,z],[x,spring,front],[x,top,front],[x,top,z]],
+      [normal,0,0],[[z,spring],[front,spring],[front,top],[z,top]]);
+  }
+  // A single coping closes the crown, with no overlay on the arch faces.
+  b.necroSlate.addBox(cx,top+.079,(front+z)/2,right-left+.20,.158,LOWER_WALL+.14,0,TILE,.023);
+  for(const x of [x0-.38,x1+.38]) {
+    const y=FLOOR+2.22;
+    lantern(b,anchors,x,y,z-.23,z);
+    lamp(lights,x,y+.05,z-.39,2.45);
+  }
+}
+
+function court(b,c,lights,anchors) {
   const {x0,x1,z0,z1}=R.court;
   paving(b.necroSlate,x0,x1,z0,z1,FLOOR);
   pavementCompass(b.necroSlate,24,-39.6);
@@ -265,9 +286,11 @@ function court(b,c) {
     const sideBit=s>0?4:8;
     b.necroStone.addBox((a+d)/2,(FLOOR-.22+COURT_WALL_TOP)/2,(z1+zTop)/2,
       d-a,COURT_WALL_TOP-FLOOR+.22,LOWER_WALL,0,TILE,0,63^sideBit^16);
-    paving(b.necroSlate,a,d,z1,zTop,COURT_WALL_TOP);
+    // Leave only the two bearing seats uncapped.
+    paving(b.necroSlate,s>0?a:a+.74,s>0?d-.74:d,z1,zTop,COURT_WALL_TOP);
     aboveLowerStringer(b,s>0?d:a,z1,zTop,COURT_WALL_TOP,s);
   }
+  courtGateway(b,z1,lights,anchors);
   arcade(b,c,13.3,-45.8,-31.6,-1);
   arcade(b,c,34.7,-45.8,-31.6,1);
 
@@ -428,7 +451,7 @@ function addBrazier(b, colliders, brazierSpots, lightDefs, x, z, phase) {
 export function buildNecropolis(b, colliders, lanternAnchors) {
   const brazierSpots=[], lightDefs=[];
   stair(b,lightDefs,lanternAnchors);
-  court(b,colliders);
+  court(b,colliders,lightDefs,lanternAnchors);
   crypt(b,colliders,lightDefs);
   NECROPOLIS_FIRES.forEach(([x,z],i)=>addBrazier(b,colliders,brazierSpots,lightDefs,x,z,1.2+2.5*i));
   lamp(lightDefs,10,FLOOR+2.1,-40.2,4.2);
