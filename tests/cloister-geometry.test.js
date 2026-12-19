@@ -437,3 +437,52 @@ test('Pass 16: ledger slabs are grid-aligned, clear of kerbs/paths/yews/sundial,
     }
   }
 });
+test('Pass 18: portal soffits are dark stone masonry (no pale carved show-through bands)', () => {
+  const { b } = buildCloisterFixture();
+  const C = CLOISTER;
+  const stoneTris = builderTriangles(b.cloisterStone);
+  const carvedTris = builderTriangles(b.cloisterCarved);
+  const firstHitBuilder = (origin, target) => {
+    const dir = [target[0] - origin[0], target[1] - origin[1], target[2] - origin[2]];
+    const l = Math.hypot(...dir); dir[0] /= l; dir[1] /= l; dir[2] /= l;
+    return raycastTriangles(stoneTris, origin, dir) < raycastTriangles(carvedTris, origin, dir) ? 'stone' : 'carved';
+  };
+  // Throat portal soffit haunch, from mid-depth inside the portal looking up-out
+  assert.equal(
+    firstHitBuilder([C.X_E + 0.28, 2.55, C.CZ], [C.X_E + 0.28, 3.98, C.CZ - 0.62]),
+    'stone', 'east throat portal soffit must be dark stone masonry',
+  );
+  // Inner arcade east gate soffit haunch: eye inside the opening (mid-depth, so the
+  // ray meets the soffit band itself, not the thin proud archivolt molding at the faces)
+  assert.equal(
+    firstHitBuilder([C.GX_E, 2.20, C.CZ - 0.62], [C.GX_E, 2.95, C.CZ - 0.80]),
+    'stone', 'east arcade gate soffit must be dark stone masonry',
+  );
+  // North arcade gate soffit haunch, same mid-depth geometry
+  assert.equal(
+    firstHitBuilder([C.CX - 0.62, 2.20, C.GZ_N], [C.CX - 0.80, 2.95, C.GZ_N]),
+    'stone', 'north arcade gate soffit must be dark stone masonry',
+  );
+});
+
+test('Pass 18: no timber member crosses any gate-arch sightline from the garth', () => {
+  const { b } = buildCloisterFixture();
+  const C = CLOISTER;
+  const timberTris = builderTriangles(b.cloisterTimber);
+  const stoneCarved = [...builderTriangles(b.cloisterStone), ...builderTriangles(b.cloisterCarved)];
+  // Aim at the arch apex itself (3.06): from the garth the sightline must meet stone
+  // (soffit/spandrel) before any timber (eave fascia / decking beyond the opening).
+  const gates = [
+    [[C.GX_E - 2.2, 1.7, C.CZ], [C.GX_E, 3.00, C.CZ]],
+    [[C.GX_W + 2.2, 1.7, C.CZ], [C.GX_W, 3.00, C.CZ]],
+    [[C.CX, 1.7, C.GZ_N - 1.8], [C.CX, 3.00, C.GZ_N]],
+    [[C.CX, 1.7, C.GZ_S + 1.8], [C.CX, 3.00, C.GZ_S]],
+  ];
+  for (const [eye, apex] of gates) {
+    const dir = [apex[0] - eye[0], apex[1] - eye[1], apex[2] - eye[2]];
+    const l = Math.hypot(...dir); dir[0] /= l; dir[1] /= l; dir[2] /= l;
+    const tTimber = raycastTriangles(timberTris, eye, dir);
+    const tStone = raycastTriangles(stoneCarved, eye, dir);
+    assert.ok(tStone < tTimber, `timber crosses gate sightline ${eye} -> ${apex} (timber ${tTimber} vs stone ${tStone})`);
+  }
+});

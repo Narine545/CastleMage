@@ -412,7 +412,7 @@ export function createMaterialLibrary(scene) {
     cloisterSlate: makeWorldMat('mat_cloisterSlate', tex.cloisterSlate, { tint: '#d0d8e2', bump: 0.56, spec: 0.36, specPower: 30, roughMix: 0.46, receiveCookie: false }),
     cloisterTimber: makeWorldMat('mat_cloisterTimber', tex.cloisterTimber, { tint: '#7d7468', bump: 0.56, spec: 0.12, specPower: 14, roughMix: 0.84, receiveCookie: false }), // Pass 17: dark oak — pale tint read as plastic/show-through
     cloisterIron: makeWorldMat('mat_cloisterIron', tex.cloisterIron, { tint: '#b8c0cc', bump: 0.52, spec: 0.48, specPower: 30, roughMix: 0.44, receiveCookie: false }),
-    cloisterYew: makeWorldMat('mat_cloisterYew', tex.cloisterYew, { tint: '#c6d2c8', bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.22, doubleSided: true, receiveCookie: false }),
+    cloisterYew: makeWorldMat('mat_cloisterYew', tex.cloisterYew, { tint: '#d3ded4', bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.22, doubleSided: true, receiveCookie: false }),
     cloisterHerb: makeWorldMat('mat_cloisterHerb', tex.cloisterHerb, { tint: '#c4cec2', bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.36, doubleSided: true, receiveCookie: false }),
     cloisterEpitaph: makeWorldMat('mat_cloisterEpitaph', tex.cloisterEpitaph, { tint: '#ccd4de', bump: 0.55, spec: 0.14, specPower: 18, roughMix: 0.74, receiveCookie: false }), // Pass 17: relief cross baked in texture — stronger bump
     cloisterLedger: makeWorldMat('mat_cloisterLedger', tex.cloisterLedger, { tint: '#c6d0da', bump: 0.40, spec: 0.20, specPower: 20, roughMix: 0.70, receiveCookie: false }),

@@ -233,9 +233,11 @@ function addPiercedCloisterWall(b, at, inN, outN, uDir, opts) {
     }
     const du = ub - ua, dy = yb - ya, dl = Math.hypot(du, dy) || 1;
     const sn = [(dy / dl) * uDir[0], -Math.abs(du / dl), (dy / dl) * uDir[2]];
-    carved.addQuad(
+    // Soffit is DARK STONE MASONRY (Pass 18): the pale carved slice read as a foreign
+    // showing-through plank band. Stone builder, wall-aligned u, coursing across depth.
+    stone.addQuad(
       at(ua, ya, 0), at(ub, yb, 0), at(ub, yb, wallT), at(ua, ya, wallT),
-      sn, [[i * 0.18, 0], [(i + 1) * 0.18, 0], [(i + 1) * 0.18, wallT / UV_CARVED], [i * 0.18, wallT / UV_CARVED]],
+      sn, [[ua / UV_STONE, 0.35], [ub / UV_STONE, 0.35], [ub / UV_STONE, 0.35 + wallT / 0.85], [ua / UV_STONE, 0.35 + wallT / 0.85]],
     );
   }
 
@@ -495,9 +497,10 @@ function addCloisterArcadePortal(b, at, walkN, garthN, uDir, openSpan) {
     );
     const du = ub - ua, dy = yb - ya, dl = Math.hypot(du, dy) || 1;
     const sn = [(dy / dl) * uDir[0], -Math.abs(du / dl), (dy / dl) * uDir[2]];
-    carved.addQuad(
+    // Dark stone masonry soffit (Pass 18, same rule as outer-wall portals)
+    stone.addQuad(
       at(ua, ya, -halfT), at(ub, yb, -halfT), at(ub, yb, halfT), at(ua, ya, halfT),
-      sn,
+      sn, [[ua / UV_STONE, 0.35], [ub / UV_STONE, 0.35], [ub / UV_STONE, 0.35 + wallT / 0.85], [ua / UV_STONE, 0.35 + wallT / 0.85]],
     );
   }
   stone.addQuad(
@@ -521,26 +524,31 @@ function addBranchFoliage(builder, p0, p1, height, rng, cards = 4) {
   const wl = Math.hypot(...w);
   if (wl < 1e-4) w = [1, 0, 0]; else { w[0] /= wl; w[2] /= wl; }
   const v0 = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
-  const a = [p0[0] + u[0] * len * 0.10, p0[1] + u[1] * len * 0.10, p0[2] + u[2] * len * 0.10];
-  const b = [p1[0] + u[0] * 0.05, p1[1] + u[1] * 0.05, p1[2] + u[2] * 0.05];
+  const atF = (f) => [p0[0] + u[0] * len * f, p0[1] + u[1] * len * f, p0[2] + u[2] * len * f];
   const phase = rng() * Math.PI;
   for (let i = 0; i < cards; i++) {
-    const th = phase + (i / cards) * Math.PI + (rng() - 0.5) * 0.3;
+    const th = phase + (i / cards) * Math.PI + (rng() - 0.5) * 0.55;
     const cs = Math.cos(th), sn = Math.sin(th);
-    // Card "height" direction: perpendicular to the bough, rotated around it
-    const h = [w[0] * cs + v0[0] * sn, w[1] * cs + v0[1] * sn, w[2] * cs + v0[2] * sn];
-    const hh = height * (0.85 + rng() * 0.3);
-    const droop = 0.10 + rng() * 0.12; // outer edge sags slightly like real yew sprays
-    const pA = a;
-    const pB = b;
-    const pC = [b[0] + h[0] * hh - u[0] * droop * 0.4, b[1] + h[1] * hh - droop * 0.35, b[2] + h[2] * hh - u[2] * droop * 0.4];
-    const pD = [a[0] + h[0] * hh * 0.82, a[1] + h[1] * hh * 0.82, a[2] + h[2] * hh * 0.82];
+    // Spray direction: perpendicular to the bough, rotated around it, then tilted
+    // down-outward — layered tiers billow in 3D instead of one flattened fin (Pass 18)
+    let hx = w[0] * cs + v0[0] * sn, hy = w[1] * cs + v0[1] * sn, hz = w[2] * cs + v0[2] * sn;
+    hy -= 0.30 + rng() * 0.35;
+    const hl = Math.hypot(hx, hy, hz) || 1; hx /= hl; hy /= hl; hz /= hl;
+    // Staggered root span along the bough so sprays overlap like real yew tiers;
+    // the root edge (uv.y = 0) stays glued to the wood axis
+    const f0 = 0.10 + rng() * 0.32;
+    const f1 = Math.min(f0 + 0.55 + rng() * 0.30, 1.10); // Pass 18 densify: longer overlap along the bough
+    const pA = atF(f0), pB = atF(f1);
+    const hh = height * (0.76 + rng() * 0.5);
+    const droop = 0.16 + rng() * 0.22;
+    const pD = [pA[0] + hx * hh * 0.80, pA[1] + hy * hh * 0.80 - droop * 0.5, pA[2] + hz * hh * 0.80];
+    const pC = [pB[0] + hx * hh - u[0] * droop * 0.35, pB[1] + hy * hh - droop, pB[2] + hz * hh - u[2] * droop * 0.35];
     const n = [
-      u[1] * h[2] - u[2] * h[1],
-      u[2] * h[0] - u[0] * h[2],
-      u[0] * h[1] - u[1] * h[0],
+      u[1] * hz - u[2] * hy,
+      u[2] * hx - u[0] * hz,
+      u[0] * hy - u[1] * hx,
     ];
-    const shade = 0.80 + rng() * 0.22;
+    const shade = 0.78 + rng() * 0.26;
     builder.setTint(shade * 0.96, shade, shade * 1.03);
     builder.addQuad(pA, pB, pC, pD, n, [[0, 0], [1, 0], [1, 1], [0, 1]]);
   }
@@ -577,17 +585,18 @@ function addCloisterYewTree(b, x, baseY, z, height, rng, colliders) {
     timber.addSweptTube(rPts, trunkR * 0.38, { sides: 6, radiusEnd: trunkR * 0.58, smooth: true });
   }
 
-  // 4 ascending crooked dark boughs; needle sprays are glued ALONG each bough (never
-  // detached vertical cards at the tip), plus one slender sub-twig per bough.
+  // 5 ascending crooked dark boughs; needle sprays are glued ALONG each bough (never
+  // detached vertical cards at the tip), plus one slender sub-twig per bough. (Pass 18:
+  // denser five-bough crown — four limbs read too bare from the garth.)
   const branchSegs = []; // exported for the foliage-attachment regression test
   const crownW = 0.92 * (height / 3.0);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + rng() * 0.45;
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + rng() * 0.45;
     const by0 = baseY + height * (0.28 + i * 0.09);
-    const reach = crownW * (0.42 + rng() * 0.22);
+    const reach = crownW * (0.62 + rng() * 0.30); // Pass 18: longer, more horizontal boughs for a spread crown
     const bx1 = x + Math.cos(a) * reach;
     const bz1 = z + Math.sin(a) * reach;
-    const by1 = by0 + height * (0.18 + rng() * 0.08);
+    const by1 = by0 + height * (0.10 + rng() * 0.07);
     const midX = x + Math.cos(a) * reach * 0.55, midZ = z + Math.sin(a) * reach * 0.55, midY = by0 + 0.12;
     timber.addSweptTube(
       sampleQuad3([x, by0, z], [midX, midY, midZ], [bx1, by1, bz1], 5),
@@ -595,7 +604,7 @@ function addCloisterYewTree(b, x, baseY, z, height, rng, colliders) {
     );
     // Foliage rooted along the whole bough axis, root edge on the wood
     branchSegs.push([[x, by0 + 0.05, z], [bx1, by1, bz1]]);
-    addBranchFoliage(b.cloisterYew, [x, by0 + 0.05, z], [bx1, by1, bz1], crownW * 0.52, rng, 4);
+    addBranchFoliage(b.cloisterYew, [x, by0 + 0.05, z], [bx1, by1, bz1], crownW * 0.68, rng, 7);
     // Slender secondary twig branching off the bough mid-point, carrying its own spray
     const ta = a + 0.55 + rng() * 0.3;
     const tLen = reach * (0.42 + rng() * 0.15);
@@ -605,7 +614,7 @@ function addCloisterYewTree(b, x, baseY, z, height, rng, colliders) {
       trunkR * 0.20, { sides: 5, radiusEnd: 0.008, smooth: true },
     );
     branchSegs.push([[midX, midY, midZ], [tx1, ty1, tz1]]);
-    addBranchFoliage(b.cloisterYew, [midX, midY, midZ], [tx1, ty1, tz1], crownW * 0.36, rng, 3);
+    addBranchFoliage(b.cloisterYew, [midX, midY, midZ], [tx1, ty1, tz1], crownW * 0.46, rng, 5);
   }
   // Terminal leader twig rising past the trunk top, fully dressed along its length
   const apexX = x + leanX * 0.72, apexZ = z + leanZ * 1.05, apexY = baseY + height * 1.0;
@@ -615,7 +624,7 @@ function addCloisterYewTree(b, x, baseY, z, height, rng, colliders) {
     trunkR * 0.26, { sides: 5, radiusEnd: 0.010, smooth: true },
   );
   branchSegs.push([leadBase, [apexX, apexY, apexZ]]);
-  addBranchFoliage(b.cloisterYew, leadBase, [apexX, apexY, apexZ], crownW * 0.50, rng, 5);
+  addBranchFoliage(b.cloisterYew, leadBase, [apexX, apexY, apexZ], crownW * 0.44, rng, 5);
 
   if (colliders) {
     colliders.push({ type: 'circle', x, z, r: Math.max(0.22, trunkR * 2.1), tag: 'cloister-yew' });
@@ -766,7 +775,7 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
       nIn, [[0, i * 0.2], [tLen / UV_STONE, i * 0.2], [tLen / UV_STONE, (i + 1) * 0.2], [0, (i + 1) * 0.2]],
     );
   }
-  carved.addSweptTube(tVaultPts.map(([u, y]) => [tMidX, y - 0.02, C.CZ + u]), 0.075, { sides: 6, smooth: true });
+  stone.addSweptTube(tVaultPts.map(([u, y]) => [tMidX, y - 0.02, C.CZ + u]), 0.075, { sides: 6, smooth: true }); // Pass 18: dark stone rib, not pale carved
   // Pure carved stone archivolts & engaged jamb colonnettes framing BOTH ends of the portal throat (NO brass!)
   for (const [fx, dirX] of [[C.THROAT_X1, 1], [C.THROAT_X0, -1]]) {
     carved.addSweptTube(
