@@ -105,13 +105,27 @@
   </div>
 
   <script>
+    const bootVeil = document.getElementById('loading');
+    const bootRetry = document.getElementById('boot-retry');
+    const bootDeadline = setTimeout(() => {
+      window.castleBootError('Первый кадр пока не готов. Можно подождать или повторить загрузку.');
+    }, 45000);
+    window.castleBootReady = () => {
+      clearTimeout(bootDeadline);
+      bootVeil.classList.add('done');
+      setTimeout(() => {
+        if (bootVeil.classList.contains('done')) bootVeil.hidden = true;
+      }, 500);
+    };
     window.castleBootError = (message) => {
-      const loading = document.getElementById('loading');
+      clearTimeout(bootDeadline);
+      const loading = bootVeil;
+      loading.hidden = false;
       loading.classList.remove('done');
       loading.querySelector('.loading-text').textContent = message;
-      document.getElementById('boot-retry').hidden = false;
+      bootRetry.hidden = false;
     };
-    document.getElementById('boot-retry').addEventListener('click', () => location.reload());
+    bootRetry.addEventListener('click', () => location.reload());
     window.addEventListener('error', (event) => {
       if (event.target instanceof HTMLScriptElement && event.target.type === 'module') {
         window.castleBootError('Не удалось загрузить файлы игры. Попробуйте обновить предпросмотр.');

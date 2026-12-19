@@ -60,7 +60,7 @@
 npm ci
 npm run dev      # локальный dev-сервер (0.0.0.0:5173)
 npm run build    # продакшн-сборка в dist/
-npm exec -- vite preview --host 0.0.0.0 --port 5173  # стабильный просмотр сборки без HMR
+npm run preview -- --port 5175  # просмотр production-сборки без HMR
 ```
 
 ## Структура проекта

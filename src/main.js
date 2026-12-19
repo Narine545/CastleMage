@@ -85,7 +85,6 @@ function boot() {
   const loreBody = $('lore-body');
   const loreMeta = $('lore-meta');
   const loreClose = $('lore-close');
-  const loading = $('loading');
   const touchControls = $('touch-controls');
 
   // Persistent HUD prompt nodes: rebuilt DOM every frame caused needless style
@@ -301,23 +300,15 @@ function boot() {
     if (playing && !activeLore && nearestTarget) activateNearest();
   });
 
-  // Fade out loading veil once textures & first frame are ready
-  scene.executeWhenReady(() => {
-    loading.classList.add('done');
-    setTimeout(() => { loading.hidden = true; }, 500);
-  });
-  // Fallback reveal in case a texture is slow
-  setTimeout(() => {
-    if (!loading.hidden) {
-      loading.classList.add('done');
-      setTimeout(() => { loading.hidden = true; }, 500);
-    }
-  }, 3500);
+  // Do not uncover a blank canvas if the first shader/texture load is slow.
+  let sceneReady = false;
+  let firstFrame = false;
+  scene.executeWhenReady(() => { sceneReady = true; });
 
   let lastTime = performance.now();
   let lastZone = '';
 
-  engine.runRenderLoop(() => {
+  function renderFrame() {
     const now = performance.now();
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
     lastTime = now;
@@ -373,6 +364,20 @@ function boot() {
     }
 
     scene.render();
+    if (sceneReady && !firstFrame) {
+      firstFrame = true;
+      window.castleBootReady();
+      if (window.__CM_DEBUG__) window.__CM_DEBUG__.ready = true;
+    }
+  }
+  engine.runRenderLoop(() => {
+    try {
+      renderFrame();
+    } catch (error) {
+      engine.stopRenderLoop();
+      console.error('CastleMage could not render:', error);
+      window.castleBootError('Не удалось отрисовать сцену. Попробуйте повторить загрузку.');
+    }
   });
 
   window.addEventListener('resize', () => {
@@ -422,7 +427,6 @@ function boot() {
         controller._applyCamera(0, 0);
       },
     };
-    scene.executeWhenReady(() => { window.__CM_DEBUG__.ready = true; });
   }
 }
 
