@@ -2,7 +2,7 @@ import { addWildGarth } from './cloisterGarth.js';
 import { addWellWaterSurface, buildCloisterWell, WELL_WATER_Y } from './buildCloisterWell.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 import { pointedArchY, samplePointedArch } from '../utils/archMath.js';
-import { CLOISTER } from './cloisterState.js';
+import { CLOISTER, CLOISTER_KERB_WIDTH, cloisterBedBounds } from './cloisterState.js';
 
 const UV_STONE = 2.4;
 const UV_CARVED = 1.8;
@@ -711,17 +711,11 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
   emitFloor(gravel, C.CX - pHW, C.CX + pHW, C.GZ_S, C.CZ - pHW, -0.004, 3.2, 1.6); // S arm
 
   // 4 recessed mossy lawn garth quadrants (y = -0.030) framed by chamfered carved stone curbs
-  const quads = [
-    { name: 'NW', x0: C.GX_W, x1: C.CX - pHW, z0: C.CZ + pHW, z1: C.GZ_N },
-    { name: 'NE', x0: C.CX + pHW, x1: C.GX_E, z0: C.CZ + pHW, z1: C.GZ_N },
-    { name: 'SW', x0: C.GX_W, x1: C.CX - pHW, z0: C.GZ_S, z1: C.CZ - pHW },
-    { name: 'SE', x0: C.CX + pHW, x1: C.GX_E, z0: C.GZ_S, z1: C.CZ - pHW },
-  ];
-  for (const q of quads) {
+  for (const sx of [-1,1]) for (const sz of [-1,1]) {
+    const q=cloisterBedBounds(C.CX+sx,C.CZ+sz);
     emitFloor(moss, q.x0, q.x1, q.z0, q.z1, -0.030, 2.8, 1.4);
-    const sx=q.x0<C.CX?-1:1, sz=q.z0<C.CZ?-1:1;
     const x=sx<0?q.x1:q.x0, z=sz<0?q.z1:q.z0;
-    const dx=q.x1-q.x0, dz=q.z1-q.z0, w=.13, low=-.030, high=.054;
+    const dx=q.x1-q.x0, dz=q.z1-q.z0, w=CLOISTER_KERB_WIDTH, low=-.030, high=.054;
     const p=(u,v,y)=>[x+sx*u,y,z+sz*v];
     const top=(a,d,e,f)=>carved.addQuad(...[a,d,e,f].map(([u,v])=>p(u,v,high)),[0,1,0],
       [a,d,e,f].map(([u,v])=>[u/1.2,v/1.2]));
@@ -1163,7 +1157,7 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
     );
   }
 
-  addWildGarth(scene,b,mats,colliders,addFoliageClump,rng);
+  addWildGarth(scene,b,mats,colliders,addFoliageClump,rng,CLOISTER_LEDGERS);
 
   // =========================================================================
   // 8. AMBULATORY BENCHES & RESTRAINED CORNER IRON LANTERNS (2 lit, 2 unlit)

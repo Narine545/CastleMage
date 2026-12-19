@@ -9,7 +9,7 @@ import { GeoBuilder } from '../src/utils/geoBuilder.js';
 import { createRng } from '../src/utils/rng.js';
 import { buildCloister, computeCloisterRoofStations, CLOISTER_LEDGERS } from '../src/world/buildCloister.js';
 import { CLOISTER_RAIN_BOWL } from '../src/world/cloisterGarth.js';
-import { CLOISTER, isPointInCloister, isPointInCloisterGarth } from '../src/world/cloisterState.js';
+import { CLOISTER, CLOISTER_KERB_WIDTH, cloisterBedBounds, isPointInCloister, isPointInCloisterGarth } from '../src/world/cloisterState.js';
 import { DungeonSynthAudio } from '../src/audio/dungeonSynth.js';
 
 function makeCloisterBuilders() {
@@ -17,6 +17,7 @@ function makeCloisterBuilders() {
     'cloisterStone', 'cloisterCarved', 'cloisterFlagstone', 'cloisterGravel', 'cloisterMoss',
     'cloisterSlate', 'cloisterBark', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
     'cloisterEpitaph', 'cloisterLedger', 'cloisterPrayer', 'cloisterGarthStone',
+    'cloisterFallenTwig', 'cloisterWhiteCanopy', 'cloisterLilacCanopy', 'cloisterGrassCanopy',
     'cloisterNightflowers', 'cloisterLilac', 'cloisterFern', 'cloisterIvy', 'cloisterSilverShrub',
     // Forbidden decoration buckets — included to assert ZERO geometry is ever added to them!
     'brass', 'obsCopper', 'wax', 'iron',
@@ -532,17 +533,20 @@ test('Garth kerbs have one top surface at each mitre; only the south ledger reve
 
 test('Wild garth preserves open crossroads and replaces the sundial with a solid rain bowl', () => {
   const { b, colliders } = buildCloisterFixture();
-  const C=CLOISTER;
-  for(const key of ['Nightflowers','Lilac','Fern','SilverShrub']) {
+  for(const key of ['Nightflowers','Lilac','Fern','SilverShrub','Herb','WhiteCanopy','LilacCanopy','GrassCanopy','FallenTwig']) {
     const plants=b['cloister'+key].positions;
     assert.ok(plants.length>0);
     for(let i=0;i<plants.length;i+=3) {
       const [x,,z]=plants.slice(i,i+3);
-      assert.ok(Math.abs(x-C.CX)>C.PATH_HW-.16 && Math.abs(z-C.CZ)>C.PATH_HW-.16,
-        `${key} intrudes on the clear walking surface (${x}, ${z})`);
+      // .012 m covers the greatest wind excursion of these materials.
+      const bed=cloisterBedBounds(x,z,CLOISTER_KERB_WIDTH+.012);
+      assert.ok(x>=bed.x0 && x<=bed.x1 && z>=bed.z0 && z<=bed.z1,
+        `${key} reaches the kerbstone (${x}, ${z})`);
     }
   }
   assert.ok(b.cloisterIvy.positions.some((v,i)=>i%3===1&&v>2));
+  for (const tri of builderTriangles(b.cloisterFallenTwig))
+    assert.ok(tri.every(p=>Math.abs(p[1]+.024)<1e-8), 'the twig is a single ground-height decal');
   const bowl=colliders.find(c=>c.tag==='cloister-rain-bowl');
   assert.deepEqual([bowl.x,bowl.z,bowl.r],[CLOISTER_RAIN_BOWL.x,CLOISTER_RAIN_BOWL.z,CLOISTER_RAIN_BOWL.r]);
   assert.equal(colliders.some(c=>c.tag==='cloister-sundial'),false);

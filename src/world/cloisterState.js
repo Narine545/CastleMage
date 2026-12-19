@@ -53,6 +53,18 @@ export const CLOISTER = {
 };
 
 /** True when (x, z) lies inside the Cloister entry portal throat. */
+export const CLOISTER_KERB_WIDTH=.13;
+
+export function cloisterBedBounds(x,z,inset=0) {
+  const C=CLOISTER,p=C.PATH_HW;
+  return {
+    x0:(x<C.CX?C.GX_W:C.CX+p)+inset,
+    x1:(x<C.CX?C.CX-p:C.GX_E)-inset,
+    z0:(z<C.CZ?C.GZ_S:C.CZ+p)+inset,
+    z1:(z<C.CZ?C.CZ-p:C.GZ_N)-inset,
+  };
+}
+
 export function isPointInCloisterThroat(x, z, pad = 0) {
   return x >= CLOISTER.THROAT_X0 - pad
     && x <= CLOISTER.THROAT_X1 + pad
