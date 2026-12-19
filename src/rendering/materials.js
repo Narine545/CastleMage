@@ -109,6 +109,9 @@ export function createMaterialLibrary(scene) {
     cloisterIron: loadTex(scene, './textures/cloister_iron.png'),
     cloisterYew: loadTex(scene, './textures/cloister_foliage_yew.png', { repeat: false, mipNearest: false }),
     cloisterHerb: loadTex(scene, './textures/cloister_foliage_herb.png', { repeat: false, mipNearest: false }),
+    // Pass 16 bespoke single-panel textures: inscription-field epitaph stele & engraved ledger slabs
+    cloisterEpitaph: loadTex(scene, './textures/cloister_epitaph.png', { repeat: false }),
+    cloisterLedger: loadTex(scene, './textures/cloister_ledger.png', { repeat: false }),
     // Procedural companion textures
     brass: createBrassTexture(scene),
     iron: createIronTexture(scene),
@@ -411,6 +414,8 @@ export function createMaterialLibrary(scene) {
     cloisterIron: makeWorldMat('mat_cloisterIron', tex.cloisterIron, { tint: '#b8c0cc', bump: 0.52, spec: 0.48, specPower: 30, roughMix: 0.44, receiveCookie: false }),
     cloisterYew: makeWorldMat('mat_cloisterYew', tex.cloisterYew, { tint: '#c6d2c8', bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.22, doubleSided: true, receiveCookie: false }),
     cloisterHerb: makeWorldMat('mat_cloisterHerb', tex.cloisterHerb, { tint: '#c4cec2', bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.36, doubleSided: true, receiveCookie: false }),
+    cloisterEpitaph: makeWorldMat('mat_cloisterEpitaph', tex.cloisterEpitaph, { tint: '#ccd4de', bump: 0.34, spec: 0.14, specPower: 18, roughMix: 0.74, receiveCookie: false }),
+    cloisterLedger: makeWorldMat('mat_cloisterLedger', tex.cloisterLedger, { tint: '#c6d0da', bump: 0.40, spec: 0.20, specPower: 20, roughMix: 0.70, receiveCookie: false }),
     // Special FX materials
     sky: skyMat,
     glass: makeGlassMat('mat_glass', tex.stainedGlass, false),
@@ -542,6 +547,7 @@ export function createMaterialLibrary(scene) {
     tex.ghStone, tex.ghFloor, tex.ghTimber, tex.ghCarpet, tex.ghCryptStone, tex.ghRoofSlate,
     tex.cloisterStone, tex.cloisterCarved, tex.cloisterFlagstone, tex.cloisterGravel,
     tex.cloisterMoss, tex.cloisterSlate, tex.cloisterTimber, tex.cloisterIron,
+    tex.cloisterEpitaph, tex.cloisterLedger,
   ];
   // Procedural DynamicTextures without mipmaps (BILINEAR in HD, NEAREST in PSX — WebGL1 mipmap-safe!)
   const flatTextures = [tex.brass, tex.iron, tex.velvet, tex.leather, tex.pages, tex.wax, tex.consLilyPad];

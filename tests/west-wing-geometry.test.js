@@ -176,3 +176,29 @@ test('deep crypt has zero candles and zero lit lanterns, while ascent/landing ke
   const gateColliders = colliders.filter((c) => c.tag === 'crypt-entrance-gate');
   assert.equal(gateColliders.length, 2, 'crypt entrance gate leaves should register 2 colliders');
 });
+
+test('Pass 16: Royal Portal and landing doorway are finished from outside (exterior archivolt + jamb shafts)', () => {
+  const westOfPortalFace = (bd) => bd.minX < GREAT.X0 - GREAT.WALL_T + 0.05 && bd.maxX < GREAT.X0 - GREAT.WALL_T + 0.32;
+  const portalExterior = quads.filter((q) => {
+    if (q.material !== 'dressed') return false;
+    const bd = bounds(q);
+    return westOfPortalFace(bd) && bd.maxY > GREAT.PORTAL_SPRING
+      && bd.minZ > GREAT.Z_MID - 2.3 && bd.maxZ < GREAT.Z_MID + 2.3;
+  });
+  assert.ok(portalExterior.length >= 6, `expected exterior Royal Portal archivolt quads, got ${portalExterior.length}`);
+  const portalJambs = quads.filter((q) => {
+    if (q.material !== 'dressed') return false;
+    const bd = bounds(q);
+    return westOfPortalFace(bd) && bd.maxY - bd.minY > 3.0
+      && (Math.abs(bd.minZ - (GREAT.Z_MID - GREAT.PORTAL_HW - 0.10)) < 0.35
+        || Math.abs(bd.maxZ - (GREAT.Z_MID + GREAT.PORTAL_HW + 0.10)) < 0.35);
+  });
+  assert.ok(portalJambs.length >= 2, `expected exterior Royal Portal jamb shafts, got ${portalJambs.length}`);
+  const landingJambs = quads.filter((q) => {
+    if (q.material !== 'dressed') return false;
+    const bd = bounds(q);
+    return bd.minX > GREAT.LAND_X0 + 0.45 && bd.maxX < GREAT.LAND_X0 + 0.85
+      && bd.maxY - bd.minY > 1.4 && bd.minY > 1.9 && bd.maxY < 5.8;
+  });
+  assert.ok(landingJambs.length >= 2, `expected exterior landing-door jamb shafts, got ${landingJambs.length}`);
+});

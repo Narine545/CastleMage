@@ -233,6 +233,13 @@ function addPiercedArchWall(b, at, inN, outN, uN, opts) {
       samplePointedArch(openHW + 0.10, openSpring + 0.02, openRise + 0.08, 14, centerOffset).map(([u, y]) => at(openU + u, y, wallT + 0.08)),
       trE, { sides: 8, smooth: openHW >= 1.05 },
     );
+    // Exterior jamb shafts landing on the same impost line as the archivolt (Pass 16:
+    // portals seen from outside — e.g. the Royal Portal from the Cloister slot — must
+    // read as finished openings, not raw holes ending at a corbel block)
+    for (const s of [-1, 1]) {
+      const ju = openU + s * (openHW + 0.10);
+      b.dressed.addStrut(at(ju, openYBot, wallT + 0.08), at(ju, openSpring + 0.02, wallT + 0.08), trE, trE, 8);
+    }
   }
 
   // Amber-ruby diamond-quarry stained glass + stone Gothic mullions & transoms
@@ -1356,7 +1363,9 @@ export function buildGreatHall(b, colliders, candleSpots, lanternAnchors, rng) {
     uMin: -G.LAND_HW, uMax: G.LAND_HW, yBot: ly, yTopFn: landTopFn,
     openHW: G.STAIR_HW, openYBot: ly, openSpring: ly + G.STAIR_SPRING, openRise: G.STAIR_RISE,
     wallT: 0.62, extOffset: 0.62, extTopFnOverride: landGableFn,
-    withTrim: true, withJambs: false, centerOffset: 0.86,
+    // Pass 16: finished jambs + exterior trim — this doorway is visible from the
+    // Cloister slot south-east of the bastion and previously read as a raw hole
+    withTrim: true, withExtTrim: true, centerOffset: 0.86,
   });
   for (const zs of [-1, 1]) {
     const wz = zc + zs * G.LAND_HW;
@@ -1434,7 +1443,9 @@ export function buildGreatHall(b, colliders, candleSpots, lanternAnchors, rng) {
   addPiercedArchWall(b, (u, y, d) => [G.X0 + d, y, zc + u], [-1, 0, 0], [1, 0, 0], [0, 0, 1], {
     uMin: -G.HW, uMax: G.HW, yBot: ly, yTopFn: (u) => hallRoofY(zc + u),
     openHW: G.PORTAL_HW, openYBot: ly, openSpring: G.PORTAL_SPRING, openRise: G.PORTAL_RISE,
-    wallT: G.WALL_T, extOffset: G.WALL_T, withTrim: true,
+    // Pass 16: exterior archivolt + jamb shafts so the Royal Portal is finished from
+    // the Cloister bastion slot as well as from inside the hall
+    wallT: G.WALL_T, extOffset: G.WALL_T, withTrim: true, withExtTrim: true,
   });
 
   // West wall of Great Hall (x = -55.52) split cleanly behind the ±5.40 arcade respond pilasters!
