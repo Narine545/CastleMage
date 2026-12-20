@@ -1,11 +1,11 @@
 export const GRAPHICS_PREFS_KEY = 'cm_graphics_options';
-export const DEFAULT_GRAPHICS_PREFS = Object.freeze({ contactAO: true, cloudShadows: true, fps: false, resolution: 'auto', frameFit: 'fill', renderScale: '100', floorReflection: true });
+export const DEFAULT_GRAPHICS_PREFS = Object.freeze({ contactAO: true, cloudShadows: true, fps: false, resolution: 'auto', frameFit: 'fill', renderScale: '100', floorReflection: true, smoothSprites: false });
 
 export function parseGraphicsPreferences(raw) {
   let data;
   try { data = JSON.parse(raw); } catch { return { ...DEFAULT_GRAPHICS_PREFS }; }
   const prefs = { ...DEFAULT_GRAPHICS_PREFS };
-  for (const key of ['contactAO', 'cloudShadows', 'fps', 'floorReflection']) {
+  for (const key of ['contactAO', 'cloudShadows', 'fps', 'floorReflection', 'smoothSprites']) {
     if (typeof data?.[key] === 'boolean') prefs[key] = data[key];
   }
   if (data?.resolution === '1080p') prefs.resolution = '1080p';

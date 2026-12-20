@@ -92,7 +92,7 @@ function boot() {
   const scaleSelect = $('opt-render-scale');
   const fullscreenBtn = $('fullscreen-btn');
   const fpsCounter = $('fps-counter');
-  const graphicsFields = { contactAO: $('opt-contact-ao'), cloudShadows: $('opt-cloud-shadows'), fps: $('opt-fps'), floorReflection: $('opt-floor-reflection') };
+  const graphicsFields = { contactAO: $('opt-contact-ao'), cloudShadows: $('opt-cloud-shadows'), fps: $('opt-fps'), floorReflection: $('opt-floor-reflection'), smoothSprites: $('opt-smooth-sprites') };
   let savedGraphics;
   try { savedGraphics=localStorage.getItem(GRAPHICS_PREFS_KEY); } catch { /* storage unavailable */ }
   const graphicsOptions=parseGraphicsPreferences(savedGraphics);
@@ -530,7 +530,7 @@ function boot() {
       if(graphicsPanel.hidden && !worldMap.open && !poseDialog.open) devCamera.update(t,dt);
       else devCamera.clear();
     } else controller.update(t, dt);
-    const worldEvents = world.update(t, dt, camera.position, pulseBoost, torch.update(t)) || [];
+    const worldEvents = world.update(t, dt, camera.position, pulseBoost, torch.update(t), graphicsOptions.smoothSprites) || [];
     for (const event of worldEvents) {
       if (event === 'press-print') audio.playScriptorium('page');
       if (event === 'archive-open') {

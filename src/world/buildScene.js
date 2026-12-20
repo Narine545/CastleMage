@@ -265,9 +265,9 @@ export function buildCastleScene(scene) {
   scriptorium.bindLore(interactables);
 
   // 7. Per-frame animation & flickering light update
-  function update(time, dt, cameraPos, pulseBoost = 0, portableLight = null) {
-    magePreview.update(time,cameraPos);
-    tarin.update(time,cameraPos);
+  function update(time, dt, cameraPos, pulseBoost = 0, portableLight = null, smoothSprites = false) {
+    magePreview.update(time,cameraPos,smoothSprites);
+    tarin.update(time,cameraPos,smoothSprites);
     // Counter-rotating armillary sphere rings (accelerate gently when pulsing after inspecting lore!)
     const speedMul = 1.0 + pulseBoost * 2.4;
     for (const r of animated.armillaryRings) {

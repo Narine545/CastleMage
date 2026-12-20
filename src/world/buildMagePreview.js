@@ -33,6 +33,8 @@ export function buildMagePreview(scene, colliders) {
 export function buildCharacter(scene,colliders,{id,x,z,height,frames,speaker,prompt,lines,heading=0,gestures=[],idleGestures=[]}) {
   const sprite=CreatePlane(id,{width:1536,height:2752},scene);
   sprite.isPickable=false;
+  const outgoing=CreatePlane(`${id}-outgoing`,{width:1536,height:2752},scene);
+  outgoing.isPickable=false;outgoing.setEnabled(false);
   const poses=Object.fromEntries(Object.entries(frames).map(([name,[url,anchor,top,feet,width=1536,canvasHeight=2752]])=>{
     const texture=new Texture(url,scene,false,true,Texture.TRILINEAR_SAMPLINGMODE);
     texture.hasAlpha=true;
@@ -43,12 +45,18 @@ export function buildCharacter(scene,colliders,{id,x,z,height,frames,speaker,pro
         uniform mat4 worldViewProjection; varying vec2 texCoord;
         void main(){ texCoord=uv; gl_Position=worldViewProjection*vec4(position,1.0); }`,
       fragmentSource:`precision highp float;
-        uniform sampler2D portrait; varying vec2 texCoord;
+        uniform sampler2D portrait; uniform float coverage; varying vec2 texCoord;
+        float bayer2(vec2 p){ return 2.0*p.x + 3.0*p.y - 4.0*p.x*p.y; }
         void main(){ vec4 texel=texture2D(portrait,texCoord);
           if(texel.a<0.48) discard;
+          if(coverage<1.0){
+            vec2 p=mod(floor(gl_FragCoord.xy),4.0);
+            float threshold=(4.0*bayer2(mod(p,2.0))+bayer2(floor(p/2.0))+.5)/16.0;
+            if(coverage>=0.0 ? threshold>=coverage : threshold<1.0+coverage) discard;
+          }
           gl_FragColor=vec4(texel.rgb*vec3(0.82,0.80,0.78),1.0); }`,
-    },{attributes:['position','uv'],uniforms:['worldViewProjection'],samplers:['portrait']});
-    mat.setTexture('portrait',texture);
+    },{attributes:['position','uv'],uniforms:['worldViewProjection','coverage'],samplers:['portrait']});
+    mat.setTexture('portrait',texture);mat.setFloat('coverage',1);
     return [name,{mat,anchor,top,feet,width,canvasHeight}];
   }));
   colliders.push({type:'circle',x,z,r:.36,tag:id});
@@ -58,7 +66,8 @@ export function buildCharacter(scene,colliders,{id,x,z,height,frames,speaker,pro
     activate(ctx) {
       isSpeaking=ctx?.dialogue?.({speaker,x,z,lines})??(()=>false);
     }};
-  function update(time,camera) {
+  let current=null,previous=null,started=0,wasTalking=false;
+  function update(time,camera,smoothSprites=false) {
     const dx=camera.x-x,dz=camera.z-z;
     const yaw=Math.atan2(-dx,-dz);
     const c=Math.cos(heading),s=Math.sin(heading);
@@ -72,13 +81,28 @@ export function buildCharacter(scene,colliders,{id,x,z,height,frames,speaker,pro
     const phase=time%34;
     const idleGesture=!talking&&view==='idle'&&idleGestures.find(({start,duration})=>phase>=start&&phase<start+duration);
     const pose=line?(gestures[line-1]??'talk'):talking?'idle':idleGesture?.pose??view;
-    const {mat,anchor,top,feet,width,canvasHeight}=poses[pose];
-    const scale=height/(feet-top),offset=(width/2-anchor)*scale;
-    sprite.rotation.y=yaw;
-    sprite.scaling.set(scale*width/1536,scale*canvasHeight/2752,1);
-    sprite.position.set(x+Math.cos(yaw)*offset,(feet-canvasHeight/2)*scale,z-Math.sin(yaw)*offset);
-    sprite.material=mat;
+    const canBlend=smoothSprites&&talking===wasTalking&&Math.hypot(dx,dz)<14;
+    if(pose!==current) {
+      previous=canBlend?current:null;
+      current=pose;started=time;
+    }
+    wasTalking=talking;
+    const blend=canBlend&&previous?Math.min(1,Math.max(0,(time-started)/.14)):1;
+    if(blend>=1) previous=null;
+    function place(mesh,name,coverage) {
+      const {mat,anchor,top,feet,width,canvasHeight}=poses[name];
+      const scale=height/(feet-top),offset=(width/2-anchor)*scale;
+      mesh.rotation.y=yaw;
+      mesh.scaling.set(scale*width/1536,scale*canvasHeight/2752,1);
+      mesh.position.set(x+Math.cos(yaw)*offset,(feet-canvasHeight/2)*scale,z-Math.sin(yaw)*offset);
+      mesh.material=mat;
+      mat.setFloat('coverage',coverage);
+    }
+    place(sprite,current,blend);
+    outgoing.setEnabled(!!previous);
+    if(previous) place(outgoing,previous,-Math.max(.00001,1-blend));
   }
   update(0,{x:x-Math.sin(heading),z:z-Math.cos(heading)});
+  outgoing.material=sprite.material;
   return {action,update};
 }
