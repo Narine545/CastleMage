@@ -15,8 +15,12 @@ export function buildTarin(scene,colliders) {
       back:frame('idle_back',655,25,2707),
       talk:frame('tallk',825,28,2701),
       think:frame('tallk_think',825,29,2700),
+      hair:frame('idle_hair',388,13,1366,768,1376),
+      glance:frame('idle_glance',388,14,1366,768,1376),
+      explain:frame('talk_explain',388,14,1366,768,1376),
     },
-    gestures:['talk','think','talk'],
+    gestures:['talk','think','explain'],
+    idleGestures:[{pose:'glance',start:8,duration:1.6},{pose:'hair',start:23,duration:1.8}],
     lines:[
       'Я Тарин. Если увидишь, что листья повернулись к тебе, не пугайся. Им просто любопытно.',
       'Странно… Сегодня розы распустились раньше, чем луна показалась над крышей.',

@@ -35,16 +35,16 @@ test('Mage billboard uses the four directions and only speaks in the front view'
   } finally { scene.dispose();engine.dispose(); }
 });
 
-test('Tarin uses eight poses and faces the conservatory entry',()=>{
+test('Tarin uses directional, idle and dialogue poses and faces the conservatory entry',()=>{
   const engine=new NullEngine(),scene=new Scene(engine),colliders=[];
   try {
     const npc=buildTarin(scene,colliders),mesh=scene.getMeshByName('tarin');
     const {x,z}=TARIN;
     assert.equal(colliders[0].tag,'tarin');
-    let line=0;
+    let line=0,open=false;
     npc.action.activate({dialogue:data=>{
       assert.equal(data.speaker,'Тарин');
-      return ()=>line;
+      return Object.assign(()=>line,{isOpen:()=>open});
     }});
     const front={x,z:z+2};
     for(const [index,pose] of [[0,'idle'],[1,'talk'],[2,'think']]) {
@@ -52,6 +52,15 @@ test('Tarin uses eight poses and faces the conservatory entry',()=>{
       assert.equal(mesh.material.name,`tarin-${pose}`);
     }
     line=0;
+    for(const [time,pose] of [[8.4,'glance'],[23.4,'hair'],[28,'idle']]) {
+      npc.update(time,front);assert.equal(mesh.material.name,`tarin-${pose}`);
+    }
+    open=true;
+    for(const [index,pose] of [[0,'idle'],[1,'talk'],[2,'think'],[3,'explain']]) {
+      line=index;npc.update(8.4,{x,z:z-2});
+      assert.equal(mesh.material.name,`tarin-${pose}`,'faces player even from behind throughout dialogue');
+    }
+    line=0;open=false;
     for(const [dx,dz,pose] of [[0,-2,'back'],[-2,0,'left'],[2,0,'right'],[-2,2,'frontLeft'],[2,2,'frontRight']]) {
       npc.update(0,{x:x+dx,z:z+dz});
       assert.equal(mesh.material.name,`tarin-${pose}`);

@@ -30,7 +30,7 @@ export function buildMagePreview(scene, colliders) {
   });
 }
 
-export function buildCharacter(scene,colliders,{id,x,z,height,frames,speaker,prompt,lines,heading=0,gestures=[]}) {
+export function buildCharacter(scene,colliders,{id,x,z,height,frames,speaker,prompt,lines,heading=0,gestures=[],idleGestures=[]}) {
   const sprite=CreatePlane(id,{width:1536,height:2752},scene);
   sprite.isPickable=false;
   const poses=Object.fromEntries(Object.entries(frames).map(([name,[url,anchor,top,feet,width=1536,canvasHeight=2752]])=>{
@@ -58,7 +58,7 @@ export function buildCharacter(scene,colliders,{id,x,z,height,frames,speaker,pro
     activate(ctx) {
       isSpeaking=ctx?.dialogue?.({speaker,x,z,lines})??(()=>false);
     }};
-  function update(_time,camera) {
+  function update(time,camera) {
     const dx=camera.x-x,dz=camera.z-z;
     const yaw=Math.atan2(-dx,-dz);
     const c=Math.cos(heading),s=Math.sin(heading);
@@ -67,8 +67,12 @@ export function buildCharacter(scene,colliders,{id,x,z,height,frames,speaker,pro
     const view=poses.frontLeft&&angle>=Math.PI/8&&angle<3*Math.PI/8
       ?'frontLeft':poses.frontRight&&angle<=-Math.PI*.19&&angle>-Math.PI*.42
         ?'frontRight':mageView(localX,localZ);
-    const line=view==='idle'?isSpeaking():false;
-    const {mat,anchor,top,feet,width,canvasHeight}=poses[line?(gestures[line-1]??'talk'):view];
+    const talking=isSpeaking.isOpen?.()??false;
+    const line=talking||view==='idle'?isSpeaking():false;
+    const phase=time%34;
+    const idleGesture=!talking&&view==='idle'&&idleGestures.find(({start,duration})=>phase>=start&&phase<start+duration);
+    const pose=line?(gestures[line-1]??'talk'):talking?'idle':idleGesture?.pose??view;
+    const {mat,anchor,top,feet,width,canvasHeight}=poses[pose];
     const scale=height/(feet-top),offset=(width/2-anchor)*scale;
     sprite.rotation.y=yaw;
     sprite.scaling.set(scale*width/1536,scale*canvasHeight/2752,1);
