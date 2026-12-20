@@ -1,4 +1,4 @@
-import { PLANTER_BEDS as PB } from '../world/conservatoryPlanters.js';
+import { PLANTER_BEDS as PB, CONS_FOUNTAIN as CF, CONS_TREE_BED as CT, CONS_BENCH as CB, CONS_FLOOR_POTS as CP, CONS_POT_FOOT_RATIO as PR, CONS_LANTERN_POSTS as LP } from '../world/conservatoryPlanters.js';
 import { CLOISTER as C } from '../world/cloisterState.js';
 import { NECROPOLIS_CRYPT_BAYS } from '../world/necropolisState.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
@@ -192,11 +192,27 @@ float necropolisShelter(vec3 p) {
 
 // The nearest planter footprint, not a projected circular stain. Using the
 // actual plinth dimensions keeps the falloff on the paving and low stonework.
-float conservatoryPlanterContact(vec3 p) {
+float conservatoryContact(vec3 p) {
   float dz=min(abs(p.z-(${PB.zNorth.toFixed(2)})),abs(p.z-(${PB.zSouth.toFixed(2)})));
   vec2 edge=vec2(abs(abs(p.x)-${PB.x.toFixed(2)}),dz)-vec2(${(PB.w*.5+PB.plinthOverhang-.009).toFixed(3)},${(PB.d*.5+PB.plinthOverhang-.009).toFixed(3)});
   float gap=length(max(edge,vec2(0.)));
-  return (1.-smoothstep(.012,.33,gap))*(1.-smoothstep(.024,.25,p.y));
+  float beds=(1.-smoothstep(.012,.33,gap))*(1.-smoothstep(.024,.25,p.y));
+  vec2 q=p.xz;
+  float basin=1.-smoothstep(.02,.37,length(q-vec2(${CF.x.toFixed(2)},${CF.z.toFixed(2)}))-${CF.radius.toFixed(2)});
+  float tree=1.-smoothstep(.02,.32,length(q-vec2(${CT.x.toFixed(2)},${CT.z.toFixed(2)}))-${(CT.radius+.08).toFixed(2)});
+  vec2 feet=abs(q-vec2(${CB.x.toFixed(2)},${CB.z.toFixed(2)}))-vec2(${CB.legX.toFixed(2)},${CB.legZ.toFixed(2)});
+  float bench=1.-smoothstep(.0,.16,length(feet)-${CB.legRadius.toFixed(3)});
+  float pots=length(vec2(abs(p.x)-${LP.x.toFixed(2)},p.z-(${LP.z.toFixed(2)})))-${LP.radius.toFixed(2)};
+  ${CP.map(([x,z,r])=>`pots=min(pots,length(q-vec2(${x.toFixed(2)},${z.toFixed(2)}))-${(r*PR).toFixed(3)});`).join('\n  ')}
+  pots=1.-smoothstep(.012,.22,pots);
+  // Skip the passage openings so no shadow runs across either threshold.
+  float side=1.-smoothstep(.012,.28,7.28-abs(p.x));
+  if(p.x<0.) side*=smoothstep(1.38,1.56,abs(p.z+22.20));
+  float north=(1.-smoothstep(.02,.26,-15.4-p.z))*smoothstep(1.52,1.70,abs(p.x));
+  float south=1.-smoothstep(.015,.27,p.z+28.88);
+  float wall=max(side,max(north,south));
+  float floorJoin=max(max(basin,tree),max(pots,max(bench,wall))) * (1.-smoothstep(.018,.23,p.y));
+  return max(beds,floorJoin);
 }
 
 // Analytic contact AO in the burial bays and along the gallery walls.
@@ -268,8 +284,8 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   ambient=mix(ambient,vec3(.080,.096,.126)*ao,shelter);
   if(uContactAO>.5 && necroT>.01 && wp.y < -2.45)
     ambient*=1.-.34*necroT*burialContact(wp,N);
-  if(uContactAO>.5 && abs(wp.x)>5.22 && abs(wp.x)<7.58 && wp.z < -15.9 && wp.z > -28.4 && wp.y>=0.0 && wp.y<.25) {
-    float contact=conservatoryPlanterContact(wp);
+  if(uContactAO>.5 && abs(wp.x)<=7.40 && wp.z<=-15.40 && wp.z>=-29.0 && wp.y>=0.0 && wp.y<.25) {
+    float contact=conservatoryContact(wp);
     ambient*=1.-.57*contact;
     // The stylized moon term includes broad wrapped fill; leave direct lamps alone.
     moonVis*=1.-.29*contact;

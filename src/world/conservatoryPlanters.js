@@ -20,3 +20,15 @@ export function planterTrim(w,d,h) {
   }
   return trim;
 }
+
+export const CONS_FOUNTAIN = { x:0, z:-22.20, radius:2.02 };
+export const CONS_TREE_BED = { x:0, z:-27.15, radius:1.44 };
+export const CONS_BENCH = { x:6.25, z:-22.20, y:.84, legX:.42, legZ:1.18, legRadius:.048 };
+// x, z, lip radius, height, foliage, walking clearance
+export const CONS_FLOOR_POTS = [
+  [-3.55,-16.15,.32,.50,'fern',.36], [3.55,-16.15,.32,.50,'rose',.36],
+  [-3.65,-28.15,.36,.54,'rose',.40], [3.65,-28.15,.36,.54,'fern',.40],
+  [-6.35,-24.18,.34,.68,'rose',.38], [-6.35,-20.22,.34,.68,'rose',.38],
+];
+export const CONS_POT_FOOT_RATIO = .64;
+export const CONS_LANTERN_POSTS = { x:2.22, z:-16.38, radius:.34 };

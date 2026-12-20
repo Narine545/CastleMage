@@ -1,4 +1,4 @@
-import { PLANTER_BEDS, planterTrim } from './conservatoryPlanters.js';
+import { PLANTER_BEDS, planterTrim, CONS_FOUNTAIN, CONS_TREE_BED, CONS_BENCH, CONS_FLOOR_POTS, CONS_POT_FOOT_RATIO, CONS_LANTERN_POSTS } from './conservatoryPlanters.js';
 import { addConservatoryDecals } from './conservatoryDecals.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { pointedArchY, samplePointedArch } from '../utils/archMath.js';
@@ -146,7 +146,7 @@ function buildHangingLantern(b, x, topY, z, rodLen, lanternAnchors, scale = 1.0)
 function buildTerracottaPot(b, x, y, z, r, h, rng, plantKind = 'fern') {
   const segs = 16;
   b.consTerracotta.addLathe(x, y, z, [
-    [r * 0.64, 0], [r * 0.72, h * 0.18], [r * 0.96, h * 0.78],
+    [r * CONS_POT_FOOT_RATIO, 0], [r * 0.72, h * 0.18], [r * 0.96, h * 0.78],
     [r * 1.08, h * 0.84], [r * 1.08, h * 0.98], [r * 0.94, h], [r * 0.88, h * 0.88],
   ], segs, { smooth: true, capTop: false });
   const sr = r * 0.89;
@@ -808,9 +808,9 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
   // Rich dark-veined sage marble (`consMarble`), 24-sided smooth lathe, framed Gothic blind-arcade reliefs,
   // dedicated animated `fountainWater` shader, scrolling `waterJet` streams, notched veined lily pads & lotuses!
   // ---------------------------------------------------------------------------
-  const fx = 0, fz = CENTER_Z;
+  const { x:fx, z:fz, radius:fr }=CONS_FOUNTAIN;
   b.consMarble.addLathe(fx, 0, fz, [
-    [2.02, 0], [2.00, 0.14], [1.84, 0.24], [1.80, 0.64], [1.94, 0.74],
+    [fr, 0], [2.00, 0.14], [1.84, 0.24], [1.80, 0.64], [1.94, 0.74],
     [1.92, 0.80], [1.74, 0.80], [1.70, 0.60],
   ], 24, { smooth: true, uvScaleU: 4.0, uvScaleV: 1.5 });
   // Darkened mossy interior basin floor beneath translucent water
@@ -948,30 +948,27 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
     buildPlanterBed(b,x,z,beds.w,beds.d,rng,colliders);
   }
 
-  for (const sx of [-2.22, 2.22]) {
-    const bz = -12.38 + DZ;
+  const posts=CONS_LANTERN_POSTS;
+  for (const sx of [-posts.x, posts.x]) {
+    const bz = posts.z;
     b.consStone.addLathe(sx, 0, bz, [
-      [0.34, 0], [0.34, 0.14], [0.26, 0.24], [0.22, 1.02], [0.30, 1.14], [0.26, 1.20],
+      [posts.radius, 0], [posts.radius, 0.14], [0.26, 0.24], [0.22, 1.02], [0.30, 1.14], [0.26, 1.20],
     ], 12, { rotY: Math.PI / 12, smooth: true, capTop: true });
     b.consVerdigris.addLathe(sx, 1.18, bz, [[0.20, 0], [0.10, 0.10], [0.06, 0.54], [0.14, 0.62]], 12, { smooth: true });
     buildHangingLantern(b, sx, 2.22, bz, 0.0, lanternAnchors, 1.08);
     colliders.push({ type: 'circle', x: sx, z: bz, r: 0.36 });
   }
 
-  buildTerracottaPot(b, -3.55, 0, -12.15 + DZ, 0.32, 0.50, rng, 'fern');
-  buildTerracottaPot(b, 3.55, 0, -12.15 + DZ, 0.32, 0.50, rng, 'rose');
-  buildTerracottaPot(b, -3.65, 0, -24.15 + DZ, 0.36, 0.54, rng, 'rose');
-  buildTerracottaPot(b, 3.65, 0, -24.15 + DZ, 0.36, 0.54, rng, 'fern');
-  colliders.push({ type: 'circle', x: -3.55, z: -12.15 + DZ, r: 0.36 });
-  colliders.push({ type: 'circle', x: 3.55, z: -12.15 + DZ, r: 0.36 });
-  colliders.push({ type: 'circle', x: -3.65, z: -24.15 + DZ, r: 0.40 });
-  colliders.push({ type: 'circle', x: 3.65, z: -24.15 + DZ, r: 0.40 });
+  for (const [x,z,r,h,kind,clearance] of CONS_FLOOR_POTS.slice(0,4)) {
+    buildTerracottaPot(b,x,0,z,r,h,rng,kind);
+    colliders.push({type:'circle',x,z,r:clearance});
+  }
 
   // ---------------------------------------------------------------------------
   // 8. ANCIENT GNARLED WEEPING MOON-TREE SHRINE (0, -27.15, Lore #7!)
   // Smoothly tapered roots, trunk & 8 curved weeping boughs (radiusEnd -> 0.020 — zero blunt chopped logs!)
   // ---------------------------------------------------------------------------
-  const tx = 0, tz = -23.15 + DZ, tr = 1.44;
+  const {x:tx,z:tz,radius:tr}=CONS_TREE_BED;
   b.consStone.addLathe(tx, 0, tz, [
     [tr + 0.08, 0], [tr + 0.06, 0.14], [tr - 0.04, 0.24], [tr - 0.06, 0.48],
     [tr + 0.06, 0.56], [tr + 0.02, 0.62], [tr - 0.18, 0.62], [tr - 0.20, 0.44],
@@ -1040,12 +1037,13 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
   // 9. EAST HERBALIST'S POTTING BENCH & TERRARIUM ALCOVE (x = +6.25, z = -22.2, Lore #8!)
   // Sculpted terracotta saucer + domed dark soil mound inside crystal-clear blown glass cloche!
   // ---------------------------------------------------------------------------
-  const hx = 6.25, hz = CENTER_Z, hwB = 1.05, hdB = 2.65, bh = 0.84;
+  const {x:hx,z:hz,y:bh,legX,legZ,legRadius}=CONS_BENCH;
+  const hwB=1.05, hdB=2.65;
   b.wood.addBox(hx, bh - 0.035, hz, hwB, 0.07, hdB, 0, 1.25, 0.014);
   b.wood.addBox(hx, 0.24, hz, hwB - 0.16, 0.045, hdB - 0.18, 0, 1.25, 0.01);
-  for (const sx of [-0.42, 0.42]) {
-    for (const sz of [-1.18, 1.18]) {
-      b.wood.addLathe(hx + sx, 0, hz + sz, [[0.048, 0], [0.036, 0.24], [0.052, 0.52], [0.042, bh - 0.06]], 12, { smooth: true });
+  for (const sx of [-legX, legX]) {
+    for (const sz of [-legZ, legZ]) {
+      b.wood.addLathe(hx + sx, 0, hz + sz, [[legRadius, 0], [0.036, 0.24], [0.052, 0.52], [0.042, bh - 0.06]], 12, { smooth: true });
     }
   }
   b.wood.addBox(hx + hwB * 0.5 - 0.04, bh + 0.08, hz, 0.07, 0.16, hdB, 0, 1.2, 0.01);
@@ -1110,11 +1108,10 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
   // ---------------------------------------------------------------------------
   // 10. WEST CLOISTER ARCHWAY FLANKING AMPHORA URNS (bench & trellis cleared for portal)
   // ---------------------------------------------------------------------------
-  const gz = CENTER_Z;
-  buildTerracottaPot(b, -6.35, 0, gz - 1.98, 0.34, 0.68, rng, 'rose');
-  buildTerracottaPot(b, -6.35, 0, gz + 1.98, 0.34, 0.68, rng, 'rose');
-  colliders.push({ type: 'circle', x: -6.35, z: gz - 1.98, r: 0.38 });
-  colliders.push({ type: 'circle', x: -6.35, z: gz + 1.98, r: 0.38 });
+  for (const [x,z,r,h,kind,clearance] of CONS_FLOOR_POTS.slice(4)) {
+    buildTerracottaPot(b,x,0,z,r,h,rng,kind);
+    colliders.push({type:'circle',x,z,r:clearance});
+  }
 
   // ---------------------------------------------------------------------------
   // 11. TEAL-SILVER VOLUMETRIC MOONLIGHT SHAFTS STREAMING THROUGH THE CUPOLA
