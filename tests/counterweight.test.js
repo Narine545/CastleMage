@@ -36,14 +36,14 @@ test('Brake moves carriage and bridge in opposite directions, only opens crossin
     const colliders=[], device=buildCounterweight(scene,b,{},colliders,[]);
     const decals=b.cwWorkTraces.positions;
     const deckY=CW.Y_SHIFT-CW.DROP;
-    assert.equal(decals.length,36,'three static quads share the work-trace material');
-    for(let i=0;i<24;i+=3) {
+    assert.equal(decals.length,48,'four static quads share the work-trace material');
+    for(let i=0;i<36;i+=3) {
       const [x,y,z]=decals.slice(i,i+3);
       assert.ok(Math.abs(y-deckY-.003)<1e-8);
       assert.ok(x>CW.X-CW.HW && x<CW.X-CW.INNER);
       assert.ok(z>CW.END+CW.Z_SHIFT && z<CW.LANDING+CW.Z_SHIFT);
     }
-    for(let i=24;i<36;i+=3) {
+    for(let i=36;i<48;i+=3) {
       const [x,y,z]=decals.slice(i,i+3);
       assert.ok(Math.abs(z-(-42.25+.273+CW.Z_SHIFT))<1e-8);
       assert.ok(Math.abs(x-(CW.X-6.2))<.255 && y>deckY+.24 && y<deckY+.58);
