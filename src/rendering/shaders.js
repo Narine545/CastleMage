@@ -1,7 +1,7 @@
 import { GROTTO as G } from '../world/grottoState.js';
 import { PLANTER_BEDS as PB, CONS_FOUNTAIN as CF, CONS_TREE_BED as CT, CONS_BENCH as CB, CONS_FLOOR_POTS as CP, CONS_POT_FOOT_RATIO as PR, CONS_LANTERN_POSTS as LP } from '../world/conservatoryPlanters.js';
 import { CLOISTER as C } from '../world/cloisterState.js';
-import { NECROPOLIS_CRYPT_BAYS } from '../world/necropolisState.js';
+import { NECROPOLIS as NEC, NECROPOLIS_RECTS as NR, NECROPOLIS_CRYPT_BAYS } from '../world/necropolisState.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
 
 import { LIGHT_CELL, LIGHT_SLOTS } from './lightGrid.js';
@@ -250,6 +250,17 @@ float cloisterSkyMask(vec3 wp) {
     * smoothstep(-.86,-.08,wp.y);
 }
 
+// Side-wall contact follows the continuous stair envelope, not each tread
+// edge. Do not shade geometry far below either flight (abyss-facing supports).
+float stairSideContact(vec3 wp, vec3 N, vec4 box, float topY) {
+  float dz=box.w-wp.z;
+  if(wp.x<box.x || wp.x>box.y || wp.z<box.z || dz<0.) return 0.;
+  float h=wp.y-(topY-dz*${(NEC.STAIR_RISE/NEC.STAIR_RUN).toFixed(4)});
+  float side=min(wp.x-box.x,box.y-wp.x);
+  return (1.-smoothstep(.04,.44,side))*(1.-smoothstep(.06,.38,abs(h)))
+    *smoothstep(0.,.45,min(dz,wp.z-box.z))*smoothstep(.25,.8,N.y);
+}
+
 // Local to the walkable upper tunnel; never project contact down the lift shaft.
 float grottoTunnelContact(vec3 wp, vec3 N) {
   float x=wp.x-(${G.originX.toFixed(3)});
@@ -309,7 +320,7 @@ void indexedWorldLight(float id, vec3 wp,vec3 N,vec3 V,vec3 ao,inout vec3 diffus
   worldPointLight(pr,vec4(c.xyz*2.,intensity),wp,N,V,ao,diffuse,spec);
 }
 
-vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, float rimStrength) {
+vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, float rimStrength, float contactReceiver) {
   // Hemisphere ambient with baked vertex AO
   float cloisterSky=cloisterSkyMask(wp);
   float hemi = N.y * 0.5 + 0.5;
@@ -350,9 +361,9 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   moonVis=mix(moonVis,.82,necroT);
   moonVis=mix(moonVis,.045,shelter);
   ambient=mix(ambient,vec3(.080,.096,.126)*ao,shelter);
-  if(uContactAO>.5 && necroT>.01 && wp.y < -2.45)
+  if(uContactAO>.5 && contactReceiver>.5 && necroT>.01 && wp.y < -2.45)
     ambient*=1.-.34*necroT*burialContact(wp,N);
-  if(uContactAO>.5 && abs(wp.x)<=7.40 && wp.z<=-15.40 && wp.z>=-29.0 && wp.y>=0.0 && wp.y<.25) {
+  if(uContactAO>.5 && contactReceiver>.5 && abs(wp.x)<=7.40 && wp.z<=-15.40 && wp.z>=-29.0 && wp.y>=0.0 && wp.y<.25) {
     float contact=conservatoryContact(wp);
     ambient*=1.-.57*contact;
     // The stylized moon term includes broad wrapped fill; leave direct lamps alone.
@@ -371,7 +382,12 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   float grotto=grottoMask(wp);
   moonVis*=mix(1.,.10,grotto);
   ambient=mix(ambient,vec3(.165,.166,.226)*ao,grotto);
-  if(uContactAO>.5 && rimStrength>.01) ambient*=1.-.34*grottoTunnelContact(wp,N);
+  if(uContactAO>.5 && contactReceiver>.5) {
+    float steps=stairSideContact(wp,N,vec4(${[NR.upper.x0,NR.upper.x1,NR.upper.z0,NR.upper.z1].map(v=>v.toFixed(2)).join(',')}),0.);
+    steps+=stairSideContact(wp,N,vec4(${[NR.lower.x0,NR.lower.x1,NR.lower.z0,NR.lower.z1].map(v=>v.toFixed(2)).join(',')}),${NEC.STAIR_LANDING_Y.toFixed(2)});
+    ambient*=1.-.27*steps;
+  }
+  if(uContactAO>.5 && contactReceiver>.5 && rimStrength>.01) ambient*=1.-.34*grottoTunnelContact(wp,N);
   // Project the moving cloud field in world space along the moon direction.
   // Modulate only direct moonlight; candles, stained glass and ambient stay put.
   float bridge=viaT*smoothstep(-14.9,-13.8,wp.z)*(1.-smoothstep(-10.4,-9.5,wp.z));
@@ -629,7 +645,8 @@ export function registerShaders() {
       }
       // The stone-style additive moon rim bleaches an entire needle card at
       // grazing angles (or from below), even with specular disabled.
-      vec3 col = shadeWorld(albedo, vColor, vWorldPos, N, V, specMask, (1.0 - uThinFoliage)*(1.-step(.5,uUtilityWater)));
+      vec3 col = shadeWorld(albedo, vColor, vWorldPos, N, V, specMask, (1.0 - uThinFoliage)*(1.-step(.5,uUtilityWater)),
+        (1.-step(.01,uAlphaCutoff))*(1.-step(.5,uUtilityWater))*(1.-uThinFoliage)*(1.-step(.5,uCrystalGloss)));
       if(uCrystalGloss>.5) {
         // A narrow angle-dependent flash along clear cleavage bands, over
         // the separately illuminated facets and the mineral's soft glow.
@@ -732,7 +749,7 @@ export function registerShaders() {
       vec3 V = normalize(uCameraPos - vWorldPos);
 
       vec3 albedo = tex.rgb * uTint;
-      vec3 col = shadeWorld(albedo, vColor, vWorldPos, N, V, 0.25 + 0.75 * polish, 1.0);
+      vec3 col = shadeWorld(albedo, vColor, vWorldPos, N, V, 0.25 + 0.75 * polish, 1.0, 1.0);
 
       // Subtle Lunacid/Cainhurst planar reflection on worn smooth slate centers
       if (uReflectStrength > 0.005) {

@@ -1,4 +1,3 @@
-import { makeWorldAO } from './rendering/worldAO.js';
 import { bindWorldMap } from './ui/worldMap.js';
 import { Color4 } from '@babylonjs/core/Maths/math.color.js';
 import { Engine } from '@babylonjs/core/Engines/engine.js';
@@ -58,8 +57,7 @@ function boot() {
 
   // Retro PSX post-processing pipeline (default: PSX 360p)
   let presetIndex = 0;
-  const worldAO = makeWorldAO(scene,camera);
-  const retro = new RetroPipeline(camera, engine, world.matLib, worldAO);
+  const retro = new RetroPipeline(camera, engine, world.matLib);
   retro.applyPreset(RETRO_PRESETS[presetIndex]);
 
   // Audio & smooth walking controller
@@ -94,7 +92,6 @@ function boot() {
   let nextFpsUpdate=0;
   function applyGraphicsOptions() {
     world.matLib.setGraphicsOptions(graphicsOptions);
-    worldAO.setEnabled(graphicsOptions.contactAO);
     fpsCounter.hidden=!graphicsOptions.fps;
     nextFpsUpdate=0;
   }
