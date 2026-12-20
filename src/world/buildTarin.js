@@ -8,6 +8,7 @@ export function buildTarin(scene,colliders) {
     ...TARIN,id:'tarin',speaker:'Тарин',prompt:'ПОГОВОРИТЬ С ТАРИН',heading:Math.PI,
     frames:{
       idle:frame('idle_front',825,28,2701),
+      frontLeft:frame('idle_three_quarter_left',730,48,2669,1530,2720),
       left:frame('idle_left_side',710,31,2650,1530,2720),
       right:frame('idle_right_side',835,31,2698),
       back:frame('idle_back',655,25,2707),

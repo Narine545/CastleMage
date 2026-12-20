@@ -35,7 +35,7 @@ test('Mage billboard uses the four directions and only speaks in the front view'
   } finally { scene.dispose();engine.dispose(); }
 });
 
-test('Tarin uses all six supplied poses and faces the conservatory entry',()=>{
+test('Tarin uses seven poses and faces the conservatory entry',()=>{
   const engine=new NullEngine(),scene=new Scene(engine),colliders=[];
   try {
     const npc=buildTarin(scene,colliders),mesh=scene.getMeshByName('tarin');
@@ -51,7 +51,8 @@ test('Tarin uses all six supplied poses and faces the conservatory entry',()=>{
       line=index;npc.update(0,front);
       assert.equal(mesh.material.name,`tarin-${pose}`);
     }
-    for(const [dx,dz,pose] of [[0,-2,'back'],[-2,0,'left'],[2,0,'right']]) {
+    line=0;
+    for(const [dx,dz,pose] of [[0,-2,'back'],[-2,0,'left'],[2,0,'right'],[-2,2,'frontLeft'],[2,2,'idle']]) {
       npc.update(0,{x:x+dx,z:z+dz});
       assert.equal(mesh.material.name,`tarin-${pose}`);
     }
