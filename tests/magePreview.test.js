@@ -65,6 +65,8 @@ test('Tarin uses directional, idle and dialogue poses and faces the conservatory
     npc.update(29,front,true);
     npc.update(30,{x,z:z-2},true);
     assert.ok(outgoing.isEnabled());
+    npc.update(30.16,{x,z:z-2},true);
+    assert.ok(outgoing.isEnabled(),"the 180 ms transition is still in progress");
     npc.update(30.2,{x,z:z-2},true);
     assert.equal(outgoing.isEnabled(),false);
     for(const [dx,dz,pose] of [[0,-2,'back'],[-2,0,'left'],[2,0,'right'],[-2,2,'frontLeft'],[2,2,'frontRight']]) {

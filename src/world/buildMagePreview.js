@@ -87,7 +87,7 @@ export function buildCharacter(scene,colliders,{id,x,z,height,frames,speaker,pro
       current=pose;started=time;
     }
     wasTalking=talking;
-    const blend=canBlend&&previous?Math.min(1,Math.max(0,(time-started)/.14)):1;
+    const blend=canBlend&&previous?Math.min(1,Math.max(0,(time-started)/.18)):1;
     if(blend>=1) previous=null;
     function place(mesh,name,coverage) {
       const {mat,anchor,top,feet,width,canvasHeight}=poses[name];
