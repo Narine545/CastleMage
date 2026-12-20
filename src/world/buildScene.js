@@ -359,9 +359,12 @@ export function buildCastleScene(scene) {
   // current frustum, no visible pixel can sample the target this frame.
   function syncFloorReflection(camera) {
     const floor = meshes.floor;
-    camera.getViewMatrix();
-    camera.getProjectionMatrix();
-    const visible = !!floor?.isEnabled() && camera.isInFrustum(floor);
+    let visible=false;
+    if(matLib.floorReflectionEnabled && floor?.isEnabled()) {
+      camera.getViewMatrix();
+      camera.getProjectionMatrix();
+      visible=camera.isInFrustum(floor);
+    }
     const targets = scene.customRenderTargets;
     const index = targets.indexOf(mirror);
     if (visible && index < 0) {

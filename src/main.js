@@ -9,7 +9,7 @@ import { ARCH, RETRO_PRESETS } from './config.js';
 import { DungeonSynthAudio } from './audio/dungeonSynth.js';
 import { WalkController } from './gameplay/controller.js';
 import { findNearestTarget } from './gameplay/proximity.js';
-import { FULL_HD_SIZE, GRAPHICS_PREFS_KEY, parseGraphicsPreferences } from './rendering/graphicsPreferences.js';
+import { FULL_HD_SIZE, GRAPHICS_PREFS_KEY, RENDER_SCALES, parseGraphicsPreferences } from './rendering/graphicsPreferences.js';
 import { RetroPipeline } from './rendering/retroPost.js';
 import { buildPlayerTorch } from './world/buildPlayerTorch.js';
 import { buildKeeperEncounter } from './world/buildKeeperEncounter.js';
@@ -87,9 +87,10 @@ function boot() {
   const graphicsPanel = $('graphics-panel');
   const resolutionSelect = $('opt-resolution');
   const resolutionInfo = $('resolution-info');
+  const scaleSelect = $('opt-render-scale');
   const fullscreenBtn = $('fullscreen-btn');
   const fpsCounter = $('fps-counter');
-  const graphicsFields = { contactAO: $('opt-contact-ao'), cloudShadows: $('opt-cloud-shadows'), fps: $('opt-fps') };
+  const graphicsFields = { contactAO: $('opt-contact-ao'), cloudShadows: $('opt-cloud-shadows'), fps: $('opt-fps'), floorReflection: $('opt-floor-reflection') };
   let savedGraphics;
   try { savedGraphics=localStorage.getItem(GRAPHICS_PREFS_KEY); } catch { /* storage unavailable */ }
   const graphicsOptions=parseGraphicsPreferences(savedGraphics);
@@ -99,6 +100,7 @@ function boot() {
   }
   function updateResolutionInfo() {
     const {x,y}=retro.virtualRes;
+    scaleSelect.disabled=RETRO_PRESETS[presetIndex].height>0;
     resolutionInfo.textContent=`Вывод: ${canvas.width} × ${canvas.height} · сцена: ${x} × ${y}`;
   }
   function syncDisplaySize() {
@@ -114,6 +116,14 @@ function boot() {
   resolutionSelect.addEventListener('change',()=>{
     graphicsOptions.resolution=resolutionSelect.value==='1080p'?'1080p':'auto';
     syncDisplaySize();
+    saveGraphicsOptions();
+  });
+  scaleSelect.value=graphicsOptions.renderScale;
+  retro.setRenderScale(RENDER_SCALES[graphicsOptions.renderScale]);
+  scaleSelect.addEventListener('change',()=>{
+    graphicsOptions.renderScale=Object.hasOwn(RENDER_SCALES,scaleSelect.value)?scaleSelect.value:'100';
+    retro.setRenderScale(RENDER_SCALES[graphicsOptions.renderScale]);
+    updateResolutionInfo();
     saveGraphicsOptions();
   });
   fullscreenBtn.addEventListener('click',async()=>{

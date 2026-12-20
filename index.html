@@ -84,6 +84,14 @@
               <option value="1080p">1920 × 1080 (16:9)</option>
             </select>
           </label>
+          <label class="graphics-option" for="opt-render-scale">Масштаб HD
+            <select id="opt-render-scale">
+              <option value="100">100% · чётко</option>
+              <option value="67">67% · баланс</option>
+              <option value="50">50% · быстрее</option>
+            </select>
+          </label>
+          <label class="graphics-option" title="Отключает дополнительный проход зеркала в нефе"><input id="opt-floor-reflection" type="checkbox" /> Живое отражение пола</label>
           <output id="resolution-info" aria-live="polite"></output>
           <button id="fullscreen-btn" class="btn-chip" type="button" aria-pressed="false">НА ВЕСЬ ЭКРАН</button>
           <button id="dev-camera-btn" class="btn-chip" type="button" aria-pressed="false" title="Свободная камера для осмотра (F8)">СВОБОДНАЯ КАМЕРА · F8</button>

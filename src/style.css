@@ -661,5 +661,6 @@ body.has-target .reticle {
 #dev-pose-dialog::backdrop { background: #070b14b8; }
 #dev-pose-report { box-sizing: border-box; width: 100%; font: 13px/1.45 monospace; padding: 8px; color: inherit; background: #21334a; }
 #view.fixed-render-aspect { object-fit: contain; background: #000; }
-#opt-resolution { color: inherit; background: #21334a; padding: 4px; min-width: 0; }
+#opt-resolution, #opt-render-scale { color: inherit; background: #21334a; padding: 4px; min-width: 0; }
 #resolution-info { font: 11px/1.4 var(--sans); color: var(--ink); }
+#graphics-panel { max-height: calc(100dvh - 100px); overflow-y: auto; }

@@ -860,12 +860,15 @@ export function createMaterialLibrary(scene) {
     dustMat.setFloat('uTime', time);
   }
 
-  function setGraphicsOptions({contactAO,cloudShadows}) {
+  let floorReflectionEnabled=true;
+  function setGraphicsOptions({contactAO,cloudShadows,floorReflection=true}) {
+    floorReflectionEnabled=floorReflection;
+    floorMat.setFloat('uReflectStrength',floorReflectionEnabled ? .62 : 0);
     for(const m of worldMats) {
       m.setFloat('uContactAO',contactAO?1:0);
       m.setFloat('uCloudShadows',cloudShadows?1:0);
     }
   }
   setGraphicsOptions({contactAO:true,cloudShadows:true});
-  return { mats, tex, mirror, applyRetroParams, updateFrame, setGraphicsOptions, setWorldLights };
+  return { mats, tex, mirror, get floorReflectionEnabled() {return floorReflectionEnabled;}, applyRetroParams, updateFrame, setGraphicsOptions, setWorldLights };
 }

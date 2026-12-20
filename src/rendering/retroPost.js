@@ -1,3 +1,4 @@
+import { sceneRenderRatio } from './graphicsPreferences.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess.js';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
@@ -143,11 +144,18 @@ export class RetroPipeline {
     this.preset = null;
     this.virtualRes = new Vector2(640, 360);
     this.time = 0;
+    this.renderScale = 1;
   }
 
   applyPreset(preset) {
     this.preset = preset;
     this._rebuild();
+  }
+
+  setRenderScale(scale) {
+    if(scale===this.renderScale) return;
+    this.renderScale=scale;
+    if(this.preset?.height===0) this._rebuild();
   }
 
   onResize() {
@@ -163,8 +171,7 @@ export class RetroPipeline {
     const ch = Math.max(1, this.engine.getRenderHeight());
     const p = this.preset;
 
-    const targetH = p.height > 0 ? Math.min(p.height, ch) : Math.min(ch, 1080);
-    const ratio = Math.min(1.0, Math.max(0.18, targetH / ch));
+    const ratio = sceneRenderRatio(ch,p.height,this.renderScale);
     const vw = Math.max(160, Math.round(cw * ratio));
     const vh = Math.max(120, Math.round(ch * ratio));
     this.virtualRes.set(vw, vh);
