@@ -33,6 +33,11 @@ try {
           .map(m=>`${m.name}:${Math.round(m.getTotalIndices()/3000)}k`).join(' ');
         rows.push({spot:i+1,yaw,reflection,triangles:Math.round(scene.getActiveIndices()/3),largest});
       }
+      // Exact F7 report from the player, in addition to the angular sweep.
+      pose([-13.86,1.65,-22.10],[-6.34,-.79,-15.97]);
+      const reflection=world.syncFloorReflection(camera);
+      scene.render();
+      rows.push({spot:'F7',yaw:Math.round(Math.atan2(7.52,6.13)*180/Math.PI),reflection,triangles:Math.round(scene.getActiveIndices()/3),largest:'exact reported pose'});
       return rows;
     }
     const cases=[

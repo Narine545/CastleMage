@@ -9,7 +9,7 @@ import { ARCH, RETRO_PRESETS } from './config.js';
 import { DungeonSynthAudio } from './audio/dungeonSynth.js';
 import { WalkController } from './gameplay/controller.js';
 import { findNearestTarget } from './gameplay/proximity.js';
-import { GRAPHICS_PREFS_KEY, parseGraphicsPreferences } from './rendering/graphicsPreferences.js';
+import { FULL_HD_SIZE, GRAPHICS_PREFS_KEY, parseGraphicsPreferences } from './rendering/graphicsPreferences.js';
 import { RetroPipeline } from './rendering/retroPost.js';
 import { buildPlayerTorch } from './world/buildPlayerTorch.js';
 import { buildKeeperEncounter } from './world/buildKeeperEncounter.js';
@@ -85,12 +85,52 @@ function boot() {
   const audioPanel = $('audio-panel');
   const graphicsBtn = $('graphics-btn');
   const graphicsPanel = $('graphics-panel');
+  const resolutionSelect = $('opt-resolution');
+  const resolutionInfo = $('resolution-info');
+  const fullscreenBtn = $('fullscreen-btn');
   const fpsCounter = $('fps-counter');
   const graphicsFields = { contactAO: $('opt-contact-ao'), cloudShadows: $('opt-cloud-shadows'), fps: $('opt-fps') };
   let savedGraphics;
   try { savedGraphics=localStorage.getItem(GRAPHICS_PREFS_KEY); } catch { /* storage unavailable */ }
   const graphicsOptions=parseGraphicsPreferences(savedGraphics);
   let nextFpsUpdate=0;
+  function saveGraphicsOptions() {
+    try { localStorage.setItem(GRAPHICS_PREFS_KEY,JSON.stringify(graphicsOptions)); } catch { /* storage unavailable */ }
+  }
+  function updateResolutionInfo() {
+    const {x,y}=retro.virtualRes;
+    resolutionInfo.textContent=`Вывод: ${canvas.width} × ${canvas.height} · сцена: ${x} × ${y}`;
+  }
+  function syncDisplaySize() {
+    const fixed=graphicsOptions.resolution==='1080p';
+    canvas.classList.toggle('fixed-render-aspect',fixed);
+    const {width,height}=canvas;
+    if(fixed) engine.setSize(...FULL_HD_SIZE);
+    else engine.resize();
+    if(width!==canvas.width || height!==canvas.height) retro.onResize();
+    updateResolutionInfo();
+  }
+  resolutionSelect.value=graphicsOptions.resolution;
+  resolutionSelect.addEventListener('change',()=>{
+    graphicsOptions.resolution=resolutionSelect.value==='1080p'?'1080p':'auto';
+    syncDisplaySize();
+    saveGraphicsOptions();
+  });
+  fullscreenBtn.addEventListener('click',async()=>{
+    try {
+      if(document.fullscreenElement) await document.exitFullscreen();
+      else {
+        if(!document.documentElement.requestFullscreen) throw Error('Fullscreen unavailable');
+        await document.documentElement.requestFullscreen();
+      }
+    } catch { showToast('ПОЛНЫЙ ЭКРАН НЕДОСТУПЕН · ОТКРОЙТЕ ИГРУ В ОТДЕЛЬНОЙ ВКЛАДКЕ'); }
+  });
+  document.addEventListener('fullscreenchange',()=>{
+    const active=!!document.fullscreenElement;
+    fullscreenBtn.setAttribute('aria-pressed',String(active));
+    fullscreenBtn.textContent=active?'ВЫЙТИ ИЗ ПОЛНОГО ЭКРАНА':'НА ВЕСЬ ЭКРАН';
+    requestAnimationFrame(syncDisplaySize);
+  });
   function applyGraphicsOptions() {
     world.matLib.setGraphicsOptions(graphicsOptions);
     fpsCounter.hidden=!graphicsOptions.fps;
@@ -101,10 +141,11 @@ function boot() {
     input.addEventListener('change',()=>{
       graphicsOptions[key]=input.checked;
       applyGraphicsOptions();
-      try { localStorage.setItem(GRAPHICS_PREFS_KEY,JSON.stringify(graphicsOptions)); } catch { /* storage unavailable */ }
+      saveGraphicsOptions();
     });
   }
   applyGraphicsOptions();
+  syncDisplaySize();
   const musicVolInput = $('music-vol');
   const musicValLabel = $('music-val');
   const sfxVolInput = $('sfx-vol');
@@ -167,6 +208,7 @@ function boot() {
   function updatePreset() {
     const p = RETRO_PRESETS[presetIndex];
     retro.applyPreset(p);
+    updateResolutionInfo();
     presetBtn.textContent = `◈  ${p.label}`;
     showToast(`ГРАФИКА: ${p.label}`);
   }
@@ -290,7 +332,8 @@ function boot() {
     const target=format([x+forward*Math.sin(yaw),y-10*Math.sin(pitch),z+forward*Math.cos(yaw)]);
     const mirror=scene.customRenderTargets.includes(world.matLib.mirror)?'ON':'OFF';
     const {width,height}=canvas;
-    poseReport.value=`pos [${position}], target [${target}] · ${RETRO_PRESETS[presetIndex].label} · ${width}×${height} · ${Math.round(engine.getFps())} FPS · зеркало ${mirror} · ${Math.round(scene.getActiveIndices()/3)} треуг.`;
+    const {x:sceneWidth,y:sceneHeight}=retro.virtualRes;
+    poseReport.value=`pos [${position}], target [${target}] · ${RETRO_PRESETS[presetIndex].label} · вывод ${width}×${height}, сцена ${sceneWidth}×${sceneHeight} · ${Math.round(engine.getFps())} FPS · зеркало ${mirror} · ${Math.round(scene.getActiveIndices()/3)} треуг.`;
     poseFeedback.textContent='';
     devCamera.clear();
     document.exitPointerLock?.();
@@ -520,10 +563,7 @@ function boot() {
     }
   });
 
-  window.addEventListener('resize', () => {
-    engine.resize();
-    retro.onResize();
-  });
+  window.addEventListener('resize',syncDisplaySize);
 
   // Expose minimal debug stats on window for inspection
   window.__CASTLE_STATS__ = world.stats;
@@ -548,6 +588,7 @@ function boot() {
         presetIndex = ((i % RETRO_PRESETS.length) + RETRO_PRESETS.length) % RETRO_PRESETS.length;
         const p = RETRO_PRESETS[presetIndex];
         retro.applyPreset(p);
+        updateResolutionInfo();
         presetBtn.textContent = `◈  ${p.label}`;
       },
       pose(pos, target) {

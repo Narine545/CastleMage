@@ -78,6 +78,14 @@
           <label class="graphics-option"><input id="opt-contact-ao" type="checkbox" /> Контактное затенение (AO)</label>
           <label class="graphics-option"><input id="opt-cloud-shadows" type="checkbox" /> Тени облаков</label>
           <label class="graphics-option"><input id="opt-fps" type="checkbox" /> Показывать FPS</label>
+          <label class="graphics-option" for="opt-resolution">Разрешение
+            <select id="opt-resolution">
+              <option value="auto">По размеру окна</option>
+              <option value="1080p">1920 × 1080 (16:9)</option>
+            </select>
+          </label>
+          <output id="resolution-info" aria-live="polite"></output>
+          <button id="fullscreen-btn" class="btn-chip" type="button" aria-pressed="false">НА ВЕСЬ ЭКРАН</button>
           <button id="dev-camera-btn" class="btn-chip" type="button" aria-pressed="false" title="Свободная камера для осмотра (F8)">СВОБОДНАЯ КАМЕРА · F8</button>
           <button id="world-map-open" class="btn-chip" type="button" aria-haspopup="dialog">КАРТА ЗАМКА</button>
         </div>
