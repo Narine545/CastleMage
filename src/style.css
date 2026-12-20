@@ -653,3 +653,10 @@ body.has-target .reticle {
 #world-map-status:empty { display: none; }
 #dev-camera-status[hidden] { display: none; }
 #dev-camera-status { position: fixed; top: 72px; left: 4vw; z-index: 4; padding: 6px 10px; background: #111b2beb; color: #f3d89e; font: 12px monospace; pointer-events: none; }
+
+#dev-camera-tools[hidden], #dev-pose-dialog:not([open]) { display: none; }
+#dev-camera-tools { position: fixed; top: 72px; left: 4vw; z-index: 4; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; max-width: 92vw; }
+#dev-camera-tools #dev-camera-status { position: static; }
+#dev-pose-dialog { color: #e4edf6; background: #101a29; border: 1px solid #a78c67; width: min(520px, 92vw); padding: 18px; font: 14px/1.45 var(--sans); }
+#dev-pose-dialog::backdrop { background: #070b14b8; }
+#dev-pose-report { box-sizing: border-box; width: 100%; font: 13px/1.45 monospace; padding: 8px; color: inherit; background: #21334a; }

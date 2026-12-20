@@ -119,7 +119,20 @@
     <button id="boot-retry" type="button" class="btn-chip" hidden>ПОВТОРИТЬ ЗАГРУЗКУ</button>
   </div>
 
-  <output id="dev-camera-status" hidden></output>
+  <aside id="dev-camera-tools" hidden>
+    <output id="dev-camera-status"></output>
+    <button id="dev-pose-open" class="btn-chip" type="button" aria-haspopup="dialog">РАКУРС · F7</button>
+  </aside>
+  <dialog id="dev-pose-dialog" aria-labelledby="dev-pose-title">
+    <h2 id="dev-pose-title">Диагностика ракурса</h2>
+    <p>Это текстовый отчёт, не скриншот. Скопируйте строку и отправьте её для воспроизведения ракурса.</p>
+    <textarea id="dev-pose-report" aria-label="Отчёт о ракурсе" readonly rows="4"></textarea>
+    <p id="dev-pose-feedback" role="status"></p>
+    <form method="dialog">
+      <button id="dev-pose-copy" class="btn-chip" type="button">Копировать</button>
+      <button class="btn-chip" type="submit">Закрыть</button>
+    </form>
+  </dialog>
   <dialog id="world-map" aria-labelledby="world-map-title">
     <header><h2 id="world-map-title">Карта замка</h2><form method="dialog"><button class="btn-chip" type="submit">Закрыть</button></form></header>
     <label>Уровень <select id="world-map-level" autofocus></select></label>

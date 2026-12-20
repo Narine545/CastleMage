@@ -270,12 +270,50 @@ function boot() {
 
   const devCameraBtn = $('dev-camera-btn');
   const devCamera = createDevCamera(camera,canvas,()=>controller.requestLock(),$('dev-camera-status'));
+  const devCameraTools=$('dev-camera-tools');
+  const poseDialog=$('dev-pose-dialog');
+  const poseReport=$('dev-pose-report');
+  const poseFeedback=$('dev-pose-feedback');
+  const poseButton=$('dev-pose-open');
+  function setDevCameraEnabled(enabled) {
+    devCamera.setEnabled(enabled);
+    devCameraTools.hidden=!enabled;
+    devCameraBtn.setAttribute('aria-pressed',String(enabled));
+  }
+  function openPoseReport() {
+    if(!devCamera.active || poseDialog.open) return;
+    const format=values=>values.map(n=>n.toFixed(2)).join(', ');
+    const position=format(camera.position.asArray());
+    const {x,y,z}=camera.position;
+    const {x:pitch,y:yaw}=camera.rotation;
+    const forward=10*Math.cos(pitch);
+    const target=format([x+forward*Math.sin(yaw),y-10*Math.sin(pitch),z+forward*Math.cos(yaw)]);
+    const mirror=scene.customRenderTargets.includes(world.matLib.mirror)?'ON':'OFF';
+    const {width,height}=canvas;
+    poseReport.value=`pos [${position}], target [${target}] · ${RETRO_PRESETS[presetIndex].label} · ${width}×${height} · ${Math.round(engine.getFps())} FPS · зеркало ${mirror} · ${Math.round(scene.getActiveIndices()/3)} треуг.`;
+    poseFeedback.textContent='';
+    devCamera.clear();
+    document.exitPointerLock?.();
+    poseDialog.showModal();
+    poseReport.select();
+  }
+  poseButton.addEventListener('click',openPoseReport);
+  $('dev-pose-copy').addEventListener('click',async()=>{
+    try {
+      await navigator.clipboard.writeText(poseReport.value);
+      poseFeedback.textContent='Скопировано.';
+    } catch {
+      poseReport.focus();
+      poseReport.select();
+      poseFeedback.textContent='Строка выделена. Нажмите Ctrl+C (⌘C на Mac).';
+    }
+  });
+  poseDialog.addEventListener('close',()=>{devCamera.clear();canvas.focus();});
   function toggleDevCamera() {
     if(!playing || activeLore || (!devCamera.active && controller.movementLayer?.riding)) return;
     const enable=!devCamera.active;
     controller.setEnabled(false);
-    devCamera.setEnabled(enable);
-    devCameraBtn.setAttribute('aria-pressed',String(enable));
+    setDevCameraEnabled(enable);
     setGraphicsPanel(false);
     if(!enable) controller._applyCamera(0,0);
     canvas.focus();
@@ -297,10 +335,7 @@ function boot() {
   const worldMap = bindWorldMap(([x,z,yaw,level])=>{
     const layer = level ? world.mapLayers[level] : null;
     if (!playing || activeLore || (level && !layer) || !controller.teleport(x,z,yaw,layer)) return false;
-    if(devCamera.active) {
-      devCamera.setEnabled(false);
-      devCameraBtn.setAttribute('aria-pressed','false');
-    }
+    if(devCamera.active) setDevCameraEnabled(false);
     setGraphicsPanel(false);
     canvas.focus();
     return true;
@@ -337,16 +372,10 @@ function boot() {
   loreClose.addEventListener('click', closeLore);
 
   window.addEventListener('keydown', (e) => {
-    if(worldMap.open) return;
+    if(worldMap.open || poseDialog.open) return;
     if(devCamera.active && e.code==='F7' && !e.repeat) {
       e.preventDefault();
-      const format=values=>values.map(n=>n.toFixed(2)).join(', ');
-      const position=format(camera.position.asArray());
-      const target=format(camera.position.add(camera.getForwardRay().direction.scale(10)).asArray());
-      const mirror=scene.customRenderTargets.includes(world.matLib.mirror)?'ON':'OFF';
-      const report=`pos [${position}], target [${target}] · ${RETRO_PRESETS[presetIndex].label} · ${Math.round(engine.getFps())} FPS · зеркало ${mirror} · ${Math.round(scene.getActiveIndices()/3)} треуг.`;
-      if(navigator.clipboard?.writeText) navigator.clipboard.writeText(report).then(()=>showToast('РАКУРС СКОПИРОВАН'),()=>window.prompt('Скопируйте ракурс',report));
-      else window.prompt('Скопируйте ракурс',report);
+      openPoseReport();
       return;
     }
     if(e.code==='F8' && !e.repeat) { e.preventDefault(); toggleDevCamera(); return; }
@@ -423,7 +452,7 @@ function boot() {
 
     pulseBoost = Math.max(0, pulseBoost - dt * 0.45);
     if(devCamera.active) {
-      if(graphicsPanel.hidden && !worldMap.open) devCamera.update(t,dt);
+      if(graphicsPanel.hidden && !worldMap.open && !poseDialog.open) devCamera.update(t,dt);
       else devCamera.clear();
     } else controller.update(t, dt);
     const worldEvents = world.update(t, dt, camera.position, pulseBoost, torch.update(t)) || [];

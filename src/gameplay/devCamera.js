@@ -7,7 +7,7 @@ export function createDevCamera(camera, canvas, requestLock, status) {
   const bindings=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','Space','KeyC','ShiftLeft','ShiftRight','ControlLeft','ControlRight']);
   window.addEventListener('blur',clear);
   window.addEventListener('keydown',e=>{
-    if(active && bindings.has(e.code) && !e.target.closest?.('button,input,select')) {
+    if(active && bindings.has(e.code) && !e.target.closest?.('button,input,select,textarea')) {
       keys.add(e.code);
       e.preventDefault();
     }

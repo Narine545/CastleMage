@@ -1,0 +1,17 @@
+CastleMage — portable, Windows x64
+
+1. Extract the ENTIRE ZIP into an ordinary folder.
+2. Double-click Start.cmd. In the browser, click “Войти в зал”.
+3. Keep the black console window open while playing. Close it when done.
+
+If the browser does not open, visit http://127.0.0.1:41791/ manually.
+An up-to-date WebGL-enabled browser is required. No Node.js, npm, installer,
+admin rights, or internet connection are required. Do not open game/index.html
+from disk: browser modules require HTTP. Use only a ZIP from a trusted source.
+
+Optional transport check: compare the companion .sha256 value with
+  Get-FileHash .\CastleMage-Windows-x64.zip -Algorithm SHA256
+The launcher also checks the bundled game's asset manifest. A hash detects
+corruption and substitution only when you obtained it from a trusted source.
+
+Distribution notices are in licenses/ and runtime/.

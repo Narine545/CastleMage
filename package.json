@@ -12,7 +12,8 @@
     "world:map": "node tools/world-map.mjs",
     "world:check": "node tools/world-map.mjs --check",
     "check:ao": "node tools/check-world-ao.mjs",
-    "profile:cloister": "node tools/profile-cloister.mjs"
+    "profile:cloister": "node tools/profile-cloister.mjs",
+    "package:windows": "node tools/package-portable.mjs"
   },
   "repository": {
     "type": "git",

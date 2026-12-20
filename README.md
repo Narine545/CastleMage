@@ -101,3 +101,9 @@ CastleMage/
         ├── buildLightingProps.js # люстры, свечи, жаровни, гало, лучи света, 30 огней
         └── buildExterior.js  # ночное небо, силуэты башен и гор, кружащие вороны
 ```
+
+## Portable Windows x64 build
+
+`npm run package:windows` (Linux/macOS or WSL; Node.js, npm, curl, tar and zip) installs the locked build dependencies with `npm ci`, checks the generated maps, and writes `release/CastleMage-Windows-x64.zip` and its SHA-256 sidecar. The build pins and checks the bundled Windows runtime before packaging it; the launcher checks all game files before serving them on loopback.
+
+To play, extract the **entire** archive and double-click `Start.cmd`. Keep its console open while playing. The game runs in a WebGL browser at `http://127.0.0.1:41791/`; no build tools, separate runtime, or internet connection are required. The `game/` directory can also be deployed to a static HTTPS server for players on other platforms. The portable archive is distributed separately, not checked into Git.
