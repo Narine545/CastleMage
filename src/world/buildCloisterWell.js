@@ -9,6 +9,12 @@ export const WELL_BOTTOM_Y=-4.78;
 export const WELL_WATER_Y=-3.53;
 export const WELL_BUCKET_RIM=.245;
 const FILL_Y=.215;
+const BAIL_CROWN=.345, BAIL_RADIUS=.011, HOOK_RADIUS=.008;
+// The bail runs along Z at its crown; the hook must cradle it in the XY plane.
+const seat=BAIL_CROWN-BAIL-BAIL_RADIUS-HOOK_RADIUS;
+const WELL_HOOK_PATH=[[0,.071,0],[-.019,.035,0],[-.029,seat+.018,0],
+  [-.022,seat+.007,0],[-.011,seat+.002,0],[0,seat,0],[.014,seat+.004,0],
+  [.025,seat+.014,0],[.029,seat+.030,0],[.026,seat+.046,0]];
 export const WELL_LOWER_TIME=8.4, WELL_RAISE_TIME=10.2;
 const contact=(HIGH-WELL_WATER_Y)/(HIGH-LOW);
 // Inverse of the smoothstep used for lowering: splash on first contact.
@@ -64,11 +70,10 @@ export function buildCloisterWell(scene,mats) {
   const hook=new TransformNode('well-rope-hook',scene);
   hook.parent=origin;
   make('well-hook-and-eye',mats.cloisterIron,hook,b=>{
-    b.addSweptTube([[0,.071,0],[0,.032,0],[0,.010,.023],[0,-.016,.020],
-      [0,-.028,0],[0,-.017,-.020],[0,.010,-.020]],.008,{sides:9,smooth:true});
+    b.addSweptTube(WELL_HOOK_PATH,HOOK_RADIUS,{sides:9,smooth:true});
   });
   make('well-hemp-seizing',mats.cloisterRope,hook,b=>{
-    b.addSweptTube([[0,.091,0],[0,.047,0],[0,.036,.014],[0,.051,.018],[0,.072,.006]],.011,{sides:8,smooth:true});
+    b.addSweptTube([[0,.091,0],[0,.058,0],[.013,.049,0],[.018,.060,0],[.007,.077,0]],.011,{sides:8,smooth:true});
   });
   make('well-staved-bucket',mats.cloisterTimber,bucket,b=>{
     b.addLathe(0,0,0,[[.102,0],[.133,WELL_BUCKET_RIM],[.116,WELL_BUCKET_RIM],[.086,.031],[0,.031]],12,
@@ -80,8 +85,8 @@ export function buildCloisterWell(scene,mats) {
     for(const [y,r] of [[.059,.114],[.194,.131]])
       b.addLathe(0,y,0,[[r,0],[r+.007,.007],[r+.007,.024],[r,.03]],12,{capTop:false,capBottom:false});
     b.addSweptTube(Array.from({length:17},(_,i)=>{
-      const t=i*Math.PI/16;return [0,.206+.139*Math.sin(t),.137*Math.cos(t)];
-    }),.011,{sides:7,smooth:true});
+      const t=i*Math.PI/16;return [0,.206+(BAIL_CROWN-.206)*Math.sin(t),.137*Math.cos(t)];
+    }),BAIL_RADIUS,{sides:7,smooth:true});
   });
 
   let now=0,start=0,phase='resting',audio=null,nextEvent=0,hasWater=false,splashAt=-Infinity;

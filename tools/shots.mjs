@@ -52,6 +52,8 @@ const VIEWPOINTS = [
   { slug: '90-cloister-bucket-on-rim', pos: [-14.14,1.62,-21.55], target: [-15.15,1.00,-22.19], torch: true },
   { slug: '92-service-cistern-jamb-north', pos: [-34.38,-9.43,-61.84], target: [-35.36,-9.46,-62.60], torch: true },
   { slug: '93-service-cistern-jamb-east', pos: [-33.55,-9.43,-63.10], target: [-35.36,-9.44,-62.60], torch: true },
+  { slug: '95-service-cistern-crouched-rim', pos: [-32.95,-10.23,-62.87], target: [-33.09,-11.15,-64.57], torch: true },
+  { slug: '96-cloister-hook-seated', pos: [-14.58,1.59,-21.26], target: [-15.288,1.43,-22.20], wellAttach: true, torch: true },
   { slug: '94-service-wall-lantern', pos: [-31.31,-9.45,-59.89], target: [-31.86,-9.10,-58.96] },
   { slug: '91-service-flanged-return', pos: [-45.95,-9.60,-71.19], target: [-47.16,-9.96,-72.68], torch: true },
   { slug: '60-cloister-well-lowered', pos: [-15.12,1.65,-19.96], target: [-15.42,.57,-22.20], wellCycle: true },
@@ -166,7 +168,7 @@ async function main() {
   const outDir = path.resolve(args.out);
   fs.mkdirSync(outDir, { recursive: true });
 
-  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.encounter && !v.docked && !v.lower && !v.torch && !v.wellCycle && !v.service && v.slug !== '31-armillary');
+  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.encounter && !v.docked && !v.lower && !v.torch && !v.wellCycle && !v.wellAttach && !v.service && v.slug !== '31-armillary');
   if (viewpoints.length === 0) {
     console.error('No viewpoints match --only filter.');
     process.exit(2);
@@ -346,21 +348,24 @@ async function main() {
         console.log('The master valve shut off both streams and the well surface, then restored them with E.');
       }
       await page.evaluate((p, t) => window.__CM_DEBUG__.pose(p, t), vp.pos, vp.target);
-      if(vp.wellCycle) {
+      if(vp.wellCycle || vp.wellAttach) {
         const poseCrank=()=>window.__CM_DEBUG__.pose([-15.10,1.65,-20.09],[-15.15,1.67,-21.11]);
         await page.evaluate(()=>window.__CM_DEBUG__.pose([-14.14,1.62,-21.55],[-14.67,1.13,-22.10]));
         await page.waitForFunction(()=>document.body.innerText.includes('ПОДВЕСИТЬ ВЕДРО'),{timeout:25000});
         await page.keyboard.press('e');
         await page.waitForFunction(()=>window.__CM_DEBUG__.world.actions.find(a=>a.id==='cloister_well_crank').prompt()==='ОПУСТИТЬ ВЕДРО',{timeout:40000});
-        await page.evaluate(poseCrank);
-        await page.waitForFunction(()=>document.body.innerText.includes('ОПУСТИТЬ ВЕДРО'),{timeout:40000});
-        await page.keyboard.press('e');
-        await page.waitForFunction(()=>document.body.innerText.includes('ПОДНЯТЬ ВЕДРО'),{timeout:42000});
-        // Confirm that the second prompt remains available well beyond the
-        // old automatic return time, then capture the submerged state.
-        await new Promise(r=>setTimeout(r,4000));
-        if(!(await page.evaluate(()=>document.body.innerText.includes('ПОДНЯТЬ ВЕДРО')))) throw new Error('Bucket rose before a second interaction');
-        await page.evaluate((p,t)=>window.__CM_DEBUG__.pose(p,t),vp.pos,vp.target);
+        if(vp.wellAttach) await page.evaluate((p,t)=>window.__CM_DEBUG__.pose(p,t),vp.pos,vp.target);
+        else {
+          await page.evaluate(poseCrank);
+          await page.waitForFunction(()=>document.body.innerText.includes('ОПУСТИТЬ ВЕДРО'),{timeout:40000});
+          await page.keyboard.press('e');
+          await page.waitForFunction(()=>document.body.innerText.includes('ПОДНЯТЬ ВЕДРО'),{timeout:42000});
+          // Confirm that the second prompt remains available well beyond the
+          // old automatic return time, then capture the submerged state.
+          await new Promise(r=>setTimeout(r,4000));
+          if(!(await page.evaluate(()=>document.body.innerText.includes('ПОДНЯТЬ ВЕДРО')))) throw new Error('Bucket rose before a second interaction');
+          await page.evaluate((p,t)=>window.__CM_DEBUG__.pose(p,t),vp.pos,vp.target);
+        }
       }
       if (vp.ao !== undefined) {
         await page.evaluate((enabled) => {

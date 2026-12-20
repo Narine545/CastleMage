@@ -92,16 +92,20 @@ export function buildUtilityGallery(b,X,floor,addLight,lanterns) {
   const P=(x,y,z)=>[X+x,floor+y,z];
   const sheet=(g,a,d,c,e,y)=>g.addQuad(P(a,y,c),P(d,y,c),P(d,y,e),P(a,y,e),[0,1,0],[[0,0],[1,0],[1,1],[0,1]]);
   const roof=3.12;
-  function pit(rect,depth,lip) {
-    const [a,d,c,e]=rect;
-    for(const x of [a-.10,d+.10]) box(cistern,x,-depth/2-.025,(c+e)/2,.20,depth-.05,e-c);
-    for(const z of [c-.10,e+.10]) box(cistern,(a+d)/2,-depth/2-.025,z,d-a,depth-.05,.20);
-    const g=trim;
-    for(const x of [a,d]) box(g,x,lip/2,(c+e)/2,.16,lip,e-c+.16,.82,.009);
-    for(const z of [c,e]) box(g,(a+d)/2,lip/2,z,d-a-.16,lip,.16,.82,.009);
-  }
-  pit(UTILITY.basin,1.46,.28);
-  sheet(water,...UTILITY.basin,-.79);
+  const basin=UTILITY.basin;
+  const [a,d,c,e]=basin, inset=.08, lip=.28, depth=1.46;
+  const x0=a+inset,x1=d-inset,z0=c+inset,z1=e-inset;
+  // Continue the inner face of the rim all the way down to the floor.
+  // The lining used to stop 5 cm below the rim, leaving a slit at eye level.
+  const lining=(xa,za,xb,zb,n)=>cistern.addQuad(
+    P(xa,-depth,za),P(xb,-depth,zb),P(xb,0,zb),P(xa,0,za),n);
+  lining(x0,z0,x0,z1,[1,0,0]);
+  lining(x1,z0,x1,z1,[-1,0,0]);
+  lining(x0,z0,x1,z0,[0,0,1]);
+  lining(x0,z1,x1,z1,[0,0,-1]);
+  for(const x of [a,d]) box(trim,x,lip/2,(c+e)/2,2*inset,lip,e-c+2*inset,.82);
+  for(const z of [c,e]) box(trim,(a+d)/2,lip/2,z,x1-x0,lip,2*inset,.82);
+  sheet(water,x0,x1,z0,z1,-.79);
   const pipe=(g,pts,r,capEnds=true)=>g.addSweptTube(roundedPipePath(pts).map(p=>P(...p)),r,{sides:14,smooth:true,capEnds});
   const band=(a,d,r)=>bronze.addStrut(P(...a),P(...d),r,r,14,.55);
   function ceilingHanger(x,y,z) {
