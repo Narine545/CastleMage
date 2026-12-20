@@ -241,6 +241,10 @@ float cloisterSkyMask(vec3 wp) {
     * smoothstep(-.86,-.08,wp.y);
 }
 
+float grottoMask(vec3 wp) {
+  return smoothstep(-23.12,-22.88,wp.x)*step(-75.,wp.z)*step(wp.z,-45.)*(1.-smoothstep(-7.0,-5.5,wp.y));
+}
+
 vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, float rimStrength) {
   // Hemisphere ambient with baked vertex AO
   float cloisterSky=cloisterSkyMask(wp);
@@ -300,6 +304,9 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
     *(1.0-smoothstep(-7.94,-7.85,wp.y));
   moonVis*=mix(1.0,.035,utilityShelter);
   ambient=mix(ambient,vec3(.114,.102,.088)*ao,utilityShelter*.86);
+  float grotto=grottoMask(wp);
+  moonVis*=mix(1.,.10,grotto);
+  ambient=mix(ambient,vec3(.23,.22,.33)*ao,grotto);
   // Project the moving cloud field in world space along the moon direction.
   // Modulate only direct moonlight; candles, stained glass and ambient stay put.
   float bridge=viaT*smoothstep(-14.9,-13.8,wp.z)*(1.-smoothstep(-10.4,-9.5,wp.z));
@@ -319,7 +326,7 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   vec3 diffuse = moonTint * wrapM * moonVis * (0.48 + 0.52 * ao);
 
   // Subtle projected stained-glass moonlight caustics/patterns
-  vec3 cookie = sampleMoonCookie(wp, N)*(1.0-shelter)*(1.0-utilityShelter);
+  vec3 cookie = sampleMoonCookie(wp, N)*(1.0-shelter)*(1.0-utilityShelter)*(1.-grotto);
   diffuse += cookie * (0.55 + 0.45 * ao.b);
 
   // Specular accumulator
@@ -401,6 +408,13 @@ vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
   mistTint = mix(mistTint, vec3(0.18, 0.12, 0.085), greatT * 0.74);
   mistTint = mix(mistTint, vec3(0.07, 0.11, 0.09), cryptT * 0.86);
   mistTint = mix(mistTint, vec3(.050,.070,.107), necroT);
+  float gr=grottoMask(wp);
+  float basin=gr*(1.-smoothstep(-21.,-18.,wp.y))*smoothstep(-1.,3.,wp.x);
+  float cloud=.63+.37*sin(.42*wp.x+.22*wp.z+uTime*.19)*sin(.51*wp.z-.14*wp.x-uTime*.16);
+  fogTint=mix(fogTint,vec3(.095,.104,.196),gr);
+  mistTint=mix(mistTint,vec3(.138,.158,.265),gr);
+  fogF=mix(fogF,min(.61,dist*.014),gr);
+  mistF=mix(mistF,basin*exp(-max(wp.y+26.65,0.)*.68)*smoothstep(4.,29.,dist)*cloud*.29,gr);
   // Replace the global ground layer here. It otherwise treats the whole
   // sunken court as beneath the mist plane, including walls and roofs.
   float groundBand=necroT*smoothstep(-8.0,-7.2,wp.y)*exp(-max(wp.y+7.2,0.)*2.7);
@@ -423,9 +437,9 @@ vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
   mistF*=1.-cloisterAir*.52;
   col = mix(col, fogTint, fogF);
   col = mix(col, mistTint, mistF);
-  if(wp.y < -7.35) {
+  if(wp.y < -7.35 && gr < .995) {
     vec4 abyss=abyssMist(camPos,(wp-camPos)/max(dist,.001),dist,uTime);
-    col=mix(col,abyss.rgb,abyss.a*(1.-max(machine,serviceAir)));
+    col=mix(col,abyss.rgb,abyss.a*(1.-max(gr,max(machine,serviceAir))));
   }
   return col;
 }
@@ -535,6 +549,15 @@ export function registerShaders() {
           N=normalize(vec3(-g.x,1.,-g.y));
           float fres=pow(1.-max(dot(N,V),0.),4.);
           albedo=mix(vec3(.062,.103,.095),vec3(.15,.21,.22),fres);
+        } else if(uUtilityWater>2.5) {
+          vec2 q=vWorldPos.xz;
+          vec2 p=vec2(.89,.45),k=vec2(-.49,.87);
+          float bend=1.7*sin(dot(q,vec2(.35,.81))*1.42+uTime*.29);
+          vec2 g=.023*p*cos(dot(q,p)*8.6-uTime*1.08+bend)+.028*k*cos(dot(q,k)*12.7+uTime*1.66-bend*.61);
+          g+=.027*vec2(.61,-.79)*cos(dot(q,vec2(.61,-.79))*4.35+uTime*.61);
+          N=normalize(vec3(-g.x,1.,-g.y));
+          float f=pow(1.-max(dot(N,V),0.),3.7);
+          albedo=mix(vec3(.045,.069,.124),vec3(.13,.165,.267),f);
         } else {
           float band=.5+.5*sin(baseUV.y*61.-uTime*12.+sin(baseUV.x*18.8)*1.9);
           albedo=mix(vec3(.095,.155,.151),vec3(.17,.24,.23),band);
@@ -547,6 +570,25 @@ export function registerShaders() {
         // Low reflected ceiling/lantern sheen, modulated by the moving normal.
         float glancing=pow(clamp(1.-dot(N,V),0.,1.),3.);
         col+=vec3(.018,.029,.028)+vec3(.078,.099,.107)*glancing;
+      }
+      if(uUtilityWater>2.5) {
+        float f=pow(1.-clamp(dot(N,V),0.,1.),2.65);
+        col+=mix(vec3(.019,.036,.068),vec3(.091,.122,.233),f);
+        vec2 q=vWorldPos.xz;
+        vec3 ray=reflect(-V,N);
+        for(int i=0;i<6;i++) {
+          vec3 lum=vec3(16.04,-23.9,-52.57); vec3 tone=vec3(.15,.60,1.0);
+          if(i==1||i==3||i==5) tone=vec3(.61,.29,1.0);
+          if(i==1) lum=vec3(23.04,-23.35,-67.47);
+          if(i==2) lum=vec3(31.04,-22.1,-54.22);
+          if(i==3) lum=vec3(33.04,-23.,-64.32);
+          if(i==4) lum=vec3(35.34,-22.0,-59.77);
+          if(i==5) lum=vec3(10.04,-24.3,-68.22);
+          vec3 dir=normalize(lum-vWorldPos);
+          float fan=pow(max(dot(ray,dir),0.),43.0);
+          float breakup=.80+.20*sin(q.x*12.3+q.y*17.5+uTime*2.4+1.5*sin(q.x*1.8-q.y*2.4));
+          col+=tone*fan*breakup*(.18+.27*f);
+        }
       }
       col = applyAtmosphere(col, vWorldPos, uCameraPos);
       gl_FragColor = vec4(col, 1.0);
@@ -1335,6 +1377,13 @@ export function registerShaders() {
     varying vec2 vUV;
     void main() {
       if (uClipY > 0.5 && vWorldPos.y < -0.5) discard;
+      // The exterior silhouette batch extends to abyss depth. The sealed
+      // annex and grotto do not see it: a distant ridge used to cut across
+      // the right-hand shore and appear as a solid wedge of blue fog.
+      vec3 eye=uCameraPos;
+      bool grottoApproach=eye.x>-23.31&&eye.x<1.10&&abs(eye.z+59.92)<2.48&&eye.y< -8.00;
+      bool grottoBasin=eye.x>=1.10&&eye.x<41.07&&abs(eye.z+59.92)<14.05&&eye.y< -19.0;
+      if(grottoApproach||grottoBasin) discard;
       // Glowing tiny distant amber window pinprick flag stored in alpha < 0.5
       if (vColor.a < 0.5) {
         gl_FragColor = vec4(vec3(1.21, .77, .30), 1.0);

@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { Scene } from '@babylonjs/core/scene.js';
+import '@babylonjs/core/Materials/standardMaterial.js';
 import { buildCounterweightTunnel } from '../src/world/buildCounterweightTunnel.js';
 import { buildCounterweight } from '../src/world/buildCounterweight.js';
 import { CW, counterweightPose } from '../src/world/counterweightState.js';
+import { GROTTO as G, LANDING_Y, LAKE_FLOOR } from '../src/world/grottoState.js';
 import { GeoBuilder } from '../src/utils/geoBuilder.js';
 import { getFloorHeight, getRoomPolygon, isPointInPolygon } from '../src/utils/archMath.js';
 
@@ -53,7 +55,7 @@ test('Brake moves carriage and bridge in opposite directions, only opens crossin
   try {
     const b=Object.fromEntries(['cwSumpJet','cwPipeBronze','cwPipeIron','cwCisternStone','cwSumpWater','cwGrate','cwServiceMasonry','cwWorkTraces','cwGuide','cwService','cwTunnel','cwRibs','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast'].map(k=>[k,new GeoBuilder(k,null)]));
     const supply={enabled:true};
-    const colliders=[], device=buildCounterweight(scene,b,{},colliders,[],supply);
+    const colliders=[], device=buildCounterweight(scene,b,{grottoSchist:scene.defaultMaterial},colliders,[],supply);
     const decals=b.cwWorkTraces.positions;
     const deckY=CW.Y_SHIFT-CW.DROP;
     assert.equal(decals.length,48,'four static quads share the work-trace material');
@@ -155,13 +157,67 @@ test('Brake moves carriage and bridge in opposite directions, only opens crossin
     assert.deepEqual(layer.move(pipeX,pipeZ,outside),[outside.posX,outside.posZ]);
     assert.equal(layer.zone(CW.X,CW.Z_SHIFT-48),'ТЕХНИЧЕСКИЕ ТОННЕЛИ');
 
+    // The original door can close from the service side; movement there
+    // remains available, but the closed threshold cannot be crossed.
+    const serviceTime=9+2*CW.SECONDS+2.10;
+    entry.activate({player:{x:CW.X,z:CW.END+CW.Z_SHIFT-2.95}});
+    device.update(serviceTime+.85);
+    assert.equal(hinge.rotation.y,0);
+    const side={posX:CW.X,posZ:CW.END+CW.Z_SHIFT-1.6};
+    assert.ok(layer.move(side.posX+.10,side.posZ,side)[0]>side.posX);
+    assert.equal(layer.move(side.posX,CW.END+CW.Z_SHIFT-.5,side)[1],side.posZ);
+    entry.activate();
+    device.update(serviceTime+1.70);
     ride.activate({player,controller});
-    device.update(9+3*CW.SECONDS+2.9);
+    device.update(9+3*CW.SECONDS+4.65);
     assert.equal(controller.movementLayer,null);
     assert.equal(gap.enabled,false);
     device.action.activate();
-    device.update(9+4*CW.SECONDS+3.8);
+    device.update(9+4*CW.SECONDS+5.55);
     assert.equal(bridge.position.y,-CW.DROP-CW.LIFT_TRAVEL);
     assert.ok(device.action.isEnabled());
+
+    let time=9+4*CW.SECONDS+5.55;
+    const door=device.actions.find(a=>a.id==='grotto-service-door');
+    const lift=device.actions.find(a=>a.id==='grotto-lift-travel');
+    const callLake=device.actions.find(a=>a.id==='grotto-lift-call-lake');
+    const c={posX:G.originX-1,posZ:G.originZ,movementLayer:layer};
+    const step=(dx,dz,n)=>{
+      for(let i=0;i<n;i++) [c.posX,c.posZ]=c.movementLayer.move(c.posX+dx,c.posZ+dz,c);
+    };
+    const ctx=()=>({controller:c,player:{x:c.posX,z:c.posZ}});
+    step(.05,0,36);
+    assert.ok(c.posX<G.originX);
+    door.activate(ctx());device.update(time+=1);
+    step(.05,0,60);
+    assert.ok(c.posX>G.originX+2);
+    door.activate(ctx());device.update(time+=1);
+    step(-.05,0,90);
+    assert.ok(c.posX>=G.originX,'locked door keeps the sides separate');
+    step(.05,0,28);
+    door.activate(ctx());device.update(time+=1);
+    step(.05,0,410);
+    assert.ok(c.posX>G.originX+21&&c.posX<G.originX+23.60);
+    assert.equal(layer.floor(c.posX),LANDING_Y);
+    assert.ok(lift.isEnabled(ctx().player));lift.activate(ctx());
+    assert.equal(c.movementLayer.riding,true);
+    device.update(time+=4.7);
+    assert.ok(c.movementLayer.floor()<LANDING_Y&&c.movementLayer.floor()>LAKE_FLOOR);
+    device.update(time+=5.3);
+    assert.equal(c.movementLayer.floor(),LAKE_FLOOR);
+    step(.05,0,455);
+    assert.ok(c.posX>G.originX+44&&c.posX<G.originX+47.38,`shore x=${c.posX-G.originX}`);
+    step(.05,0,110);
+    assert.ok(c.posX<G.originX+47.38,'cannot step off the platform into the lake');
+    step(-.05,0,488);
+    assert.ok(lift.isEnabled(ctx().player));lift.activate(ctx());
+    device.update(time+=10);
+    assert.equal(c.movementLayer,layer);
+    assert.equal(layer.floor(c.posX),LANDING_Y);
+    assert.ok(callLake.isEnabled());
+    callLake.activate();device.update(time+=10);
+    const absent={posX:G.originX+19.67,posZ:G.originZ};
+    assert.equal(layer.move(absent.posX+.30,absent.posZ,absent)[0],absent.posX,'empty upper shaft is blocked');
+
   } finally { scene.dispose(); e.dispose(); }
 });

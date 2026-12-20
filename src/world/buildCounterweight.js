@@ -1,3 +1,4 @@
+import { buildCrystalGrotto } from './buildCrystalGrotto.js';
 import { buildCounterweightService, serviceWalkable, servicePipeClear, SERVICE } from './counterweightService.js';
 import { addCounterweightDecals } from './counterweightDecals.js';
 import { buildCounterweightProps } from './counterweightProps.js';
@@ -368,17 +369,18 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns,waterSupply={
   for(let i=startLamp;i<lanterns.length;i++) { lanterns[i][1]+=C.Y_SHIFT;lanterns[i][2]+=C.Z_SHIFT; }
   for(const l of lightDefs) { l.y+=C.Y_SHIFT;l.z+=C.Z_SHIFT; }
   buildCounterweightTunnel(b,colliders,lamp);
-  let now=0, atTop=false, trip=null, rider=null, sound=null, beat=0, doorStart=null;
+  let now=0, atTop=false, trip=null, rider=null, sound=null, beat=0, doorStart=null, doorOpen=false, wasOpened=false;
   let bridgeY=wellDeck, gate=0;
   const closeTime=.64, openTime=.55;
   const zWorld=zBridge+C.Z_SHIFT, rearWorld=rear+C.Z_SHIFT;
   const beats=[.04,.85,1.95,3.12,4.26,5.36,6.45,C.SECONDS];
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+  const grotto=mats.grottoSchist?buildCrystalGrotto(scene,mats,addLight,()=>lowerLayer):null;
   const lowerLayer={
-    floor:()=>wellDeck+C.Y_SHIFT,
-    zone:(_x,z)=>z<END+C.Z_SHIFT-.96 ? 'ТЕХНИЧЕСКИЕ ТОННЕЛИ' : 'ПАЛАТА ПРОТИВОВЕСОВ · СЛУЖЕБНЫЙ ЯРУС',
+    floor:(x)=>grotto&&Number.isFinite(x)?grotto.upperFloor(x):wellDeck+C.Y_SHIFT,
+    zone:(x,z)=>grotto?.isUpperPosition(x,z)?'ГРОТ ПРЕЛОМЛЕНИЙ · ВЕРХНИЙ ПОДХОД':z<END+C.Z_SHIFT-.96 ? 'ТЕХНИЧЕСКИЕ ТОННЕЛИ' : 'ПАЛАТА ПРОТИВОВЕСОВ · СЛУЖЕБНЫЙ ЯРУС',
     crouchLimit(x,z) {
-      if(z>=END+C.Z_SHIFT+.28) return 0;
+      if(z>=END+C.Z_SHIFT+.28 || grotto?.isUpperPosition(x,z)) return 0;
       return servicePipeClear(x-X,z-C.Z_SHIFT,.28,1.80) ? 0 : .82;
     },
     move(x,z,c) {
@@ -386,10 +388,17 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns,waterSupply={
       // At the lower level 2D upper-stair colliders are on a different floor.
       // The berth itself stays accessible even when the platform is away.
       const threshold=END+C.Z_SHIFT+r;
-      if(doorStart!==null && now-doorStart>=.78 && (z<threshold || c.posZ<threshold)) {
-        const allowed=(px,pz)=>pz>=threshold
+      if(grotto&&(grotto.isUpperPosition(c.posX,c.posZ)||grotto.enters(x,z))) return grotto.upperMove(x,z,c);
+      // A closed door separates the two sides, but does not freeze the player
+      // who closed it from inside the service loop.
+      const onServiceSide=c.posZ<END+C.Z_SHIFT-.47;
+      if((onServiceSide||doorOpen&&now-doorStart>=.78) && (z<threshold || c.posZ<threshold)) {
+        const allowed=(px,pz)=>{
+          if(onServiceSide&&(!doorOpen||now-doorStart<.78)&&pz>END+C.Z_SHIFT-.47-r) return false;
+          return pz>=threshold
           ? Math.abs(px-X)<INNER-r
           : serviceWalkable(px-X,pz-C.Z_SHIFT,r,1.80-(c.crouchDrop??0));
+        };
         if(allowed(x,z)) return [x,z];
         if(allowed(c.posX,z)) return [c.posX,z];
         if(allowed(x,c.posZ)) return [x,c.posZ];
@@ -427,12 +436,22 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns,waterSupply={
   const call={id:'counterweight_lower_call',x:X-2.72,y:wellDeck+C.Y_SHIFT+1.035,z:END+C.Z_SHIFT+.43,
     radius:1.65,maxDy:.83,prompt:'ВЫЗВАТЬ ПОДЪЁМНИК ВНИЗ',isEnabled:()=>atTop&&!trip,activate:ctx=>{if(atTop)begin(ctx);}};
   const serviceEntry={id:'counterweight_service_entry',x:X,z:END+C.Z_SHIFT-.17,
-    y:wellDeck+C.Y_SHIFT+1.18,radius:1.75,maxDy:1.05,prompt:'ОТКРЫТЬ СЛУЖЕБНЫЙ ВХОД',
-    isEnabled:()=>doorStart===null,activate:()=>{if(doorStart===null) doorStart=now;}};
+    y:wellDeck+C.Y_SHIFT+1.18,radius:2.50,maxDy:1.05,minDot:.64,
+    prompt:()=>doorOpen?'ЗАКРЫТЬ СЛУЖЕБНЫЙ ВХОД':'ОТКРЫТЬ СЛУЖЕБНЫЙ ВХОД',
+    isEnabled:()=>doorStart===null||now-doorStart>=.78,
+    activate(ctx){
+      if(!this.isEnabled()) return;
+      const p=ctx?.player;
+      if(p&&doorOpen&&p.z<doorFace+C.Z_SHIFT+.32&&Math.hypot(p.x-(X-.915),p.z-(doorFace+C.Z_SHIFT))<2.13) {
+        ctx?.toast?.('ОТОЙДИТЕ ОТ СТВОРКИ');return;
+      }
+      doorOpen=!doorOpen;wasOpened=true;doorStart=now;
+      ctx?.audio?.playCounterweight?.('release');
+    }};
   const waterValve={id:'counterweight_water_main',x:X+master.x,z:master.z+C.Z_SHIFT,
     y:wellDeck+C.Y_SHIFT+master.y,radius:1.60,maxDy:1.26,minDot3D:.66,
     prompt:()=>waterSupply.enabled?'ПЕРЕКРЫТЬ ВОДУ':'ОТКРЫТЬ ПОДАЧУ ВОДЫ',
-    isEnabled:()=>doorStart!==null,activate:()=>{if(doorStart!==null) waterSupply.enabled=!waterSupply.enabled;}};
+    isEnabled:()=>wasOpened,activate:()=>{if(wasOpened) waterSupply.enabled=!waterSupply.enabled;}};
   function update(time) {
     const dt=Math.max(0,Math.min(time-now,.1));
     wheelAngle+=((waterSupply.enabled?0:Math.PI*1.5)-wheelAngle)*(1-Math.exp(-5*dt));
@@ -440,8 +459,9 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns,waterSupply={
     now=time;
     if(doorStart!==null) {
       const t=clamp((now-doorStart)/.78,0,1);
-      serviceDoor.rotation.y=1.49*t*t*(3-2*t);
+      serviceDoor.rotation.y=1.49*(doorOpen?t*t*(3-2*t):1-t*t*(3-2*t));
     }
+    grotto?.update(time);
     let pose=counterweightPose(atTop?C.SECONDS:0);
     gate=atTop?1:0;
     if(trip) {
@@ -476,5 +496,5 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns,waterSupply={
     gap.enabled=!atTop||!!trip;
   }
   update(0);
-  return {action,actions:[action,board,call,serviceEntry,waterValve],update,lightDefs,stats};
+  return {action,actions:[action,board,call,serviceEntry,waterValve,...(grotto?.actions??[])],update,lightDefs,stats,grottoStats:grotto?.stats};
 }

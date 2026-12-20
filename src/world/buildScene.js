@@ -320,6 +320,7 @@ export function buildCastleScene(scene) {
     return scriptoriumEvents;
   }
 
+  const grottoStats=counterweight.grottoStats;
   return {
     matLib,
     waterSupply,
@@ -331,11 +332,11 @@ export function buildCastleScene(scene) {
     scriptorium,
     update,
     stats: {
-      drawCalls: Object.keys(meshes).length + lighting.chandeliers.length * 6 + 12 + scriptorium.stats.dynamicDrawCalls + counterweight.stats.dynamicDrawCalls,
-      staticTriangles: totalTris,
-      staticVertices: totalVerts,
-      dynamicTriangles: scriptorium.stats.dynamicTriangles + counterweight.stats.dynamicTriangles,
-      dynamicDrawCalls: scriptorium.stats.dynamicDrawCalls + counterweight.stats.dynamicDrawCalls,
+      drawCalls: (grottoStats?.drawCalls??0) + (grottoStats?.dynamicDrawCalls??0) + Object.keys(meshes).length + lighting.chandeliers.length * 6 + 12 + scriptorium.stats.dynamicDrawCalls + counterweight.stats.dynamicDrawCalls,
+      staticTriangles: totalTris+(grottoStats?.triangles??0),
+      staticVertices: totalVerts+(grottoStats?.vertices??0),
+      dynamicTriangles: scriptorium.stats.dynamicTriangles + counterweight.stats.dynamicTriangles+(grottoStats?.dynamicTriangles??0),
+      dynamicDrawCalls: scriptorium.stats.dynamicDrawCalls + counterweight.stats.dynamicDrawCalls+(grottoStats?.dynamicDrawCalls??0),
       candles: candleSpots.length + 18 + 8 + 8 + 72 + lighting.floatingCandles.length,
     },
   };

@@ -1,3 +1,4 @@
+import { GROTTO } from './grottoState.js';
 import { roundedPipePath, pipeSeatAtX } from './utilityPipeGeometry.js';
 // Non-overlapping cells are derived from this union. The two open ends weld
 // to the original valve bay: one east of the hatch, one behind the bend.
@@ -30,7 +31,7 @@ export const inRect=(x,z,[a,b,c,d])=>x>=a && x<=b && z>=c && z<=d;
 
 export function utilityCells(r=UTILITY.rooms, hatch=null) {
   const xs=[...new Set([...r.flatMap(p=>p.slice(0,2)),UTILITY.basin[0],UTILITY.basin[1],...(hatch?.slice(0,2)??[])])].sort((a,b)=>a-b);
-  const zs=[...new Set([...r.flatMap(p=>p.slice(2)),-47.46,UTILITY.basin[2],UTILITY.basin[3],...(hatch?.slice(2)??[])])].sort((a,b)=>a-b);
+  const zs=[...new Set([...r.flatMap(p=>p.slice(2)),-47.46,UTILITY.basin[2],UTILITY.basin[3],GROTTO.z-GROTTO.half,GROTTO.z+GROTTO.half,...(hatch?.slice(2)??[])])].sort((a,b)=>a-b);
   const cells=[];
   const is=(i,j)=>i>=0&&j>=0&&i<xs.length-1&&j<zs.length-1&&r.some(q=>inRect((xs[i]+xs[i+1])/2,(zs[j]+zs[j+1])/2,q));
   for(let i=0;i<xs.length-1;i++) for(let j=0;j<zs.length-1;j++) {
@@ -58,7 +59,10 @@ export function buildServiceShell(b,X,floor,rooms,hatch,entryZ) {
     if(!cell.hatch) (depth?cistern:stone).addQuad(P(a,-depth,c),P(d,-depth,c),P(d,-depth,e),P(a,-depth,e),[0,1,0]);
     masonry.addQuad(P(a,roof,c),P(d,roof,c),P(d,roof,e),P(a,roof,e),[0,-1,0]);
     if(cell.west) face([a,c],[a,e],[1,0,0]);
-    if(cell.east) face([d,c],[d,e],[-1,0,0]);
+    if(cell.east) {
+      const door=d===GROTTO.wall&&c>=GROTTO.z-GROTTO.half-1e-6&&e<=GROTTO.z+GROTTO.half+1e-6;
+      face([d,c],[d,e],[-1,0,0],door?2.75:0);
+    }
     if(cell.south) face([a,c],[d,c],[0,0,1]);
     // The chamber already owns the face at the entry, including its jamb.
     if(cell.north&&e!==entryZ) face([a,e],[d,e],[0,0,-1]);

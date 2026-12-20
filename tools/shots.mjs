@@ -53,6 +53,11 @@ const VIEWPOINTS = [
   { slug: '92-service-cistern-jamb-north', pos: [-34.38,-9.43,-61.84], target: [-35.36,-9.46,-62.60], torch: true },
   { slug: '93-service-cistern-jamb-east', pos: [-33.55,-9.43,-63.10], target: [-35.36,-9.44,-62.60], torch: true },
   { slug: '95-service-cistern-crouched-rim', pos: [-32.95,-10.23,-62.87], target: [-33.09,-11.15,-64.57], torch: true },
+  { slug: '97-grotto-service-door', pos: [-25.54,-9.44,-59.89], target: [-22.99,-9.58,-59.89], torch: true },
+  { slug: '98-grotto-lift-room', pos: [-7.28,-12.65,-59.74], target: [-1.44,-12.28,-59.95], grotto: true },
+  { slug: '99-grotto-silver-lake', pos: [4.80,-24.63,-61.12], target: [27.90,-24.13,-59.40], grotto: true },
+  { slug: '101-grotto-lift-to-lake', pos: [3.95,-24.64,-60.22], target: [28.60,-23.40,-59.60], lower: true, service: true, grottoCycle: true },
+  { slug: '100-grotto-observatory', pos: [16.65,-24.64,-59.92], target: [27.89,-23.62,-59.77], grotto: true },
   { slug: '96-cloister-hook-seated', pos: [-14.58,1.59,-21.26], target: [-15.288,1.43,-22.20], wellAttach: true, torch: true },
   { slug: '94-service-wall-lantern', pos: [-31.31,-9.45,-59.89], target: [-31.86,-9.10,-58.96] },
   { slug: '91-service-flanged-return', pos: [-45.95,-9.60,-71.19], target: [-47.16,-9.96,-72.68], torch: true },
@@ -168,7 +173,7 @@ async function main() {
   const outDir = path.resolve(args.out);
   fs.mkdirSync(outDir, { recursive: true });
 
-  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.encounter && !v.docked && !v.lower && !v.torch && !v.wellCycle && !v.wellAttach && !v.service && v.slug !== '31-armillary');
+  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.encounter && !v.docked && !v.lower && !v.torch && !v.wellCycle && !v.wellAttach && !v.grotto && !v.service && v.slug !== '31-armillary');
   if (viewpoints.length === 0) {
     console.error('No viewpoints match --only filter.');
     process.exit(2);
@@ -330,7 +335,10 @@ async function main() {
           if(Math.hypot(c.posX-origin[0],c.posZ-origin[1])>.08) throw new Error('Service loop cannot return to the valve bay');
         });
         console.log('Opened service door with E and completed the pressure / return gallery loop.');
-        await page.evaluate(()=>window.__CM_DEBUG__.pose([-41.75,-9.41,-60.90],[-41.66,-9.34,-61.75]));
+        await page.evaluate(()=>{
+          const d=window.__CM_DEBUG__,c=d.controller,l=c.movementLayer;
+          d.pose([-41.75,-9.41,-60.90],[-41.66,-9.34,-61.75]); c.movementLayer=l;
+        });
         await page.waitForFunction(()=>document.body.innerText.includes('ПЕРЕКРЫТЬ ВОДУ'),{timeout:25000});
         await page.keyboard.press('e');
         await page.waitForFunction(()=>{
@@ -346,6 +354,35 @@ async function main() {
             world.meshes.cwSumpJet.isEnabled() && camera.getScene().getMeshByName('cloisterWellWater').isEnabled();
         },{timeout:25000});
         console.log('The master valve shut off both streams and the well surface, then restored them with E.');
+      }
+      if(vp.grottoCycle) {
+        await page.evaluate(()=>{
+          const d=window.__CM_DEBUG__, c=d.controller, l=c.movementLayer;
+          d.pose([-46.16,-9.44,-60.10],[-23,-9.44,-59.92]); c.movementLayer=l;
+          const walk=(dx,dz,n)=>{for(let i=0;i<n;i++) [c.posX,c.posZ]=l.move(c.posX+dx,c.posZ+dz,c);};
+          walk(.08,0,270);walk(0,.06,3);
+          c._applyCamera(0,0);
+          if(c.posX<-24.65) throw new Error('The utility loop did not reach the grotto door');
+        });
+        await page.waitForFunction(()=>document.body.innerText.includes('ОТКРЫТЬ ДВЕРЬ В ГРОТ'),{timeout:45000});
+        await page.keyboard.press('e');
+        await page.waitForFunction(()=>document.body.innerText.includes('ЗАКРЫТЬ ДВЕРЬ В ГРОТ'),{timeout:45000});
+        await page.evaluate(()=>{
+          const d=window.__CM_DEBUG__,c=d.controller,l=c.movementLayer;
+          for(let i=0;i<460;i++) [c.posX,c.posZ]=l.move(c.posX+.055,c.posZ,c);
+          if(c.posX< -2.5 || c.posX> .75) throw new Error('Could not walk through the door and down to the grotto lift');
+          if(l.floor(c.posX)>-14.30) throw new Error('Ramp did not change the floor height');
+          d.pose([-.92,-12.68,-59.92],[.14,-13.06,-61.02]); c.movementLayer=l;
+        });
+        await page.waitForFunction(()=>document.body.innerText.includes('СПУСТИТЬСЯ К ОЗЕРУ'),{timeout:45000});
+        await page.keyboard.press('e');
+        await page.waitForFunction(()=>window.__CM_DEBUG__.controller.movementLayer?.zone().includes('СЕРЕБРЯНОЕ ОЗЕРО'),{timeout:65000});
+        await page.evaluate(()=>{
+          const d=window.__CM_DEBUG__,c=d.controller,l=c.movementLayer;
+          for(let i=0;i<70;i++) [c.posX,c.posZ]=l.move(c.posX+.075,c.posZ,c);
+          if(c.posX<3) throw new Error('Could not leave the lower lift landing');
+        });
+        console.log('Opened the new door with E, walked the ramp, and rode the lift to the lake.');
       }
       await page.evaluate((p, t) => window.__CM_DEBUG__.pose(p, t), vp.pos, vp.target);
       if(vp.wellCycle || vp.wellAttach) {

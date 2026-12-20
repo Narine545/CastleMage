@@ -392,7 +392,7 @@ export class WalkController {
 
     // Silky smooth step-up onto the 3 chamfered dais steps
     const targetFloor = getFloorHeight(this.posX, this.posZ);
-    if(layer) this.floorY=layer.floor();
+    if(layer) this.floorY=(this.movementLayer??layer).floor(this.posX,this.posZ);
     else this.floorY += (targetFloor - this.floorY) * (1.0 - Math.exp(-12.0 * dt));
 
     // Gentle organic head-bob + stone footstep trigger
