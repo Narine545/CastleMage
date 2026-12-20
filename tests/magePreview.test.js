@@ -52,11 +52,11 @@ test('Tarin uses directional, idle and dialogue poses and faces the conservatory
       assert.equal(mesh.material.name,`tarin-${pose}`);
     }
     line=0;
-    for(const [time,pose] of [[8.4,'glance'],[16.4,'rest'],[23.4,'hair'],[28,'idle']]) {
+    for(const [time,pose] of [[8.4,'glance'],[16.4,'rest'],[23.4,'hair'],[28,'idle'],[31,'staffStudy']]) {
       npc.update(time,front);assert.equal(mesh.material.name,`tarin-${pose}`);
     }
     open=true;
-    for(const [index,pose] of [[0,'idle'],[1,'talk'],[2,'think'],[3,'explain']]) {
+    for(const [index,pose] of [[0,'idle'],[1,'talk'],[2,'think'],[3,'explain'],[4,'secret'],[5,'point']]) {
       line=index;npc.update(8.4,{x,z:z-2});
       assert.equal(mesh.material.name,`tarin-${pose}`,'faces player even from behind throughout dialogue');
     }
