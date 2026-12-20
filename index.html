@@ -78,6 +78,7 @@
           <label class="graphics-option"><input id="opt-contact-ao" type="checkbox" /> Контактное затенение (AO)</label>
           <label class="graphics-option"><input id="opt-cloud-shadows" type="checkbox" /> Тени облаков</label>
           <label class="graphics-option"><input id="opt-fps" type="checkbox" /> Показывать FPS</label>
+          <button id="world-map-open" class="btn-chip" type="button" aria-haspopup="dialog">КАРТА ЗАМКА</button>
         </div>
         <button id="graphics-btn" class="btn-chip btn-chip-icon" type="button" aria-expanded="false" aria-controls="graphics-panel" aria-label="Настройки графики" title="Настройки графики">⚙</button>
       </div>
@@ -117,6 +118,15 @@
     <button id="boot-retry" type="button" class="btn-chip" hidden>ПОВТОРИТЬ ЗАГРУЗКУ</button>
   </div>
 
+  <dialog id="world-map" aria-labelledby="world-map-title">
+    <header><h2 id="world-map-title">Карта замка</h2><form method="dialog"><button class="btn-chip" type="submit">Закрыть</button></form></header>
+    <label>Уровень <select id="world-map-level" autofocus></select></label>
+    <p>Север сверху · отметки пола в метрах · карта раскрывает скрытые зоны</p>
+    <div class="world-map-content">
+      <img id="world-map-plan" alt="" />
+      <ol id="world-map-legend" aria-label="Обозначения на карте"></ol>
+    </div>
+  </dialog>
   <script>
     const bootVeil = document.getElementById('loading');
     const bootRetry = document.getElementById('boot-retry');

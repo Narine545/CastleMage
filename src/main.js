@@ -1,3 +1,4 @@
+import { bindWorldMap } from './ui/worldMap.js';
 import { Color4 } from '@babylonjs/core/Maths/math.color.js';
 import { Engine } from '@babylonjs/core/Engines/engine.js';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js';
@@ -269,6 +270,7 @@ function boot() {
     }
     controller.setEnabled(playing && !activeLore && !open);
   }
+  const worldMap = bindWorldMap();
   graphicsBtn.addEventListener('click',()=>setGraphicsPanel(graphicsPanel.hidden));
   graphicsPanel.addEventListener('pointerdown',e=>e.stopPropagation());
 
@@ -301,6 +303,7 @@ function boot() {
   loreClose.addEventListener('click', closeLore);
 
   window.addEventListener('keydown', (e) => {
+    if(worldMap.open) return;
     if(!graphicsPanel.hidden) {
       if(e.code==='Escape') { setGraphicsPanel(false); graphicsBtn.focus(); }
       return;

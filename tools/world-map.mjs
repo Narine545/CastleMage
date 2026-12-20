@@ -1,0 +1,82 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { LOCATIONS, LEVELS } from '../src/world/locationRegistry.js';
+import { buildHall } from '../src/world/buildHall.js';
+import { GeoBuilder } from '../src/utils/geoBuilder.js';
+
+const check = process.argv.includes('--check');
+function output(path, text) {
+  const file = new URL(`../docs/${path}`, import.meta.url);
+  if (!check) writeFileSync(file, text);
+  else if (readFileSync(file, 'utf8') !== text) {
+    console.error(`Stale: docs/${path}`);
+    process.exitCode = 1;
+  }
+}
+const n = x => x.toFixed(2);
+const bounds = points => {
+  const x = points.map(p => p[0]), z = points.map(p => p[1]);
+  return [Math.min(...x), Math.max(...x), Math.min(...z), Math.max(...z)];
+};
+const ids = new Set();
+for (const r of LOCATIONS) {
+  if (ids.has(r.id) || !LEVELS[r.level] || !r.outline.length ||
+      r.outline.some(p => p.length < 3 || p.flat().some(v => !Number.isFinite(v))) ||
+      !r.floor.every(Number.isFinite) || r.floor[0] > r.floor[1] ||
+      (r.top !== null && (!Number.isFinite(r.top) || r.top < r.floor[1]))) throw Error(`Invalid location: ${r.id}`);
+  ids.add(r.id);
+}
+const esc = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+const registry = ['# Реестр локаций', '', 'Сгенерировано: `npm run world:map`. Редактировать [источник](../src/world/locationRegistry.js), не таблицу.', '', 'X/Z — интервалы проектного контура; ΔX × ΔZ — его габарит, а не площадь. Y пола — диапазон уровней; верх — максимальная отметка, не сплошной потолок. «—» означает открытое пространство или отсутствие измеренного потолка.', ''];
+if (!check) mkdirSync(new URL('../docs/maps/',import.meta.url),{recursive:true});
+for (const [level,title] of Object.entries(LEVELS)) {
+  const rooms = LOCATIONS.filter(r => r.level === level);
+  const [x0,x1,z0,z1] = bounds(rooms.flatMap(r=>r.outline.flat()));
+  const grid = level === 'outside' ? 25 : 5;
+  const lines = [];
+  for (let x=Math.ceil(x0/grid)*grid; x<=x1; x+=grid) lines.push(`<path d="M ${x} ${-z0} V ${-z1}"/>`);
+  for (let z=Math.ceil(z0/grid)*grid; z<=z1; z+=grid) lines.push(`<path d="M ${x0} ${-z} H ${x1}"/>`);
+  const shapes = rooms.map((r,i)=>{
+    const [a,b,c,d]=bounds(r.outline[0]);
+    return `<g><title>${esc(`${i+1}. ${r.name} · Y ${r.floor.map(n).join('…')}`)}</title>${r.outline.map(p=>`<polygon points="${p.map(([x,z])=>`${n(x)},${n(-z)}`).join(' ')}" fill="${r.kind==='space'?'#6293ad':r.kind==='feature'?'#b392d8':'none'}" fill-opacity=".30" stroke="#afc7d9" stroke-width=".17"/>`).join('')}<text x="${n((a+b)/2)}" y="${n(r.id.startsWith('ridge-')?-d:-(c+d)/2)}">${i+1}</text></g>`;
+  });
+  const m=grid*1.4;
+  output(`maps/${level}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(x0-m)} ${n(-z1-m)} ${n(x1-x0+2*m)} ${n(z1-z0+2*m)}" width="960" role="img">
+<title>${title}</title><rect x="${n(x0-m)}" y="${n(-z1-m)}" width="${n(x1-x0+2*m)}" height="${n(z1-z0+2*m)}" fill="#142131"/>
+<g stroke="#39516a" stroke-width=".12">${lines.join('')}</g>
+<g font-family="sans-serif" font-size="${grid*.32}" text-anchor="middle" dominant-baseline="central" fill="#fff">${shapes.join('\n')}</g>
+<text x="${n(x0)}" y="${n(-z1-grid*.5)}" fill="#fff" font-family="sans-serif" font-size="${grid*.36}">N ↑ (+Z) · E → (+X) · ${grid} m</text></svg>\n`);
+  registry.push(`## ${title}`,'',`[План](maps/${level}.svg)`,'','| № | Локация / ID | X | Z | ΔX × ΔZ | Y пола | Верх Y | Источник |','|---:|---|---:|---:|---:|---:|---:|---|');
+  rooms.forEach((r,i)=>{
+    const [a,b,c,d]=bounds(r.outline.flat());
+    registry.push(`| ${i+1} | ${r.name} / \`${r.id}\` | ${n(a)}…${n(b)} | ${n(c)}…${n(d)} | ${n(b-a)} × ${n(d-c)} | ${r.floor.map(n).filter((v,i,a)=>i===0||v!==a[0]).join('…')} | ${r.top===null?'—':n(r.top)} | ${r.source} |`);
+  });
+  registry.push('');
+}
+output('maps/legend.json', JSON.stringify(Object.fromEntries(Object.entries(LEVELS).map(([id,title])=>[id,{
+  title, places: LOCATIONS.filter(r=>r.level===id).map(({id,name,floor})=>({id,name,floor})),
+}])),null,2)+'\n');
+output('LOCATION_REGISTRY.md', registry.join('\n'));
+
+// Conservative broad phase: separate outline components, constant Y envelope.
+function overlaps(a,b) {
+  if (Math.min(a.top??a.floor[1],b.top??b.floor[1])-Math.max(a.floor[0],b.floor[0]) <= .02) return false;
+  return a.outline.some(pa=>b.outline.some(pb=>{
+    const [x0,x1,z0,z1]=bounds(pa), [u0,u1,v0,v1]=bounds(pb);
+    return Math.min(x1,u1)-Math.max(x0,u0)>.02 && Math.min(z1,v1)-Math.max(z0,v0)>.02;
+  }));
+}
+const pairs=[];
+const spaces=LOCATIONS.filter(r=>r.kind==='space');
+for (const [i,a] of spaces.entries()) for (const b of spaces.slice(i+1)) if (overlaps(a,b)) pairs.push(`- \`${a.id}\` ↔ \`${b.id}\``);
+
+// Use the actual glazing dimensions returned by the geometry builder. Scan a
+// conservative prism outwards, not a ray through the centre of the window alone.
+const builder = new Proxy({}, {get:(target,key)=>target[key]??=new GeoBuilder(String(key))});
+const {windows}=buildHall(builder,[]);
+const apertures=windows.map(({center,inward,right,winHalfW,sillY,topY},i)=>{
+  const [x,,z]=center;
+  const poly=[...[-1,1].flatMap(s=>[.8,12].map(d=>[x+s*right[0]*winHalfW-inward[0]*d,z+s*right[2]*winHalfW-inward[2]*d]))];
+  const candidates=LOCATIONS.filter(r=>!['apse','nave','mezzanine'].includes(r.id)&&!r.id.startsWith('ridge-')&&overlaps({outline:[poly],floor:[sillY,sillY],top:topY},r));
+  return `| ${i+1} | ${n(x)}, ${n(z)} | ${n(sillY)}…${n(topY)} | ${candidates.map(r=>'`'+r.id+'`').join(', ')||'—'} |`;
+});
+output('maps/REVIEW.md', `# Проверка пространственных конфликтов\n\nСгенерировано: \`npm run world:map\`. Это список кандидатов, не вердикт: пересекаются габариты компонентов по X/Z и диапазоны Y (допуск 2 см). Плоские открытые площадки, декорации и вложенные элементы исключены из проверки пар, но видны на планах. Наклонные полы и своды проверяйте по мешам.\n\n## Помещения\n\n${pairs.join('\n')||'Нет кандидатов.'}\n\n## Окна нефа и апсиды\n\nГабарит зоны от 0,8 до 12 м наружу от центра остекления. Проверка не моделирует толщину стен, грунт и форму арки. Другие окна и крыши пока требуют ручного разреза.\n\n| № | X, Z | Y | Кандидаты |\n|---:|---:|---:|---|\n${apertures.join('\n')}\n`);

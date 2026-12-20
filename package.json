@@ -4,11 +4,13 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test tests/*.test.js",
+    "test": "npm run world:check && node --test tests/*.test.js",
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --strictPort",
-    "shots": "node tools/shots.mjs"
+    "shots": "node tools/shots.mjs",
+    "world:map": "node tools/world-map.mjs",
+    "world:check": "node tools/world-map.mjs --check"
   },
   "repository": {
     "type": "git",

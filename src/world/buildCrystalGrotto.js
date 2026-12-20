@@ -20,13 +20,13 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   for(let j=0;j<8;j++) {
     const xs=[0,2.6,5.4,8,10.4,12.8,15,17.6,20];
     const a=xs[j],b=xs[j+1],ya=G.entryY+upperHeight(a),yb=G.entryY+upperHeight(b);
-    const w=j<6?width:2.45, h=j<6?3.12:4.30;
+    const w=j<6?width:G.landingHalf, h=j<6?3.12:4.30;
     Q(stone,[a,ya,-w],[b,yb,-w],[b,yb,w],[a,ya,w],[0,1,0]);
     Q(j<3?entry:rock,[a,ya+h,-w],[b,yb+h,-w],[b,yb+h,w],[a,ya+h,w],[0,-1,0]);
     for(const s of [-1,1]) Q(j<3?entry:rock,[a,ya,s*w],[b,yb,s*w],[b,yb+h,s*w],[a,ya+h,s*w],[0,0,-s]);
   }
   for(const s of [-1,1]) {
-    Q(stone,[15,LANDING_Y,s*width],[15,LANDING_Y,s*2.45],[15,LANDING_Y+4.3,s*2.45],[15,LANDING_Y+4.3,s*width],[1,0,0]);
+    Q(stone,[15,LANDING_Y,s*width],[15,LANDING_Y,s*G.landingHalf],[15,LANDING_Y+4.3,s*G.landingHalf],[15,LANDING_Y+4.3,s*width],[1,0,0]);
   }
   Q(rock,[15,LANDING_Y+3.12,-width],[15,LANDING_Y+3.12,width],[15,LANDING_Y+4.3,width],[15,LANDING_Y+4.3,-width],[1,0,0]);
   for(const x of [2.4,5.4,8.1,11.4,14.6]) {
@@ -75,7 +75,7 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   const top=LANDING_Y,low=LAKE_FLOOR,ceiling=top+4.3;
   for(const s of [-1,1]) {
     Q(rock,[20,low,s*1.55],[24,low,s*1.55],[24,ceiling,s*1.55],[20,ceiling,s*1.55],[0,0,-s]);
-    Q(rock,[20,top,s*1.55],[20,top,s*2.45],[20,ceiling,s*2.45],[20,ceiling,s*1.55],[-1,0,0]);
+    Q(rock,[20,top,s*1.55],[20,top,s*G.landingHalf],[20,ceiling,s*G.landingHalf],[20,ceiling,s*1.55],[-1,0,0]);
     box(iron,21.96,(low+ceiling)/2,s*1.43,.16,ceiling-low,.14,1.15,.01);
     for(let k=0;k<7;k++) box(brass,21.96,low+1.1+k*2,s*1.43,.27,.096,.24,.52,.01);
   }

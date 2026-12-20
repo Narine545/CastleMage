@@ -628,3 +628,24 @@ body.has-target .reticle {
   font-variant-numeric: tabular-nums;
 }
 .fps-counter[hidden] { display: none; }
+
+#world-map {
+  box-sizing: border-box;
+  width: min(940px, 94vw);
+  max-height: 90dvh;
+  padding: 18px;
+  color: #e4edf6;
+  background: #101a29;
+  border: 1px solid #a78c67;
+  font: 14px/1.45 var(--sans);
+  overflow: auto;
+}
+#world-map::backdrop { background: #070b14c9; }
+#world-map header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#world-map h2 { margin: 0 0 10px; }
+#world-map-level { max-width: 100%; color: inherit; background: #21334a; padding: 5px; }
+.world-map-content { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+#world-map-plan { width: 100%; height: auto; }
+#world-map-legend { margin: 0; padding-left: 26px; }
+#world-map-legend li { margin-bottom: .4em; }
+@media (max-width: 640px) { .world-map-content { grid-template-columns: 1fr; } }

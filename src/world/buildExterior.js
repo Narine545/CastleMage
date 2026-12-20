@@ -1,3 +1,4 @@
+import { EXTERIOR_TOWERS, EXTERIOR_RIDGES } from './exteriorState.js';
 import { createRng } from '../utils/rng.js';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
@@ -133,25 +134,11 @@ export function buildExterior(scene, mats) {
   // Keep central North line-of-sight (x ~ 0..6, z ~ 40) open AND keep the East Viaduct & Observatory corridor
   // (x in [14, 48], z in [-21, -3]) wide open over the abyssal moonlit chasm!
   // All tower drums start deep in the abyss (baseY = -48) and rise past their glowing window height below the cone eaves!
-  addCastleTower(towers,roofs, 34, 18, -48, 3.8, 61, 18, [[8.8, Math.PI * 1.18]]); // The lone glowing amber window referenced in telescope lore!
-  addCastleTower(towers,roofs, 48, 22, -48, 2.9, 55, 16, []);
-  addCastleTower(towers,roofs, 64, -22, -48, 4.4, 64, 22, [[11.5, Math.PI * 0.92]]);
-  addCastleTower(towers,roofs, 58, 34, -48, 5.2, 68, 25, [[14.8, Math.PI * 1.25]]);
+  for(const tower of EXTERIOR_TOWERS.slice(0,4)) addCastleTower(towers,roofs,...tower);
   // Distant curtain wall & peaked gable roof far beyond the Observatory chasm
   towers.setTint(0.8, 0.85, 0.95);
   towers.addBox(64, -18, 6, 4.5, 48, 28, 0.08, 4.0, 0);
-  // Distant North-West bell-tower flanking the moonlit vista
-  addCastleTower(towers,roofs, -22, 46, -48, 4.6, 66, 26, [[13.5, -Math.PI * 0.38], [6.5, -Math.PI * 0.38]]);
-  addCastleTower(towers,roofs, -15, 50, -48, 2.6, 56, 16, []);
-  // Far North-East needle spire
-  addCastleTower(towers,roofs, 22, 56, -48, 4.2, 68, 26, [[15.5, -Math.PI * 0.56]]);
-  // Distant Southern, South-West & West castle turrets (relocated far West of the Great Hall at x=-24..-56!)
-  addCastleTower(towers,roofs, -34, -48, -48, 4.0, 62, 22, [[10.0, 0.72]]);
-  // Keep the southern skyline tower behind the new crypt, not inside it.
-  addCastleTower(towers,roofs, 18, -79, -48, 4.4, 64, 24, [[12.0, 2.05], [6.0, 2.05]]);
-  addCastleTower(towers,roofs, -84, -18, -48, 4.2, 66, 22, [[10.5, 0.12]]);
-  addCastleTower(towers,roofs, -74, 22, -48, 3.8, 62, 20, [[9.0, -0.45]]);
-  addCastleTower(towers,roofs, 52, -42, -48, 3.4, 60, 18, [[8.5, 2.1]]);
+  for(const tower of EXTERIOR_TOWERS.slice(4)) addCastleTower(towers,roofs,...tower);
   sil.resetTint();
 
   // Sloped massifs with continuous normals, not a ring of flat panels.
@@ -184,8 +171,8 @@ export function buildExterior(scene, mats) {
     }
     sil.resetTint();
   };
-  addRidge(173,9.0,14.5,1.19,[.91,.95,1.0]);
-  addRidge(108,1.4,8.1,2.66,[.80,.88,1.0]);
+
+  for(const ridge of EXTERIOR_RIDGES) addRidge(...ridge);
 
   const silMesh = sil.toMesh(scene, mats.silhouette);
   const towerMeshes=[towers.toMesh(scene,mats.skylineStone),roofs.toMesh(scene,mats.skylineSlate)];

@@ -1,3 +1,4 @@
+import { GROTTO as G } from '../world/grottoState.js';
 import { PLANTER_BEDS as PB, CONS_FOUNTAIN as CF, CONS_TREE_BED as CT, CONS_BENCH as CB, CONS_FLOOR_POTS as CP, CONS_POT_FOOT_RATIO as PR, CONS_LANTERN_POSTS as LP } from '../world/conservatoryPlanters.js';
 import { CLOISTER as C } from '../world/cloisterState.js';
 import { NECROPOLIS_CRYPT_BAYS } from '../world/necropolisState.js';
@@ -249,6 +250,22 @@ float cloisterSkyMask(vec3 wp) {
     * smoothstep(-.86,-.08,wp.y);
 }
 
+// Local to the walkable upper tunnel; never project contact down the lift shaft.
+float grottoTunnelContact(vec3 wp, vec3 N) {
+  float x=wp.x-(${G.originX.toFixed(3)});
+  if(x<0.0 || x>${G.landing.toFixed(2)}) return 0.0;
+  float floorY=${G.entryY.toFixed(3)}-${G.rampDrop.toFixed(2)}*clamp((x-${G.rampStart.toFixed(2)})/${(G.rampEnd-G.rampStart).toFixed(2)},0.,1.);
+  float h=wp.y-floorY;
+  float halfWidth=x<${G.rampEnd.toFixed(2)}?${G.half.toFixed(2)}:${G.landingHalf.toFixed(2)};
+  float edge=halfWidth-abs(wp.z-(${G.originZ.toFixed(3)}));
+  if(h<-.025 || h>.85 || edge<-.04) return 0.0;
+  float floorProximity=1.-smoothstep(0.,.85,h);
+  float wallProximity=1.-smoothstep(0.,.62,edge);
+  float wallFacing=1.-smoothstep(.25,.85,N.y);
+  return floorProximity*mix(wallProximity,1.,wallFacing)
+    *smoothstep(0.,.22,x)*(1.-smoothstep(${(G.landing-.38).toFixed(2)},${G.landing.toFixed(2)},x));
+}
+
 float grottoMask(vec3 wp) {
   float annex=smoothstep(-23.12,-22.88,wp.x)*step(-75.,wp.z)*step(wp.z,-45.)*(1.-smoothstep(-7.0,-5.5,wp.y));
   // The eroded perimeter can extend beyond the original oval by metres.
@@ -354,6 +371,7 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   float grotto=grottoMask(wp);
   moonVis*=mix(1.,.10,grotto);
   ambient=mix(ambient,vec3(.165,.166,.226)*ao,grotto);
+  if(uContactAO>.5 && rimStrength>.01) ambient*=1.-.34*grottoTunnelContact(wp,N);
   // Project the moving cloud field in world space along the moon direction.
   // Modulate only direct moonlight; candles, stained glass and ambient stay put.
   float bridge=viaT*smoothstep(-14.9,-13.8,wp.z)*(1.-smoothstep(-10.4,-9.5,wp.z));
