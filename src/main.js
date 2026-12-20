@@ -86,6 +86,7 @@ function boot() {
   const graphicsBtn = $('graphics-btn');
   const graphicsPanel = $('graphics-panel');
   const resolutionSelect = $('opt-resolution');
+  const frameFitSelect = $('opt-frame-fit');
   const resolutionInfo = $('resolution-info');
   const scaleSelect = $('opt-render-scale');
   const fullscreenBtn = $('fullscreen-btn');
@@ -103,9 +104,15 @@ function boot() {
     scaleSelect.disabled=RETRO_PRESETS[presetIndex].height>0;
     resolutionInfo.textContent=`Вывод: ${canvas.width} × ${canvas.height} · сцена: ${x} × ${y}`;
   }
-  function syncDisplaySize() {
+  function syncFrameFit() {
     const fixed=graphicsOptions.resolution==='1080p';
     canvas.classList.toggle('fixed-render-aspect',fixed);
+    canvas.classList.toggle('show-full-frame',fixed && graphicsOptions.frameFit==='fit');
+    frameFitSelect.disabled=!fixed;
+  }
+  function syncDisplaySize() {
+    const fixed=graphicsOptions.resolution==='1080p';
+    syncFrameFit();
     const {width,height}=canvas;
     if(fixed) engine.setSize(...FULL_HD_SIZE);
     else engine.resize();
@@ -116,6 +123,12 @@ function boot() {
   resolutionSelect.addEventListener('change',()=>{
     graphicsOptions.resolution=resolutionSelect.value==='1080p'?'1080p':'auto';
     syncDisplaySize();
+    saveGraphicsOptions();
+  });
+  frameFitSelect.value=graphicsOptions.frameFit;
+  frameFitSelect.addEventListener('change',()=>{
+    graphicsOptions.frameFit=frameFitSelect.value==='fit'?'fit':'fill';
+    syncFrameFit();
     saveGraphicsOptions();
   });
   scaleSelect.value=graphicsOptions.renderScale;

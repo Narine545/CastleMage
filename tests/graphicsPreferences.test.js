@@ -6,8 +6,10 @@ test('Graphics options validate booleans and resolution, and survive invalid sto
   for(const raw of [null,undefined,'null','false','{broken','[]'])
     assert.deepEqual(parseGraphicsPreferences(raw),DEFAULT_GRAPHICS_PREFS);
   assert.deepEqual(parseGraphicsPreferences('{"contactAO":false,"cloudShadows":"true","fps":true,"unused":true}'),
-    {contactAO:false,cloudShadows:true,fps:true,resolution:'auto',renderScale:'100',floorReflection:true});
+    {contactAO:false,cloudShadows:true,fps:true,resolution:'auto',frameFit:'fill',renderScale:'100',floorReflection:true});
   assert.equal(parseGraphicsPreferences('{"resolution":"1080p"}').resolution,'1080p');
+  assert.equal(parseGraphicsPreferences('{"frameFit":"fit"}').frameFit,'fit');
+  assert.equal(parseGraphicsPreferences('{"frameFit":"stretch"}').frameFit,'fill');
   for(const invalid of [true,'4k',1920,null]) {
     assert.equal(parseGraphicsPreferences(JSON.stringify({resolution:invalid})).resolution,'auto');
   }

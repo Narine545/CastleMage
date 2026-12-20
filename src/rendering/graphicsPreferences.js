@@ -1,5 +1,5 @@
 export const GRAPHICS_PREFS_KEY = 'cm_graphics_options';
-export const DEFAULT_GRAPHICS_PREFS = Object.freeze({ contactAO: true, cloudShadows: true, fps: false, resolution: 'auto', renderScale: '100', floorReflection: true });
+export const DEFAULT_GRAPHICS_PREFS = Object.freeze({ contactAO: true, cloudShadows: true, fps: false, resolution: 'auto', frameFit: 'fill', renderScale: '100', floorReflection: true });
 
 export function parseGraphicsPreferences(raw) {
   let data;
@@ -9,6 +9,7 @@ export function parseGraphicsPreferences(raw) {
     if (typeof data?.[key] === 'boolean') prefs[key] = data[key];
   }
   if (data?.resolution === '1080p') prefs.resolution = '1080p';
+  if (data?.frameFit === 'fit') prefs.frameFit = 'fit';
   if (typeof data?.renderScale === 'string' && Object.hasOwn(RENDER_SCALES, data.renderScale)) prefs.renderScale = data.renderScale;
   return prefs;
 }
