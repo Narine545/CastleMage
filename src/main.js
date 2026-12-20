@@ -269,9 +269,9 @@ function boot() {
   });
 
   const devCameraBtn = $('dev-camera-btn');
-  const devCamera = params.has('debug') ? createDevCamera(camera,canvas,()=>controller.requestLock(),$('dev-camera-status')) : null;
+  const devCamera = createDevCamera(camera,canvas,()=>controller.requestLock(),$('dev-camera-status'));
   function toggleDevCamera() {
-    if(!devCamera || !playing || activeLore || (!devCamera.active && controller.movementLayer?.riding)) return;
+    if(!playing || activeLore || (!devCamera.active && controller.movementLayer?.riding)) return;
     const enable=!devCamera.active;
     controller.setEnabled(false);
     devCamera.setEnabled(enable);
@@ -281,10 +281,7 @@ function boot() {
     canvas.focus();
     controller.requestLock();
   }
-  if(devCamera) {
-    devCameraBtn.hidden=false;
-    devCameraBtn.addEventListener('click',toggleDevCamera);
-  }
+  devCameraBtn.addEventListener('click',toggleDevCamera);
 
   function setGraphicsPanel(open) {
     graphicsPanel.hidden=!open;
@@ -294,13 +291,13 @@ function boot() {
       audioMixBtn.setAttribute('aria-expanded','false');
       document.exitPointerLock?.();
     }
-    devCamera?.clear();
-    controller.setEnabled(playing && !activeLore && !open && !devCamera?.active);
+    devCamera.clear();
+    controller.setEnabled(playing && !activeLore && !open && !devCamera.active);
   }
   const worldMap = bindWorldMap(([x,z,yaw,level])=>{
     const layer = level ? world.mapLayers[level] : null;
     if (!playing || activeLore || (level && !layer) || !controller.teleport(x,z,yaw,layer)) return false;
-    if(devCamera?.active) {
+    if(devCamera.active) {
       devCamera.setEnabled(false);
       devCameraBtn.setAttribute('aria-pressed','false');
     }
@@ -341,12 +338,12 @@ function boot() {
 
   window.addEventListener('keydown', (e) => {
     if(worldMap.open) return;
-    if(devCamera && e.code==='F8' && !e.repeat) { e.preventDefault(); toggleDevCamera(); return; }
+    if(e.code==='F8' && !e.repeat) { e.preventDefault(); toggleDevCamera(); return; }
     if(!graphicsPanel.hidden) {
       if(e.code==='Escape') { setGraphicsPanel(false); graphicsBtn.focus(); }
       return;
     }
-    if(devCamera?.active && ['KeyE','Space','Digit1','Digit2'].includes(e.code)) return;
+    if(devCamera.active && ['KeyE','Space','Digit1','Digit2'].includes(e.code)) return;
     if (playing && !activeLore && (e.code === 'Digit1' || e.code === 'Digit2')) {
       encounter?.select(e.code === 'Digit1' ? 'spark' : 'seal');
     } else if (e.code === 'Space' && playing && !activeLore && !e.repeat && encounter?.cast()) {
@@ -358,7 +355,7 @@ function boot() {
     } else if (e.code === 'Escape' && !audioPanel.hidden) {
       audioPanel.hidden = true;
       audioMixBtn.setAttribute('aria-expanded', 'false');
-    } else if (e.code === 'Escape' && playing && !devCamera?.active && controller.isOnLadder()) {
+    } else if (e.code === 'Escape' && playing && !devCamera.active && controller.isOnLadder()) {
       controller.dismountLadder(false);
     } else if (e.code === 'KeyV' && !activeLore) {
       presetIndex = (presetIndex + 1) % RETRO_PRESETS.length;
@@ -414,7 +411,7 @@ function boot() {
     }
 
     pulseBoost = Math.max(0, pulseBoost - dt * 0.45);
-    if(devCamera?.active) {
+    if(devCamera.active) {
       if(graphicsPanel.hidden && !worldMap.open) devCamera.update(t,dt);
       else devCamera.clear();
     } else controller.update(t, dt);
@@ -427,9 +424,9 @@ function boot() {
       }
     }
     retro.update(t);
-    encounter?.update(t,dt,{x:controller.posX,z:controller.posZ},playing && !activeLore && !devCamera?.active);
+    encounter?.update(t,dt,{x:controller.posX,z:controller.posZ},playing && !activeLore && !devCamera.active);
 
-    if (playing && !activeLore && !devCamera?.active) {
+    if (playing && !activeLore && !devCamera.active) {
       const px = controller.posX, pz = controller.posZ;
       audio.setEnvironment(px, pz, world.waterSupply.enabled);
       const zone = controller.movementLayer?.zone?.(px,pz) ?? getZoneName(px, pz);
