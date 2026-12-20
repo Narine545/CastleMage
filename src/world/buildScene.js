@@ -166,6 +166,7 @@ export function buildCastleScene(scene) {
     ...observatory.brazierSpots, ...greatHall.brazierSpots, ...necropolis.brazierSpots,
   ]);
   lighting.lightDefs.push(...scriptorium.lightDefs, ...cloister.lightDefs, ...necropolis.lightDefs, ...counterweight.lightDefs);
+  matLib.setWorldLights(lighting.lightDefs);
 
   // 5. Compile batched meshes and populate the planar floor MirrorTexture renderList!
   const meshes = {};
@@ -316,7 +317,7 @@ export function buildCastleScene(scene) {
     }
     counterweight.update(time);
     const scriptoriumEvents = scriptorium.update(dt);
-    matLib.updateFrame(time, cameraPos, portableLight ? [portableLight,...lighting.lightDefs] : lighting.lightDefs, pulseBoost);
+    matLib.updateFrame(time, cameraPos, portableLight, pulseBoost);
     return scriptoriumEvents;
   }
 

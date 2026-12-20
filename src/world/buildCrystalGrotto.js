@@ -80,14 +80,11 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
     for(let k=0;k<7;k++) box(brass,21.96,low+1.1+k*2,s*1.43,.27,.096,.24,.52,.01);
   }
   Q(rock,[20,low,-1.55],[20,low,1.55],[20,top,1.55],[20,top,-1.55],[1,0,0]);
-  // A keyed stone portal spans the junction between the squared shaft and
-  // irregular rock. The exterior jamb volumes bury the tiny fan of faces.
-  for(const s of [-1,1]) {
-    box(liftReveal(),24.13,low+1.55,s*1.84,.69,3.10,.61,1.02,.026);
-    for(let k=0;k<4;k++)box(liftReveal(),24.28,low+.38+.76*k,s*1.84,.43,.72,.58,.82,.026);
-  }
-  box(liftReveal(),24.18,low+3.25,0,.72,.39,4.24,1.05,.031);
-  function liftReveal(){return batch('grottoLimestone');}
+  // One chamfered pier per side. The rock shell meets its buried rear,
+  // instead of crossing a stack of near-coplanar veneers at the reveal.
+  const portalStone=batch('grottoLimestone');
+  for(const s of [-1,1]) box(portalStone,24.18,low+1.53,s*2.04,.82,3.06,1.01,1.48,.054);
+  box(portalStone,24.18,low+3.28,0,.82,.44,5.09,1.48,.054);
   Q(rock,[24,low+3.30,-1.55],[24,low+3.30,1.55],[24,ceiling,1.55],[24,ceiling,-1.55],[-1,0,0]);
   Q(rock,[20,ceiling,-1.55],[24,ceiling,-1.55],[24,ceiling,1.55],[20,ceiling,1.55],[0,-1,0]);
   ledge(rock,20,24,-1.55,1.55,low-.22);
@@ -131,8 +128,13 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   const wallRings=[[0,1,0,0,0],[3.4,1,.43,-.32,.24],[6.6,.95,.80,.60,-.44],
     [9.8,.81,1.10,1.10,-.93],[11.6,.62,1.0,1.95,-.77],[12.3,.42,.72,2.44,.31],
     [12.55,.22,.46,3.15,.64],[12.47,.075,.21,3.69,.82]].map(([y,scale,noise,dx,dz],k)=>anchors.map(([x,h,z],i)=>{
+      if(k<2&&Math.abs(i-(portalIndex+.5))<4) {
+        const edge=i===portalIndex||i===portalIndex+1;
+        // Identical profile at the two heights: no twisted sliver beside
+        // the straight vertical shaft opening. The pier covers the return.
+        return [edge?24:x,low+(k?3.30:h),z];
+      }
       if(k===0)return [x,low+h,z];
-      if(k===1&&(i===portalIndex||i===portalIndex+1))return [24,low+3.30,z];
       const profile=k>2?stratum:rough;
       return [44+(x-44)*scale+dx+noise*profile(i,k),low+y+noise*profile(i+8,k+1),z*scale+dz+noise*profile(i+19,k)];
     }));

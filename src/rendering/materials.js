@@ -6,7 +6,9 @@ import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 import { Vector2, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { MOON_DIR, MOON_SKY_DIR } from '../config.js';
-import { MAX_LIGHTS, registerShaders } from './shaders.js';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
+import { buildLightGrid, encodeWorldLights } from './lightGrid.js';
+import { registerShaders } from './shaders.js';
 import {
   createBrassTexture,
   createCarvedStoneTexture,
@@ -32,7 +34,7 @@ const WORLD_UNIFORMS = [
   'uCameraPos', 'uBumpStrength', 'uSpecStrength', 'uSpecPower', 'uRoughMix',
   'uEmissiveGain', 'uEmissiveTint', 'uClipY', 'uReceiveCookie',
   'uFogColor', 'uMistColor', 'uFogDensity', 'uAmbientSky', 'uAmbientGround',
-  'uMoonDir', 'uMoonColor','uContactAO','uCloudShadows', 'uLightPosRange', 'uLightColorInt',
+  'uMoonDir', 'uMoonColor','uContactAO','uCloudShadows', 'uLightGridMin','uLightGridDims','uLightGridTexSize','uLightGridStride','uLightAtlasWidth','uTorchPosRange','uTorchColorInt',
 ];
 
 function loadTex(scene, url, { repeat = true, mipNearest = true, bilinear = false, hasAlpha = false } = {}) {
@@ -222,7 +224,7 @@ export function createMaterialLibrary(scene) {
     const m = new ShaderMaterial(name, scene, { vertex: 'psxWorld', fragment: 'psxWorld' }, {
       attributes: ['position', 'normal', 'uv', 'color'],
       uniforms: WORLD_UNIFORMS,
-      samplers: ['uDiffuseTex', 'uCookieTex'],
+      samplers: ['uDiffuseTex', 'uCookieTex','uLightGrid','uLightAtlas'],
       needAlphaBlending: false,
       needAlphaTesting: (opts.alphaCutoff || 0) > 0.01,
     });
@@ -264,7 +266,7 @@ export function createMaterialLibrary(scene) {
   const floorMat = new ShaderMaterial('mat_floor', scene, { vertex: 'psxFloor', fragment: 'psxFloor' }, {
     attributes: ['position', 'normal', 'uv', 'color'],
     uniforms: [...WORLD_UNIFORMS, 'uReflectStrength'],
-    samplers: ['uDiffuseTex', 'uPolishTex', 'uMirrorTex', 'uCookieTex'],
+    samplers: ['uDiffuseTex', 'uPolishTex', 'uMirrorTex', 'uCookieTex','uLightGrid','uLightAtlas'],
   });
   floorMat.setTexture('uDiffuseTex', tex.floor);
   floorMat.setTexture('uPolishTex', tex.floorPolish);
@@ -665,9 +667,28 @@ export function createMaterialLibrary(scene) {
   obsGodRayMat.alphaMode = Constants.ALPHA_ADD;
   mats.obsGodRay = obsGodRayMat;
 
-  // Flat uniform arrays for dynamic point lights
-  const posRangeBuf = new Float32Array(MAX_LIGHTS * 4);
-  const colIntBuf = new Float32Array(MAX_LIGHTS * 4);
+  let grid,gridTexture,lightTexture,lightData,stationary=[];
+  function setWorldLights(lights) {
+    stationary=lights;
+    grid=buildLightGrid(lights);
+    gridTexture?.dispose();lightTexture?.dispose();
+    const texture=(data,w,h)=>{
+      const t=RawTexture.CreateRGBATexture(data,w,h,scene,false,false,Texture.NEAREST_SAMPLINGMODE);
+      t.wrapU=t.wrapV=Texture.CLAMP_ADDRESSMODE;
+      return t;
+    };
+    lightData=encodeWorldLights(lights,grid);
+    gridTexture=texture(grid.data,grid.width,grid.height);
+    lightTexture=texture(lightData,lights.length+1,4);
+    for(const m of worldMats) {
+      m.setTexture('uLightGrid',gridTexture);m.setTexture('uLightAtlas',lightTexture);
+      m.setVector3('uLightGridMin',new Vector3(...grid.min));
+      m.setVector3('uLightGridDims',new Vector3(...grid.dims));
+      m.setVector2('uLightGridTexSize',new Vector2(grid.width,grid.height));
+      m.setFloat('uLightGridStride',grid.stride);m.setFloat('uLightAtlasWidth',lights.length+1);
+      m.setArray4('uTorchPosRange',[0,0,0,0]);m.setArray4('uTorchColorInt',[0,0,0,0]);
+    }
+  }
 
   let currentSnapStrength = 0.48;
   let currentSnapRes = new Vector2(640, 360);
@@ -777,39 +798,15 @@ export function createMaterialLibrary(scene) {
     mirror.updateSamplingMode(mirrorNearest ? Texture.NEAREST_SAMPLINGMODE : Texture.BILINEAR_SAMPLINGMODE);
   }
 
-  function updateFrame(time, cameraPos, lights, pulseBoost = 0) {
-    posRangeBuf.fill(0);
-    colIntBuf.fill(0);
-    // Select the MAX_LIGHTS (22) most relevant lights by range-weighted distance from cameraPos
-    // so the castle can hold 30+ flickering lights across all wings with zero extra GPU shader cost!
-    const cx = cameraPos.x, cy = cameraPos.y, cz = cameraPos.z;
-    let activeLights = lights;
-    if (lights.length > MAX_LIGHTS) {
-      activeLights = lights.slice().sort((a, b) => {
-        const da = Math.hypot(a.x - cx, a.y - cy, a.z - cz) - a.range * 1.15;
-        const db = Math.hypot(b.x - cx, b.y - cy, b.z - cz) - b.range * 1.15;
-        return da - db;
-      });
-    }
-    const count = Math.min(MAX_LIGHTS, activeLights.length);
-    for (let i = 0; i < count; i++) {
-      const l = activeLights[i];
-      const o = i * 4;
-      posRangeBuf[o] = l.x;
-      posRangeBuf[o + 1] = l.y;
-      posRangeBuf[o + 2] = l.z;
-      posRangeBuf[o + 3] = l.range;
-      colIntBuf[o] = l.r;
-      colIntBuf[o + 1] = l.g;
-      colIntBuf[o + 2] = l.b;
-      colIntBuf[o + 3] = l.intensity;
-    }
-
+  function updateFrame(time, cameraPos, portable, pulseBoost = 0) {
+    if(grid)lightTexture.update(encodeWorldLights(stationary,grid,lightData));
+    const torchPos=portable?[portable.x,portable.y,portable.z,portable.range]:[0,0,0,0];
+    const torchColor=portable?[portable.r,portable.g,portable.b,portable.intensity]:[0,0,0,0];
     for (const m of worldMats) {
       m.setVector3('uCameraPos', cameraPos);
       m.setFloat('uTime', time);
-      m.setArray4('uLightPosRange', posRangeBuf);
-      m.setArray4('uLightColorInt', colIntBuf);
+      m.setArray4('uTorchPosRange',torchPos);
+      m.setArray4('uTorchColorInt',torchColor);
     }
     skyMat.setFloat('uTime', time);
     skyMat.setVector3('uCameraPos',cameraPos);
@@ -870,5 +867,5 @@ export function createMaterialLibrary(scene) {
     }
   }
   setGraphicsOptions({contactAO:true,cloudShadows:true});
-  return { mats, tex, mirror, applyRetroParams, updateFrame, setGraphicsOptions };
+  return { mats, tex, mirror, applyRetroParams, updateFrame, setGraphicsOptions, setWorldLights };
 }

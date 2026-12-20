@@ -3,7 +3,7 @@ import { CLOISTER as C } from '../world/cloisterState.js';
 import { NECROPOLIS_CRYPT_BAYS } from '../world/necropolisState.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
 
-export const MAX_LIGHTS = 22;
+import { LIGHT_CELL, LIGHT_SLOTS } from './lightGrid.js';
 
 // Shared PS1 clip-space vertex snap helper
 const PSX_SNAP_GLSL = `
@@ -88,8 +88,15 @@ uniform vec3 uAmbientSky;
 uniform vec3 uAmbientGround;
 uniform vec3 uMoonDir;
 uniform vec3 uMoonColor;
-uniform vec4 uLightPosRange[22];
-uniform vec4 uLightColorInt[22];
+uniform vec3 uLightGridMin;
+uniform vec3 uLightGridDims;
+uniform vec2 uLightGridTexSize;
+uniform float uLightGridStride;
+uniform float uLightAtlasWidth;
+uniform sampler2D uLightGrid;
+uniform sampler2D uLightAtlas;
+uniform vec4 uTorchPosRange;
+uniform vec4 uTorchColorInt;
 uniform sampler2D uCookieTex;
 
 vec3 computeBumpNormal(vec3 baseN, vec3 worldPos, vec2 uv, sampler2D tex, float strength) {
@@ -249,6 +256,42 @@ float grottoMask(vec3 wp) {
   return max(annex,deepBasin);
 }
 
+void worldPointLight(vec4 pr, vec4 ci, vec3 wp, vec3 N, vec3 V, vec3 ao, inout vec3 diffuse, inout vec3 spec) {
+    if (ci.w <= 0.001) return;
+    vec3 toL = pr.xyz - wp;
+    float d2 = dot(toL, toL);
+    float r = pr.w;
+    if (d2 >= r * r) return;
+    float d = sqrt(d2) + 1e-4;
+    vec3 L = toL / d;
+    float win = clamp(1.0 - d / r, 0.0, 1.0);
+    float att = (win * win) / (1.0 + 0.22 * d2);
+    float ndl = dot(N, L);
+    float diff = max(ndl, 0.0) * 0.80 + max(ndl * 0.5 + 0.5, 0.0) * 0.20;
+    // Slight AO protection so crevices keep crisp contrast even next to candles
+    vec3 lc = ci.rgb * (ci.w * att);
+    diffuse += lc * diff * mix(vec3(0.55), vec3(1.0), ao);
+    vec3 H = normalize(L + V);
+    float sp = pow(max(dot(N, H), 0.0), uSpecPower);
+    spec += lc * sp * 0.72 * max(ndl, 0.0);
+    if(uCrystalGloss>.5) {
+      float h=max(dot(N,H),0.);
+      float fresnel=.10+.90*pow(1.-clamp(dot(N,V),0.,1.),4.);
+      spec+=lc*(pow(h,155.)*.9+pow(h,24.)*.15)*fresnel*max(ndl,0.);
+    }
+}
+
+void indexedWorldLight(float id, vec3 wp,vec3 N,vec3 V,vec3 ao,inout vec3 diffuse,inout vec3 spec) {
+  float u=(id+.5)/uLightAtlasWidth;
+  vec4 hi=texture2D(uLightAtlas,vec2(u,.125));
+  vec4 lo=texture2D(uLightAtlas,vec2(u,.375));
+  vec4 p=(hi*256.+lo)/257.;
+  vec4 c=texture2D(uLightAtlas,vec2(u,.625));
+  float intensity=(c.w*256.+texture2D(uLightAtlas,vec2(u,.875)).x)*(128./257.);
+  vec4 pr=vec4(uLightGridMin+p.xyz*uLightGridDims*${LIGHT_CELL.toFixed(1)},p.w*64.);
+  worldPointLight(pr,vec4(c.xyz*2.,intensity),wp,N,V,ao,diffuse,spec);
+}
+
 vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, float rimStrength) {
   // Hemisphere ambient with baked vertex AO
   float cloisterSky=cloisterSkyMask(wp);
@@ -339,31 +382,25 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   float spM = pow(max(dot(N, Hmoon), 0.0), uSpecPower);
   spec += (moonTint * 0.65 + cookie * 0.85) * spM * moonVis * 0.55;
 
-  // 22 dynamic flickering point lights (12 Hall 1 + 5 Grand Corridor + 5 Conservatory wing)
-  for (int i = 0; i < 22; i++) {
-    vec4 pr = uLightPosRange[i];
-    vec4 ci = uLightColorInt[i];
-    if (ci.w <= 0.001) continue;
-    vec3 toL = pr.xyz - wp;
-    float d2 = dot(toL, toL);
-    float r = pr.w;
-    if (d2 >= r * r) continue;
-    float d = sqrt(d2) + 1e-4;
-    vec3 L = toL / d;
-    float win = clamp(1.0 - d / r, 0.0, 1.0);
-    float att = (win * win) / (1.0 + 0.22 * d2);
-    float ndl = dot(N, L);
-    float diff = max(ndl, 0.0) * 0.80 + max(ndl * 0.5 + 0.5, 0.0) * 0.20;
-    // Slight AO protection so crevices keep crisp contrast even next to candles
-    vec3 lc = ci.rgb * (ci.w * att);
-    diffuse += lc * diff * mix(vec3(0.55), vec3(1.0), ao);
-    vec3 H = normalize(L + V);
-    float sp = pow(max(dot(N, H), 0.0), uSpecPower);
-    spec += lc * sp * 0.72 * max(ndl, 0.0);
-    if(uCrystalGloss>.5) {
-      float h=max(dot(N,H),0.);
-      float fresnel=.10+.90*pow(1.-clamp(dot(N,V),0.,1.),4.);
-      spec+=lc*(pow(h,155.)*.9+pow(h,24.)*.15)*fresnel*max(ndl,0.);
+  // Select lights at the shaded surface, so the same wall is lit whether
+  // it is beside the player, across the lake, or seen in a mirror.
+  worldPointLight(uTorchPosRange,uTorchColorInt,wp,N,V,ao,diffuse,spec);
+  vec3 cell=floor((wp-uLightGridMin)/${LIGHT_CELL.toFixed(1)});
+  if(all(greaterThanEqual(cell,vec3(0.)))&&all(lessThan(cell,uLightGridDims))) {
+    float start=(cell.x+uLightGridDims.x*(cell.z+uLightGridDims.z*cell.y))*uLightGridStride;
+    for(int j=0;j<${LIGHT_SLOTS/4};j++) {
+      if(float(j)>=uLightGridStride) break;
+      float offset=start+float(j);
+      vec2 uv=(vec2(mod(offset,uLightGridTexSize.x),floor(offset/uLightGridTexSize.x))+.5)/uLightGridTexSize;
+      vec4 ids=floor(texture2D(uLightGrid,uv)*255.+.5);
+      if(ids.x<.5)break;
+      indexedWorldLight(ids.x,wp,N,V,ao,diffuse,spec);
+      if(ids.y<.5)break;
+      indexedWorldLight(ids.y,wp,N,V,ao,diffuse,spec);
+      if(ids.z<.5)break;
+      indexedWorldLight(ids.z,wp,N,V,ao,diffuse,spec);
+      if(ids.w<.5)break;
+      indexedWorldLight(ids.w,wp,N,V,ao,diffuse,spec);
     }
   }
 
@@ -580,8 +617,10 @@ export function registerShaders() {
         // the separately illuminated facets and the mineral's soft glow.
         float edge=pow(1.-clamp(dot(N,V),0.,1.),4.);
         float grain=smoothstep(.25,.72,luma);
-        float sheen=pow(max(dot(reflect(-V,N),normalize(vec3(-.38,.84,.39))),0.),44.);
-        col+=mix(vec3(.25,.36,.51),vec3(.72,.83,1.),grain)*(edge*.105+sheen*.34)*(.48+.52*grain);
+        vec3 ray=reflect(-V,N);
+        float sheen=pow(max(dot(ray,normalize(vec3(-.38,.84,.39))),0.),105.);
+        sheen+=.36*pow(max(dot(ray,normalize(vec3(.69,.32,-.64))),0.),76.);
+        col+=mix(vec3(.25,.36,.51),vec3(.72,.83,1.),grain)*(edge*.11+sheen*.65)*(.48+.52*grain);
       }
       if(uUtilityWater>.5 && uUtilityWater<1.5) {
         // Low reflected ceiling/lantern sheen, modulated by the moving normal.
