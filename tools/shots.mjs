@@ -32,6 +32,8 @@ const VIEWPOINTS = [
   { slug: '02-dais-grimoire', pos: [0.0, 1.65, 3.6], target: [0.0, 1.9, 7.65] },
   { slug: '03-hearth-west', pos: [1.4, 1.65, -0.8], target: [-2.28, 1.2, -0.78] },
   { slug: '04-corridor-west-gate', pos: [0.0, 1.65, -12.2], target: [-13.9, 1.55, -12.85] },
+  { slug: '73-conservatory-planter-ao-on', pos: [-4.99,1.36,-24.73], target: [-6.23,.42,-26.69], ao: true },
+  { slug: '74-conservatory-planter-ao-off', pos: [-4.99,1.36,-24.73], target: [-6.23,.42,-26.69], ao: false },
   { slug: '70-conservatory-seed-packet', pos: [5.20,1.36,-23.53], target: [6.00,.84,-23.27], torch: true },
   { slug: '71-conservatory-potting-traces', pos: [4.76,1.01,-20.80], target: [5.35,.04,-21.47], torch: true },
   { slug: '72-conservatory-wet-leaf', pos: [-4.76,.87,-16.46], target: [-5.26,.02,-17.21], torch: true },
@@ -290,6 +292,13 @@ async function main() {
         await new Promise(r=>setTimeout(r,4000));
         if(!(await page.evaluate(()=>document.body.innerText.includes('ПОДНЯТЬ ВЕДРО')))) throw new Error('Bucket rose before a second interaction');
         await page.evaluate((p,t)=>window.__CM_DEBUG__.pose(p,t),vp.pos,vp.target);
+      }
+      if (vp.ao !== undefined) {
+        await page.evaluate((enabled) => {
+          const option=document.getElementById('opt-contact-ao');
+          if(option.checked!==enabled) option.click();
+          if(option.checked!==enabled) throw new Error('Contact AO checkbox did not update');
+        },vp.ao);
       }
       if (vp.torch) {
         await page.keyboard.press('t');

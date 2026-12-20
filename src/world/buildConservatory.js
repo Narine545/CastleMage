@@ -1,3 +1,4 @@
+import { PLANTER_BEDS, planterTrim } from './conservatoryPlanters.js';
 import { addConservatoryDecals } from './conservatoryDecals.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { pointedArchY, samplePointedArch } from '../utils/archMath.js';
@@ -241,17 +242,8 @@ function buildPlanterBed(b, cx, cz, w, d, rng, colliders) {
   const hw = w * 0.5, hd = d * 0.5;
   b.consStone.addBox(cx, h * 0.5, cz, w, h, d, 0, 1.8, 0.025);
   const rimW = 0.16;
-  b.dressed.addBox(cx, h + 0.055, cz - hd + rimW * 0.5 - 0.02, w + 0.08, 0.11, rimW, 0, 1.4, 0.02);
-  b.dressed.addBox(cx, h + 0.055, cz + hd - rimW * 0.5 + 0.02, w + 0.08, 0.11, rimW, 0, 1.4, 0.02);
-  b.dressed.addBox(cx - hw + rimW * 0.5 - 0.02, h + 0.055, cz, rimW, 0.11, d - rimW * 2 + 0.08, 0, 1.4, 0.02);
-  b.dressed.addBox(cx + hw - rimW * 0.5 + 0.02, h + 0.055, cz, rimW, 0.11, d - rimW * 2 + 0.08, 0, 1.4, 0.02);
-  // Authentic 3D dressed-stone plinth, mid stringcourse band & 4 corner stone quoins (no pasted relief images!)
-  b.dressed.addBox(cx, 0.07, cz, w + 0.08, 0.14, d + 0.08, 0, 1.6, 0.018);
-  b.dressed.addBox(cx, 0.32, cz, w + 0.04, 0.065, d + 0.04, 0, 1.6, 0.012);
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      b.dressed.addBox(cx + sx * (hw - 0.06), h * 0.5, cz + sz * (hd - 0.06), 0.16, h + 0.02, 0.16, 0, 1.2, 0.016);
-    }
+  for (const [x,y,z,bw,bh,bd,uv,bevel] of planterTrim(w,d,h)) {
+    b.dressed.addBox(cx+x,y,cz+z,bw,bh,bd,0,uv,bevel);
   }
 
   const sw = hw - rimW + 0.04, sd = hd - rimW + 0.04;
@@ -951,10 +943,10 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
   // ---------------------------------------------------------------------------
   // 7. FOUR CORNER RAISED BOTANICAL PLANTER BEDS + TWIN ENTRANCE BRAZIERS
   // ---------------------------------------------------------------------------
-  buildPlanterBed(b, -6.42, -13.65 + DZ, 1.56, 2.45, rng, colliders);
-  buildPlanterBed(b, 6.42, -13.65 + DZ, 1.56, 2.45, rng, colliders);
-  buildPlanterBed(b, -6.42, -22.75 + DZ, 1.56, 2.45, rng, colliders);
-  buildPlanterBed(b, 6.42, -22.75 + DZ, 1.56, 2.45, rng, colliders);
+  const beds=PLANTER_BEDS;
+  for (const z of [beds.zNorth,beds.zSouth]) for (const x of [-beds.x,beds.x]) {
+    buildPlanterBed(b,x,z,beds.w,beds.d,rng,colliders);
+  }
 
   for (const sx of [-2.22, 2.22]) {
     const bz = -12.38 + DZ;

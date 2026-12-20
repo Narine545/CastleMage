@@ -1,3 +1,4 @@
+import { PLANTER_BEDS as PB } from '../world/conservatoryPlanters.js';
 import { CLOISTER as C } from '../world/cloisterState.js';
 import { NECROPOLIS_CRYPT_BAYS } from '../world/necropolisState.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
@@ -189,6 +190,15 @@ float necropolisShelter(vec3 p) {
   return max(gallery,vault);
 }
 
+// The nearest planter footprint, not a projected circular stain. Using the
+// actual plinth dimensions keeps the falloff on the paving and low stonework.
+float conservatoryPlanterContact(vec3 p) {
+  float dz=min(abs(p.z-(${PB.zNorth.toFixed(2)})),abs(p.z-(${PB.zSouth.toFixed(2)})));
+  vec2 edge=vec2(abs(abs(p.x)-${PB.x.toFixed(2)}),dz)-vec2(${(PB.w*.5+PB.plinthOverhang-.009).toFixed(3)},${(PB.d*.5+PB.plinthOverhang-.009).toFixed(3)});
+  float gap=length(max(edge,vec2(0.)));
+  return (1.-smoothstep(.012,.33,gap))*(1.-smoothstep(.024,.25,p.y));
+}
+
 // Analytic contact AO in the burial bays and along the gallery walls.
 // This supplements baked vertex AO without a third render pass or depth halo.
 float burialContact(vec3 p, vec3 n) {
@@ -258,6 +268,12 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   ambient=mix(ambient,vec3(.080,.096,.126)*ao,shelter);
   if(uContactAO>.5 && necroT>.01 && wp.y < -2.45)
     ambient*=1.-.34*necroT*burialContact(wp,N);
+  if(uContactAO>.5 && abs(wp.x)>5.22 && abs(wp.x)<7.58 && wp.z < -15.9 && wp.z > -28.4 && wp.y>=0.0 && wp.y<.25) {
+    float contact=conservatoryPlanterContact(wp);
+    ambient*=1.-.57*contact;
+    // The stylized moon term includes broad wrapped fill; leave direct lamps alone.
+    moonVis*=1.-.29*contact;
+  }
   moonVis = mix(moonVis, 0.58 + 0.42 * smoothstep(3.0, 10.5, wp.y), obsT);
   moonVis = mix(moonVis, 0.52 + 0.32 * smoothstep(2.0, 11.0, wp.y), greatT);
   moonVis = mix(moonVis, 0.18, cryptT);
