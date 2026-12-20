@@ -1,3 +1,4 @@
+import { buildMagePreview } from './buildMagePreview.js';
 import { Frustum } from '@babylonjs/core/Maths/math.frustum.js';
 import { Plane } from '@babylonjs/core/Maths/math.plane.js';
 import { splitSpatialBatches } from '../utils/spatialBatches.js';
@@ -130,6 +131,7 @@ export function buildCastleScene(scene) {
 
   // 1. Build Gothic architecture shell (Hall 1)
   const { windows } = buildHall(builders, colliders);
+  const magePreview = buildMagePreview(scene, colliders);
 
   // 2. Build Hall 1 furniture, hearth, bookcases, armillary sphere, tabernacles, organ, banners & rugs
   const { animated, candleSpots, lanternAnchors } = buildFurniture(scene, builders, mats, colliders, rng);
@@ -262,6 +264,7 @@ export function buildCastleScene(scene) {
 
   // 7. Per-frame animation & flickering light update
   function update(time, dt, cameraPos, pulseBoost = 0, portableLight = null) {
+    magePreview.update(time,cameraPos);
     // Counter-rotating armillary sphere rings (accelerate gently when pulsing after inspecting lore!)
     const speedMul = 1.0 + pulseBoost * 2.4;
     for (const r of animated.armillaryRings) {
@@ -382,7 +385,7 @@ export function buildCastleScene(scene) {
     meshes,
     colliders,
     interactables,
-    actions: [...scriptorium.actions,bell.action,cloister.wellMechanism.action, ...counterweight.actions],
+    actions: [magePreview.action,...scriptorium.actions,bell.action,cloister.wellMechanism.action, ...counterweight.actions],
     bell,
     scriptorium,
     update,
