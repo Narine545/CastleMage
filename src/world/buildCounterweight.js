@@ -394,6 +394,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns,waterSupply={
       const onServiceSide=c.posZ<END+C.Z_SHIFT-.47;
       if((onServiceSide||doorOpen&&now-doorStart>=.78) && (z<threshold || c.posZ<threshold)) {
         const allowed=(px,pz)=>{
+          if(grotto&&!grotto.doorLeafClear(px,pz,r)) return false;
           if(onServiceSide&&(!doorOpen||now-doorStart<.78)&&pz>END+C.Z_SHIFT-.47-r) return false;
           return pz>=threshold
           ? Math.abs(px-X)<INNER-r

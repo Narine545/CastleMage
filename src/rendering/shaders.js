@@ -242,7 +242,10 @@ float cloisterSkyMask(vec3 wp) {
 }
 
 float grottoMask(vec3 wp) {
-  return smoothstep(-23.12,-22.88,wp.x)*step(-75.,wp.z)*step(wp.z,-45.)*(1.-smoothstep(-7.0,-5.5,wp.y));
+  float annex=smoothstep(-23.12,-22.88,wp.x)*step(-75.,wp.z)*step(wp.z,-45.)*(1.-smoothstep(-7.0,-5.5,wp.y));
+  // The eroded perimeter can extend beyond the original oval by metres.
+  float deepBasin=step(.92,wp.x)*step(wp.x,43.)*step(-79.,wp.z)*step(wp.z,-41.)*step(wp.y,-12.1);
+  return max(annex,deepBasin);
 }
 
 vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, float rimStrength) {
@@ -306,7 +309,7 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   ambient=mix(ambient,vec3(.114,.102,.088)*ao,utilityShelter*.86);
   float grotto=grottoMask(wp);
   moonVis*=mix(1.,.10,grotto);
-  ambient=mix(ambient,vec3(.23,.22,.33)*ao,grotto);
+  ambient=mix(ambient,vec3(.165,.166,.226)*ao,grotto);
   // Project the moving cloud field in world space along the moon direction.
   // Modulate only direct moonlight; candles, stained glass and ambient stay put.
   float bridge=viaT*smoothstep(-14.9,-13.8,wp.z)*(1.-smoothstep(-10.4,-9.5,wp.z));
@@ -411,7 +414,7 @@ vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
   float gr=grottoMask(wp);
   float basin=gr*(1.-smoothstep(-21.,-18.,wp.y))*smoothstep(-1.,3.,wp.x);
   float cloud=.63+.37*sin(.42*wp.x+.22*wp.z+uTime*.19)*sin(.51*wp.z-.14*wp.x-uTime*.16);
-  fogTint=mix(fogTint,vec3(.095,.104,.196),gr);
+  fogTint=mix(fogTint,vec3(.078,.082,.130),gr);
   mistTint=mix(mistTint,vec3(.138,.158,.265),gr);
   fogF=mix(fogF,min(.61,dist*.014),gr);
   mistF=mix(mistF,basin*exp(-max(wp.y+26.65,0.)*.68)*smoothstep(4.,29.,dist)*cloud*.29,gr);
@@ -587,7 +590,7 @@ export function registerShaders() {
           vec3 dir=normalize(lum-vWorldPos);
           float fan=pow(max(dot(ray,dir),0.),43.0);
           float breakup=.80+.20*sin(q.x*12.3+q.y*17.5+uTime*2.4+1.5*sin(q.x*1.8-q.y*2.4));
-          col+=tone*fan*breakup*(.18+.27*f);
+          col+=tone*fan*breakup*(.12+.17*f);
         }
       }
       col = applyAtmosphere(col, vWorldPos, uCameraPos);

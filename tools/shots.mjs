@@ -55,6 +55,8 @@ const VIEWPOINTS = [
   { slug: '95-service-cistern-crouched-rim', pos: [-32.95,-10.23,-62.87], target: [-33.09,-11.15,-64.57], torch: true },
   { slug: '97-grotto-service-door', pos: [-25.54,-9.44,-59.89], target: [-22.99,-9.58,-59.89], torch: true },
   { slug: '98-grotto-lift-room', pos: [-7.28,-12.65,-59.74], target: [-1.44,-12.28,-59.95], grotto: true },
+  { slug: '102-grotto-open-slider', pos: [-25.83,-9.43,-60.77], target: [-22.93,-9.61,-60.90], grottoOpen: true, torch: true },
+  { slug: '103-grotto-eroded-vault', pos: [12.53,-24.65,-59.82], target: [20.32,-13.85,-63.22], grotto: true },
   { slug: '99-grotto-silver-lake', pos: [4.80,-24.63,-61.12], target: [27.90,-24.13,-59.40], grotto: true },
   { slug: '101-grotto-lift-to-lake', pos: [3.95,-24.64,-60.22], target: [28.60,-23.40,-59.60], lower: true, service: true, grottoCycle: true },
   { slug: '100-grotto-observatory', pos: [16.65,-24.64,-59.92], target: [27.89,-23.62,-59.77], grotto: true },
@@ -173,7 +175,7 @@ async function main() {
   const outDir = path.resolve(args.out);
   fs.mkdirSync(outDir, { recursive: true });
 
-  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.encounter && !v.docked && !v.lower && !v.torch && !v.wellCycle && !v.wellAttach && !v.grotto && !v.service && v.slug !== '31-armillary');
+  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.encounter && !v.docked && !v.lower && !v.torch && !v.wellCycle && !v.wellAttach && !v.grottoOpen && !v.grotto && !v.service && v.slug !== '31-armillary');
   if (viewpoints.length === 0) {
     console.error('No viewpoints match --only filter.');
     process.exit(2);
@@ -385,6 +387,13 @@ async function main() {
         console.log('Opened the new door with E, walked the ramp, and rode the lift to the lake.');
       }
       await page.evaluate((p, t) => window.__CM_DEBUG__.pose(p, t), vp.pos, vp.target);
+      if(vp.grottoOpen) {
+        await page.evaluate(()=>window.__CM_DEBUG__.pose([-24.62,-9.44,-59.92],[-22.98,-9.64,-59.92]));
+        await page.waitForFunction(()=>document.body.innerText.includes('ОТКРЫТЬ ДВЕРЬ В ГРОТ'),{timeout:45000});
+        await page.keyboard.press('e');
+        await page.waitForFunction(()=>window.__CM_DEBUG__.camera.getScene().getTransformNodeByName('grotto-sliding-door').position.z<-62.34,{timeout:45000});
+        await page.evaluate((p,t)=>window.__CM_DEBUG__.pose(p,t),vp.pos,vp.target);
+      }
       if(vp.wellCycle || vp.wellAttach) {
         const poseCrank=()=>window.__CM_DEBUG__.pose([-15.10,1.65,-20.09],[-15.15,1.67,-21.11]);
         await page.evaluate(()=>window.__CM_DEBUG__.pose([-14.14,1.62,-21.55],[-14.67,1.13,-22.10]));

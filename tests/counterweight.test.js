@@ -6,7 +6,7 @@ import '@babylonjs/core/Materials/standardMaterial.js';
 import { buildCounterweightTunnel } from '../src/world/buildCounterweightTunnel.js';
 import { buildCounterweight } from '../src/world/buildCounterweight.js';
 import { CW, counterweightPose } from '../src/world/counterweightState.js';
-import { GROTTO as G, LANDING_Y, LAKE_FLOOR } from '../src/world/grottoState.js';
+import { GROTTO as G, LANDING_Y, LAKE_FLOOR, shoreRings, shoreHeight, shoreWalkable } from '../src/world/grottoState.js';
 import { GeoBuilder } from '../src/utils/geoBuilder.js';
 import { getFloorHeight, getRoomPolygon, isPointInPolygon } from '../src/utils/archMath.js';
 
@@ -48,6 +48,17 @@ test('Tunnel landing and jamb are the sole exposed surfaces through the bulkhead
       assert.ok(!doubleJamb,'lining must be the only jamb within the bulkhead');
     }
   }
+});
+
+test('Grotto shore samples the rendered rock bank and leaves the bridge crossing open',()=>{
+  assert.equal(shoreRings.length,8);
+  const ring=shoreRings[4];
+  assert.ok(ring.length>100);
+  assert.ok(Math.max(...ring.map(p=>p[1]))-Math.min(...ring.map(p=>p[1]))>.45);
+  for(const [x,h,z] of ring.filter((_,i)=>i%7===0)) assert.ok(Math.abs(shoreHeight(x,z)-h)<1e-6);
+  assert.ok(!shoreWalkable(38,2),'open water is not a floor');
+  assert.ok(shoreWalkable(38,0),'bridge traverses the lake');
+  assert.ok(Math.abs(shoreHeight(38,0)-.045)<1e-8);
 });
 
 test('Brake moves carriage and bridge in opposite directions, only opens crossing after seating',()=>{
@@ -179,6 +190,8 @@ test('Brake moves carriage and bridge in opposite directions, only opens crossin
 
     let time=9+4*CW.SECONDS+5.55;
     const door=device.actions.find(a=>a.id==='grotto-service-door');
+    const slider=scene.getTransformNodeByName('grotto-sliding-door');
+    const closed=slider.position.clone();
     const lift=device.actions.find(a=>a.id==='grotto-lift-travel');
     const callLake=device.actions.find(a=>a.id==='grotto-lift-call-lake');
     const c={posX:G.originX-1,posZ:G.originZ,movementLayer:layer};
@@ -189,6 +202,10 @@ test('Brake moves carriage and bridge in opposite directions, only opens crossin
     step(.05,0,36);
     assert.ok(c.posX<G.originX);
     door.activate(ctx());device.update(time+=1);
+    assert.equal(slider.position.x,closed.x,'leaf stays on the same runner, in front of the wall');
+    assert.ok(slider.position.z+G.half<closed.z-G.half,'the whole leaf clears the aperture');
+    const panelApproach={posX:G.originX-.85,posZ:slider.position.z};
+    assert.equal(layer.move(panelApproach.posX+.27,panelApproach.posZ,panelApproach)[0],panelApproach.posX,'parked leaf remains solid');
     step(.05,0,60);
     assert.ok(c.posX>G.originX+2);
     door.activate(ctx());device.update(time+=1);
@@ -205,6 +222,9 @@ test('Brake moves carriage and bridge in opposite directions, only opens crossin
     assert.ok(c.movementLayer.floor()<LANDING_Y&&c.movementLayer.floor()>LAKE_FLOOR);
     device.update(time+=5.3);
     assert.equal(c.movementLayer.floor(),LAKE_FLOOR);
+    const bank={posX:G.originX+27.4,posZ:G.originZ,movementLayer:c.movementLayer};
+    for(let i=0;i<100;i++) [bank.posX,bank.posZ]=bank.movementLayer.move(bank.posX,bank.posZ-.05,bank);
+    assert.ok(bank.posZ>G.originZ-3.7&&bank.posZ<G.originZ-.65,'a grounded crystal cluster stops the player before its core');
     step(.05,0,455);
     assert.ok(c.posX>G.originX+44&&c.posX<G.originX+47.38,`shore x=${c.posX-G.originX}`);
     step(.05,0,110);
