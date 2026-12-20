@@ -1,3 +1,4 @@
+import { addCounterweightDecals } from './counterweightDecals.js';
 import { buildCounterweightProps } from './counterweightProps.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
@@ -9,7 +10,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   const guide=b.cwGuide,service=b.cwService;
   const {cwWall:wall,cwTreads:stone,cwOak:oak,cwIron:iron,cwBronze:bronze}=b;
   const startCollider=colliders.length, startLamp=lanterns.length;
-  const buckets=['cwGuide','cwService','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast','cwRibs'];
+  const buckets=['cwWorkTraces','cwGuide','cwService','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast','cwRibs'];
   const starts=buckets.map(k=>b[k]?.positions.length??0);
   const movingRoom=new TransformNode('cw-chamber-origin',scene);
   movingRoom.position.set(0,C.Y_SHIFT,C.Z_SHIFT);
@@ -278,6 +279,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   box(iron,lx,y0+.615,lz,.59,.105,.62,.78);
   for(const dx of [-.225,.225]) for(const dz of [-.24,.24])
     bronze.addLathe(X+lx+dx,y0+.66,lz+dz,[[.037,0],[.029,.026]],6);
+  addCounterweightDecals(b.cwWorkTraces,X,HW,lx,y0,lz);
   // Ratchet quadrants and saddle of the pivot; centered lever swings clear
   // between the two cheeks instead of disappearing through a solid plate.
   const pivot=y0+.83;

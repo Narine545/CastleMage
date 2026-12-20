@@ -62,6 +62,8 @@ const VIEWPOINTS = [
   { slug: '53-counterweight-tunnel', pos: [-45.48,1.11,-26.8], target: [-46.18,-.2,-34.6] },
   { slug: '54-counterweight-brake', pos: [-50.85,-4.71,-54.15], target: [-52.45,-5.2,-54.45] },
   { slug: '55-counterweight-service-door', pos: [-44.52,-9.41,-54.12], target: [-46.28,-10.12,-56.1], lower: true },
+  { slug: '67-counterweight-work-traces', pos: [-51.40,-5.49,-53.31], target: [-52.00,-6.10,-54.15], torch: true },
+  { slug: '68-counterweight-iron-filings', pos: [-52.07,-5.49,-52.90], target: [-52.64,-6.34,-53.37], torch: true },
   { slug: '56-counterweight-torch', pos: [-50.40,-4.71,-53.10], target: [-52.83,-5.08,-53.52], torch: true },
   { slug: '13-scriptorium-press', pos: [-9.5, 1.65, 6.8], target: [-12.25, 1.5, 3.85] },
   { slug: '14-necropolis-portal', pos: [23.1, 1.65, -10.94], target: [22.25, 1.95, -15.3] },
