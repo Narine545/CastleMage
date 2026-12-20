@@ -80,6 +80,14 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
     for(let k=0;k<7;k++) box(brass,21.96,low+1.1+k*2,s*1.43,.27,.096,.24,.52,.01);
   }
   Q(rock,[20,low,-1.55],[20,low,1.55],[20,top,1.55],[20,top,-1.55],[1,0,0]);
+  // A keyed stone portal spans the junction between the squared shaft and
+  // irregular rock. The exterior jamb volumes bury the tiny fan of faces.
+  for(const s of [-1,1]) {
+    box(liftReveal(),24.13,low+1.55,s*1.84,.69,3.10,.61,1.02,.026);
+    for(let k=0;k<4;k++)box(liftReveal(),24.28,low+.38+.76*k,s*1.84,.43,.72,.58,.82,.026);
+  }
+  box(liftReveal(),24.18,low+3.25,0,.72,.39,4.24,1.05,.031);
+  function liftReveal(){return batch('grottoLimestone');}
   Q(rock,[24,low+3.30,-1.55],[24,low+3.30,1.55],[24,ceiling,1.55],[24,ceiling,-1.55],[-1,0,0]);
   Q(rock,[20,ceiling,-1.55],[24,ceiling,-1.55],[24,ceiling,1.55],[20,ceiling,1.55],[0,-1,0]);
   ledge(rock,20,24,-1.55,1.55,low-.22);
@@ -128,8 +136,13 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
       const profile=k>2?stratum:rough;
       return [44+(x-44)*scale+dx+noise*profile(i,k),low+y+noise*profile(i+8,k+1),z*scale+dz+noise*profile(i+19,k)];
     }));
-  const wallTri=(a,b,c,k,i)=>terrain((Math.floor(i/9)+k)%5<2?limestone:rock,a,b,c,
-    [44-(a[0]+b[0]+c[0])/3,low+4.8-(a[1]+b[1]+c[1])/3,-(a[2]+b[2]+c[2])/3]);
+  const ceilingPatches=[],vaultFaces=[];
+  const wallTri=(a,b,c,k,i)=>{
+    const normal=[44-(a[0]+b[0]+c[0])/3,low+4.8-(a[1]+b[1]+c[1])/3,-(a[2]+b[2]+c[2])/3];
+    terrain((Math.floor(i/9)+k)%5<2?limestone:rock,a,b,c,normal);
+    if(k>=2)vaultFaces.push([a,b,c]);
+    if(k>=3&&k<7&&(a[1]+b[1]+c[1])/3>low+8.6)ceilingPatches.push([a,b,c]);
+  };
   const F=(p,y=0)=>[p[0],low+p[1]+y,p[2]];
   for(let i=0;i<N;i++) {
     const j=(i+1)%N;
@@ -167,11 +180,15 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   let seed=80481;
   const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   const obstacles=[];
-  const poly=(g,x,y,z,r,h,dx,dz,twist=0,n=6)=>{
-    const bands=[[0,.67],[.16,1],[.76,.88],[1,.025]];
+  const poly=(g,x,y,z,r,h,dx,dz,twist=0,n=6,form=0)=>{
+    const bands=form===2?[[0,.78],[.21,1],[.70,.86],[1,.58]]:form===1?
+      [[0,.76],[.13,1],[.84,.87],[1,.38]]:[[0,.67],[.16,1],[.76,.88],[1,.025]];
     const rings=bands.map(([v,s],k)=>Array.from({length:n},(_,i)=>{
       const t=i*2*Math.PI/n+twist;
-      return [x+dx*v+r*s*Math.cos(t),y+h*v+(k===2?.12*h*Math.sin(i*2.4+twist):0),z+dz*v+r*s*Math.sin(t)];
+      const u=r*s*Math.cos(i*2*Math.PI/n),w=r*s*Math.sin(i*2*Math.PI/n)*(form===1?.38:1);
+      return form?[x+dx*v+u*Math.cos(twist)-w*Math.sin(twist),
+        y+h*v+(k===2?.06*h*Math.sin(i*2.4+twist):0),z+dz*v+u*Math.sin(twist)+w*Math.cos(twist)]:
+        [x+dx*v+r*s*Math.cos(t),y+h*v+(k===2?.12*h*Math.sin(i*2.4+twist):0),z+dz*v+r*s*Math.sin(t)];
     }));
     // A low cross section, not the upper tip or an arbitrary cluster radius.
     // Submerged bases and high ceiling deposits cannot obstruct the player.
@@ -190,7 +207,7 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
       g.addTri(P(...a),P(...b),P(...c),nrm,[[u,v],[u+.43,v],[u+.43,v+.75]],ca);
       g.addTri(P(...a),P(...c),P(...d),nrm,[[u,v],[u+.43,v+.75],[u,v+.75]],ca);
     }
-    for(let i=1;i<n-1;i++) g.addTri(P(...rings[3][0]),P(...rings[3][i]),P(...rings[3][i+1]),[0,1,0]);
+    for(let i=1;i<n-1;i++) g.addTri(P(...rings[3][0]),P(...rings[3][i]),P(...rings[3][i+1]),[0,Math.sign(h),0]);
   };
   const crystalPositions=[[33,-8.3,3.3,0],[39,7.35,4.8,1],[46,-7.55,5.7,0],[54,5.7,6.4,1],
     [56,-4.4,5.3,0],[58.3,.15,7.3,1],[48,10.6,3.0,0],[32,7.7,2.5,1],[27.4,-3.7,2.1,0]];
@@ -204,8 +221,10 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
     for(let j=0;j<12;j++) {
       const t=rnd()*Math.PI*2,d=j?(.15+rnd()*.95)*h*.30:0,height=j?h*(.20+rnd()*.55):h;
       const xj=x+d*Math.cos(t),zj=z+d*Math.sin(t);
-      poly(j%5===2?batch(type?'grottoCrystal':'grottoOpal'):gems,xj,low-.42,zj,height*(.12+.045*rnd()),height,
-        Math.cos(t)*height*.26,Math.sin(t)*height*.26,rnd()*Math.PI);
+      const form=j%5===2?1:j%5===3?2:0;
+      const material=form?batch(form===1?'grottoSelenite':'grottoCalcite'):j%4===1?batch('grottoQuartz'):gems;
+      poly(material,xj,low-.42,zj,height*(.12+.045*rnd()),height,
+        Math.cos(t)*height*.26,Math.sin(t)*height*.26,rnd()*Math.PI,form?4:6,form);
     }
     light(x,low+h*.51,z,10+h*.50,type?[.31,.79,1]:[.66,.37,1],4.5+h*.64,.006);
   }
@@ -227,9 +246,42 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
     const [x,y,z]=wallRings[k][j], h=.78+rnd()*3.2;
     const tilt=(rnd()-.5)*h*.31;
     poly(i%3?limestone:rock,x,y+.22,z,.36+rnd()*1.04,-h,tilt,(rnd()-.5)*h*.24,rnd()*6,7);
-    if(i%6===0) {
-      poly(batch(i%12?'grottoCrystal':'grottoOpal'),x+.19,y-.53,z+.18,.16+rnd()*.28,-h*.59,tilt,-.18,rnd()*6,6);
-      if(i%12===0)light(x,y-h*.51,z,5.6,[.52,.45,.91],1.24);
+  }
+  // Anchor entire crystal pockets to the surveyed faces, including the
+  // near vault, rather than burying lone points inside rock stalactites.
+  // Project every off-axis crystal back onto the actual vault, not onto
+  // the height of its neighbour. This keeps each base buried in stone.
+  function vaultHeight(x,z,fallback) {
+    let y=Infinity;
+    for(const [a,b,c] of vaultFaces) {
+      if(x<Math.min(a[0],b[0],c[0])||x>Math.max(a[0],b[0],c[0])||z<Math.min(a[2],b[2],c[2])||z>Math.max(a[2],b[2],c[2])) continue;
+      const ux=b[0]-a[0],uz=b[2]-a[2],vx=c[0]-a[0],vz=c[2]-a[2],det=ux*vz-uz*vx;
+      if(Math.abs(det)<1e-7)continue;
+      const u=((x-a[0])*vz-(z-a[2])*vx)/det,v=(ux*(z-a[2])-uz*(x-a[0]))/det;
+      if(u>=0&&v>=0&&u+v<=1)y=Math.min(y,a[1]+u*(b[1]-a[1])+v*(c[1]-a[1]));
+    }
+    return Number.isFinite(y)?y:fallback;
+  }
+  const pockets=[];
+  const minerals=['grottoQuartz','grottoSelenite','grottoCalcite','grottoOpal','grottoCrystal'];
+  for(let tries=0;tries<560&&pockets.length<52;tries++) {
+    const face=ceilingPatches[Math.floor(rnd()*ceilingPatches.length)];
+    const [x,y,z]=face[0].map((v,i)=>.26*v+.33*face[1][i]+.41*face[2][i]);
+    if(x<28||pockets.some(p=>(x-p[0])**2+(z-p[2])**2<3.05))continue;
+    const kind=pockets.length%5; pockets.push([x,y,z]);
+    const spread=.58+rnd()*.54, h=.88+rnd()*2.36;
+    // Long transparent prismatic silhouettes alternate with fans and stubby rhombs.
+    for(let j=0;j<9;j++) {
+      const t=rnd()*Math.PI*2, dist=j?spread*(.17+.72*rnd()):0;
+      const len=j?h*(.24+.58*rnd()):h;
+      const mineral=(kind+(j%4===2?1:0))%5, form=mineral===1?1:mineral===2?2:0;
+      const px=x+dist*Math.cos(t),pz=z+dist*Math.sin(t),py=vaultHeight(px,pz,y);
+      poly(batch(minerals[mineral]),px,py+.22,pz,
+        len*(.115+.072*rnd()),-len-.18,.15*len*Math.cos(t),.21*len*Math.sin(t),t,form?4:6,form);
+    }
+    if(pockets.length%4===2) {
+      const tint=kind===1||kind===3?[.38,.72,1]:kind===2?[.93,.39,.69]:[.62,.44,.98];
+      light(x,y-h*.65,z,5.8+h*.64,tint,2.35+h*.38,.007);
     }
   }
   for(let i=0;i<55;i++) {
@@ -251,8 +303,15 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
       }
     }
   }
-  // An approach apron covers the rock-to-masonry seam without coplanar faces.
-  Q(stone,[28.62,low-.056,-1.17],[29.6505,low+.045,-1.10],[29.6505,low+.045,1.10],[28.62,low-.056,1.17],[0,1,0]);
+  // Load-bearing abutment sunk into the bank, with a dressed tread and
+  // coursed side faces. No separate wafer poking out of the gravel.
+  const bankStart=28.50, joint=29.6505, half=1.10;
+  Q(stone,[bankStart,low-.02,-half],[joint,low+.045,-half],[joint,low+.045,half],[bankStart,low-.02,half],[0,1,0]);
+  Q(limestone,[bankStart,low-.55,-half],[bankStart,low-.55,half],[bankStart,low-.02,half],[bankStart,low-.02,-half],[-1,0,0]);
+  for(const s of [-1,1]) {
+    Q(limestone,[bankStart,low-.55,s*half],[joint,low-.55,s*half],[joint,low+.045,s*half],[bankStart,low-.02,s*half],[0,0,s]);
+    for(const x of [28.72,29.24]) box(stone,x,low-.32,s*(half+.047),.47,.44,.094,1.0,.012);
+  }
   stone.addLathe(...P(44,low,0),[[3.58,-1.08],[3.58,-.22],[3.51,-.15],[3.63,-.10],[3.63,.028]],48,{capTop:true});
   for(const z of [-2.42,2.42]) {
     for(const x of [43.1,45.65]) {

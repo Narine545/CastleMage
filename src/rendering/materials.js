@@ -28,7 +28,7 @@ import {
 
 const WORLD_UNIFORMS = [
   'world', 'viewProjection', 'uSnapRes', 'uSnapStrength', 'uTime', 'uSway',
-  'uTint', 'uAffine', 'uAlphaCutoff','uThinFoliage','uUtilityWater','uUtilityFlow', 'uUvScale',
+  'uTint', 'uAffine', 'uAlphaCutoff','uThinFoliage','uUtilityWater','uUtilityFlow', 'uCrystalGloss', 'uUvScale',
   'uCameraPos', 'uBumpStrength', 'uSpecStrength', 'uSpecPower', 'uRoughMix',
   'uEmissiveGain', 'uEmissiveTint', 'uClipY', 'uReceiveCookie',
   'uFogColor', 'uMistColor', 'uFogDensity', 'uAmbientSky', 'uAmbientGround',
@@ -108,6 +108,9 @@ export function createMaterialLibrary(scene) {
     grottoSchist: loadTex(scene, './textures/grotto_schist.jpg'),
     grottoRuin: loadTex(scene, './textures/grotto_ruin.jpg'),
     grottoShore: loadTex(scene, './textures/grotto_shore.jpg'),
+    grottoQuartz: loadTex(scene, './textures/grotto_quartz_smoke.jpg'),
+    grottoSelenite: loadTex(scene, './textures/grotto_selenite.jpg'),
+    grottoCalcite: loadTex(scene, './textures/grotto_rose_calcite.jpg'),
     grottoCrystal: loadTex(scene, './textures/grotto_crystal.jpg'),
     grottoOpal: loadTex(scene, './textures/grotto_opal.jpg'),
     cwServiceMasonry: loadTex(scene, './textures/cw_service_masonry.jpg'),
@@ -235,6 +238,7 @@ export function createMaterialLibrary(scene) {
     m.setFloat('uAlphaCutoff', opts.alphaCutoff ?? 0.0);
     m.setFloat('uUtilityWater',opts.utilityWater ?? 0);
     m.setFloat('uUtilityFlow',1);
+    m.setFloat('uCrystalGloss',opts.crystalGloss??0);
     m.setFloat('uThinFoliage',opts.thinFoliage ?? 0);
     m.setFloat('uSway', opts.sway ?? 0.0);
     m.setFloat('uReceiveCookie', opts.receiveCookie === false ? 0.0 : 1.0);
@@ -499,8 +503,11 @@ export function createMaterialLibrary(scene) {
     grottoSchist: makeWorldMat('mat_grottoSchist', tex.grottoSchist, {tint:'#c3bad0',bump:.42,spec:.24,doubleSided:true,receiveCookie:false}),
     grottoRuin: makeWorldMat('mat_grottoRuin', tex.grottoRuin, {tint:'#e6dff3',bump:.24,spec:.39,receiveCookie:false}),
     grottoShore: makeWorldMat('mat_grottoShore', tex.grottoShore, {tint:'#bcb8cf',bump:.48,spec:.29,receiveCookie:false}),
-    grottoCrystal: makeWorldMat('mat_grottoCrystal', tex.grottoCrystal, {tint:'#ccbaff',bump:.12,spec:.95,specPower:35,emissiveGain:1.68,emissiveTint:'#b695ff',receiveCookie:false}),
-    grottoOpal: makeWorldMat('mat_grottoOpal', tex.grottoOpal, {tint:'#b8ecff',bump:.10,spec:.95,specPower:43,emissiveGain:1.78,emissiveTint:'#8ae2ff',receiveCookie:false}),
+    grottoQuartz: makeWorldMat('mat_grottoQuartz',tex.grottoQuartz,{tint:'#d8c6ff',bump:.065,spec:1.2,specPower:74,roughMix:.08,crystalGloss:1,emissiveGain:1.55,emissiveTint:'#bc9bff',receiveCookie:false}),
+    grottoSelenite: makeWorldMat('mat_grottoSelenite',tex.grottoSelenite,{tint:'#bdeeff',bump:.043,spec:1.26,specPower:96,roughMix:.08,crystalGloss:1,emissiveGain:1.63,emissiveTint:'#88e9ff',receiveCookie:false}),
+    grottoCalcite: makeWorldMat('mat_grottoCalcite',tex.grottoCalcite,{tint:'#ffc0db',bump:.058,spec:1.12,specPower:61,roughMix:.10,crystalGloss:1,emissiveGain:1.55,emissiveTint:'#ec82ca',receiveCookie:false}),
+    grottoCrystal: makeWorldMat('mat_grottoCrystal', tex.grottoCrystal, {tint:'#ccbaff',bump:.065,spec:1.20,specPower:74,roughMix:.09,crystalGloss:1,emissiveGain:1.68,emissiveTint:'#b695ff',receiveCookie:false}),
+    grottoOpal: makeWorldMat('mat_grottoOpal', tex.grottoOpal, {tint:'#b8ecff',bump:.055,spec:1.22,specPower:86,roughMix:.08,crystalGloss:1,emissiveGain:1.78,emissiveTint:'#8ae2ff',receiveCookie:false}),
     grottoLake: makeWorldMat('mat_grottoLake', tex.grottoSchist, {utilityWater:3,bump:0,spec:.92,specPower:70,roughMix:0,receiveCookie:false}),
     cwSumpWater: makeWorldMat('mat_cwSumpWater', tex.cwCisternStone, { utilityWater:1, bump:0, spec:.83, specPower:58, roughMix:0, receiveCookie:false }),
     cwSumpJet: makeWorldMat('mat_cwSumpJet', tex.cwCisternStone, { utilityWater:2, bump:0, spec:.62, specPower:38, roughMix:0, doubleSided:true, receiveCookie:false }),
@@ -704,6 +711,7 @@ export function createMaterialLibrary(scene) {
     tex.corrStone, tex.corrFloor, tex.corrRug,
     tex.viaductCobble, tex.obsStone, tex.obsFloor, tex.obsDome, tex.obsCopper, tex.obsBanner,
     tex.grottoDoor,tex.grottoLimestone,tex.grottoGravel,
+    tex.grottoQuartz,tex.grottoSelenite,tex.grottoCalcite,
     tex.grottoSchist, tex.grottoRuin, tex.grottoShore, tex.grottoCrystal, tex.grottoOpal,
     tex.cwPipeBronze, tex.cwPipeIron, tex.cwCisternStone, tex.cwServiceMasonry, tex.cwGrate, tex.cwWorkTraces, tex.cwGuide, tex.cwService, tex.cwTunnel, tex.cwRibs, tex.cwWall, tex.cwTreads, tex.cwOak, tex.cwIron, tex.cwBronze, tex.cwBallast,
     tex.ghStone, tex.ghFloor, tex.ghTimber, tex.ghCarpet, tex.ghCryptStone, tex.ghRoofSlate,

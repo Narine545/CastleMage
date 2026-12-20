@@ -77,6 +77,7 @@ uniform float uSpecStrength;
 uniform float uSpecPower;
 uniform float uRoughMix;
 uniform float uEmissiveGain;
+uniform float uCrystalGloss;
 uniform vec3 uEmissiveTint;
 uniform float uClipY;
 uniform float uReceiveCookie;
@@ -359,6 +360,11 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
     vec3 H = normalize(L + V);
     float sp = pow(max(dot(N, H), 0.0), uSpecPower);
     spec += lc * sp * 0.72 * max(ndl, 0.0);
+    if(uCrystalGloss>.5) {
+      float h=max(dot(N,H),0.);
+      float fresnel=.10+.90*pow(1.-clamp(dot(N,V),0.,1.),4.);
+      spec+=lc*(pow(h,155.)*.9+pow(h,24.)*.15)*fresnel*max(ndl,0.);
+    }
   }
 
   // Subtle Fresnel rim from cold moonlight so carved silhouettes pop cleanly
@@ -569,6 +575,14 @@ export function registerShaders() {
       // The stone-style additive moon rim bleaches an entire needle card at
       // grazing angles (or from below), even with specular disabled.
       vec3 col = shadeWorld(albedo, vColor, vWorldPos, N, V, specMask, (1.0 - uThinFoliage)*(1.-step(.5,uUtilityWater)));
+      if(uCrystalGloss>.5) {
+        // A narrow angle-dependent flash along clear cleavage bands, over
+        // the separately illuminated facets and the mineral's soft glow.
+        float edge=pow(1.-clamp(dot(N,V),0.,1.),4.);
+        float grain=smoothstep(.25,.72,luma);
+        float sheen=pow(max(dot(reflect(-V,N),normalize(vec3(-.38,.84,.39))),0.),44.);
+        col+=mix(vec3(.25,.36,.51),vec3(.72,.83,1.),grain)*(edge*.105+sheen*.34)*(.48+.52*grain);
+      }
       if(uUtilityWater>.5 && uUtilityWater<1.5) {
         // Low reflected ceiling/lantern sheen, modulated by the moving normal.
         float glancing=pow(clamp(1.-dot(N,V),0.,1.),3.);

@@ -57,7 +57,9 @@ function contains(ring,x,z) {
 export function shoreHeight(x,z) {
   if(x<24) return 0;
   if(Math.hypot(x-44,z)<=3.63) return .028;
-  if(x>=29.58&&x<=41.17&&Math.abs(z)<=1.10) return .045;
+  if(x>=28.50&&x<=41.17&&Math.abs(z)<=1.10) {
+    return -.02+.065*Math.min(1,(x-28.50)/1.1505);
+  }
   const height=(a,b,c)=>{
     const ux=b[0]-a[0],uz=b[2]-a[2],vx=c[0]-a[0],vz=c[2]-a[2];
     const det=ux*vz-uz*vx;
