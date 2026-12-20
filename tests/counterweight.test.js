@@ -140,7 +140,7 @@ test('Brake moves carriage and bridge in opposite directions, only opens crossin
     assert.ok(Math.abs(visitor.posZ-(CW.Z_SHIFT-48.80))<.01);
     const basinApproach={posX:CW.X+13,posZ:CW.Z_SHIFT-50.55};
     assert.deepEqual(layer.move(CW.X+13,CW.Z_SHIFT-51.06,basinApproach),[basinApproach.posX,basinApproach.posZ]);
-    assert.equal(b.cwGrate.indices.length,6);
+    assert.equal(b.cwGrate.indices.length,24);
     assert.equal(b.cwSumpWater.indices.length,6);
     const valve=device.actions.find(a=>a.id==='counterweight_water_main');
     assert.ok(valve.isEnabled());

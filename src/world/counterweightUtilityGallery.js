@@ -24,62 +24,74 @@ export const RETURN_PIPE = [
   [-1.08,1.54,-48.75],[-.97,1.72,-48.42],
 ];
 
+export const COLLECTOR_TEE=Object.freeze({x:3.87,y:-.85,z:-49.23,socketTop:-.56});
+
 export const inRect=(x,z,[a,b,c,d])=>x>=a && x<=b && z>=c && z<=d;
 
-export function utilityCells() {
-  const r=UTILITY.rooms;
-  const xs=[...new Set([...r.flatMap(p=>p.slice(0,2)),UTILITY.basin[0],UTILITY.basin[1]])].sort((a,b)=>a-b);
-  const zs=[...new Set([...r.flatMap(p=>p.slice(2)),-47.46,UTILITY.basin[2],UTILITY.basin[3]])].sort((a,b)=>a-b);
+export function utilityCells(r=UTILITY.rooms, hatch=null) {
+  const xs=[...new Set([...r.flatMap(p=>p.slice(0,2)),UTILITY.basin[0],UTILITY.basin[1],...(hatch?.slice(0,2)??[])])].sort((a,b)=>a-b);
+  const zs=[...new Set([...r.flatMap(p=>p.slice(2)),-47.46,UTILITY.basin[2],UTILITY.basin[3],...(hatch?.slice(2)??[])])].sort((a,b)=>a-b);
   const cells=[];
   const is=(i,j)=>i>=0&&j>=0&&i<xs.length-1&&j<zs.length-1&&r.some(q=>inRect((xs[i]+xs[i+1])/2,(zs[j]+zs[j+1])/2,q));
   for(let i=0;i<xs.length-1;i++) for(let j=0;j<zs.length-1;j++) {
     if(!is(i,j)) continue;
     const a=xs[i],b=xs[i+1],c=zs[j],d=zs[j+1];
     const x=(a+b)/2,z=(c+d)/2;
-    let west=!is(i-1,j),north=!is(i,j+1);
-    if(a===5.78 && z>=-50.40 && z<=-47.46) west=false;
-    if(d===-50.40 && a>=-1.46 && b<=1.46) north=false;
+    const west=!is(i-1,j),north=!is(i,j+1);
     cells.push({rect:[a,b,c,d],west,east:!is(i+1,j),south:!is(i,j-1),north,
-      basin:inRect(x,z,UTILITY.basin)});
+      hatch:hatch&&inRect(x,z,hatch),basin:inRect(x,z,UTILITY.basin)});
   }
   return cells;
 }
 
+// Emit only inward faces of the union. Box end caps at re-entrant corners
+// used to sit on the same planes as neighbouring walls.
+export function buildServiceShell(b,X,floor,rooms,hatch,entryZ) {
+  const {cwServiceMasonry:masonry,cwCisternStone:cistern,cwTreads:stone}=b;
+  const P=(x,y,z)=>[X+x,floor+y,z];
+  const roof=3.12;
+  function face(a,b,n,lo=0,hi=roof) {
+    masonry.addQuad(P(a[0],lo,a[1]),P(b[0],lo,b[1]),P(b[0],hi,b[1]),P(a[0],hi,a[1]),n);
+  }
+  for(const cell of utilityCells(rooms,hatch)) {
+    const [a,d,c,e]=cell.rect, depth=cell.basin?1.46:0;
+    if(!cell.hatch) (depth?cistern:stone).addQuad(P(a,-depth,c),P(d,-depth,c),P(d,-depth,e),P(a,-depth,e),[0,1,0]);
+    masonry.addQuad(P(a,roof,c),P(d,roof,c),P(d,roof,e),P(a,roof,e),[0,-1,0]);
+    if(cell.west) face([a,c],[a,e],[1,0,0]);
+    if(cell.east) face([d,c],[d,e],[-1,0,0]);
+    if(cell.south) face([a,c],[d,c],[0,0,1]);
+    // The chamber already owns the face at the entry, including its jamb.
+    if(cell.north&&e!==entryZ) face([a,e],[d,e],[0,0,-1]);
+  }
+}
+
+export function buildServiceSconce(b,X,floor,x,z,nx,nz,addLight,lanterns,y=1.96) {
+  const {cwPipeIron:iron,cwPipeBronze:bronze}=b;
+  const P=(d,dy,u=0)=>[X+x+nx*d-nz*u,floor+y+dy,z+nz*d+nx*u];
+  const box=(g,d,dy,w,h,t)=>g.addBox(...P(d,dy),nx?t:w,h,nx?w:t,0,.68,.009);
+  const arm=(a,b,r)=>iron.addStrut(a,b,r,r,8,.65);
+  box(iron,.028,.17,.20,.49,.074);
+  for(const dy of [-.015,.355]) iron.addStrut(P(.06,dy),P(.093,dy),.027,.027,8);
+  arm(P(.065,.33),P(.35,.33),.031);
+  arm(P(.064,.025),P(.32,.31),.021);
+  arm(P(.35,.34),P(.35,.205),.021);
+  const [cx,cy,cz]=P(.35,0);
+  bronze.addLathe(cx,cy+.096,cz,[[.143,0],[.143,.031],[.048,.117]],10);
+  iron.addLathe(cx,cy-.19,cz,[[.058,0],[.117,.032],[.123,.062]],10);
+  for(let j=0;j<6;j++) {
+    const a=j*Math.PI/3, dx=.106*Math.cos(a), dz=.106*Math.sin(a);
+    arm([cx+dx,cy-.15,cz+dz],[cx+dx,cy+.108,cz+dz],.013);
+  }
+  lanterns.push([cx,cy-.065,cz]);
+  addLight(cx,floor+y-.09,cz,5.9,1,.74,.49,3.8,.018);
+}
+
 export function buildUtilityGallery(b,X,floor,addLight,lanterns) {
-  const {cwServiceMasonry:masonry,cwCisternStone:cistern,cwTreads:stone,cwPipeBronze:bronze,cwPipeIron:iron,cwRibs:trim,cwSumpWater:water}=b;
+  const {cwCisternStone:cistern,cwPipeBronze:bronze,cwPipeIron:iron,cwRibs:trim,cwSumpWater:water}=b;
   const box=(g,x,y,z,w,h,d,uv=1.55,bevel=0)=>g.addBox(X+x,floor+y,z,w,h,d,0,uv,bevel);
   const P=(x,y,z)=>[X+x,floor+y,z];
   const sheet=(g,a,d,c,e,y)=>g.addQuad(P(a,y,c),P(d,y,c),P(d,y,e),P(a,y,e),[0,1,0],[[0,0],[1,0],[1,1],[0,1]]);
   const roof=3.12;
-  const edges=new Map();
-  const edge=(axis,at,sign,a,d)=>{
-    const key=`${axis}:${at}:${sign}`;
-    if(!edges.has(key)) edges.set(key,{axis,at,sign,runs:[]});
-    edges.get(key).runs.push([a,d]);
-  };
-  for(const cell of utilityCells()) {
-    const [a,d,c,e]=cell.rect;
-    const depth=cell.basin?1.46:0;
-    (depth?cistern:stone).addQuad(P(a,-depth,c),P(d,-depth,c),P(d,-depth,e),P(a,-depth,e),[0,1,0]);
-    masonry.addQuad(P(a,roof,c),P(d,roof,c),P(d,roof,e),P(a,roof,e),[0,-1,0]);
-    if(cell.west) edge('x',a,-1,c,e);
-    if(cell.east) edge('x',d,1,c,e);
-    if(cell.south) edge('z',c,-1,a,d);
-    if(cell.north) edge('z',e,1,a,d);
-  }
-  for (const {axis,at,sign,runs} of edges.values()) {
-    const merged=[];
-    for (const run of runs.sort((a,b)=>a[0]-b[0])) {
-      const last=merged.at(-1);
-      if(last&&Math.abs(last[1]-run[0])<1e-8) last[1]=run[1];
-      else merged.push([...run]);
-    }
-    for(const [a,d] of merged) {
-      const center=(a+d)/2;
-      if(axis==='x') box(masonry,at+sign*.18,roof/2,center,.36,roof+.16,d-a);
-      else box(masonry,center,roof/2,at+sign*.18,d-a,roof+.16,.36);
-    }
-  }
   function pit(rect,depth,lip) {
     const [a,d,c,e]=rect;
     for(const x of [a-.10,d+.10]) box(cistern,x,-depth/2-.025,(c+e)/2,.20,depth-.05,e-c);
@@ -112,14 +124,14 @@ export function buildUtilityGallery(b,X,floor,addLight,lanterns) {
     band([xx-.055,2.27,-50.04],[xx+.055,2.27,-50.04],.195);
     ceilingHanger(xx,2.42,-50.04);
   }
-  // Cistern feed appears below both removable inspection grilles rather
-  // than terminating inside either shaft.
-  pipe(iron,[[2.51,-.85,-49.08],[4.11,-.85,-49.08],[7.99,-.91,-49.08],[10.86,-1.02,-49.08],
+  // The collector and socket share the branch's datum.
+  const {x:tx,y:ty,z:tz,socketTop}=COLLECTOR_TEE;
+  pipe(iron,[[2.51,ty,tz],[4.21,ty,tz],[7.99,-.91,-49.08],[10.86,-1.02,-49.08],
     [11.22,-1.07,-49.37],[11.78,-1.11,-51.28],[12.01,-1.12,-51.74]],.139);
-  // Branch terminates inside one bronze tee body around the iron collector.
-  band([3.67,-.85,-49.08],[4.07,-.85,-49.08],.169);
-  for(const x of [3.68,4.06]) band([x-.032,-.85,-49.08],[x+.032,-.85,-49.08],.184);
-  band([3.87,-.72,-49.08],[3.87,-.61,-49.08],.104);
+  band([tx-.20,ty,tz],[tx+.20,ty,tz],.169);
+  for(const x of [tx-.19,tx+.19]) band([x-.032,ty,tz],[x+.032,ty,tz],.184);
+  band([tx,ty+.09,tz],[tx,socketTop-.018,tz],.111);
+  band([tx,socketTop-.045,tz],[tx,socketTop,tz],.128);
   // Pump plinth and cast barrel beside the cistern, with separate suction
   // and outlet connections. The outlet turns into the return gallery.
   box(trim,16.75,.19,-52.85,1.55,.38,1.17,1.1,.035);
@@ -157,17 +169,11 @@ export function buildUtilityGallery(b,X,floor,addLight,lanterns) {
   }
   for(const x of [7.3,10.0,18.8,21.4]) box(trim,x,roof-.1,-48.40,.22,.20,4,1.37,.01);
   for(const x of [3,8,13,18]) box(trim,x,roof-.1,-59.20,.22,.20,3.60,1.37,.01);
-  for(const [x,z] of [[6.48,-47.80],[12.61,-46.64],[18.92,-46.64],[14.85,-51.74],[17.89,-52.64],[22.93,-56.24],[18.0,-60.68],[12.0,-60.68],[6.0,-60.68],[.96,-55.90]]) {
-    iron.addStrut(P(x,2.68,z),P(x,3.115,z),.023,.023,7);
-    iron.addLathe(X+x,floor+2.64,z,[[.14,0],[.14,.018],[.043,.13]],8);
-    iron.addLathe(X+x,floor+2.27,z,[[.054,0],[.129,.049],[.14,.077]],8);
-    for(let j=0;j<6;j++) {
-      const a=j*Math.PI/3, dx=.113*Math.cos(a), dz=.113*Math.sin(a);
-      iron.addStrut(P(x+dx,2.33,z+dz),P(x+dx,2.65,z+dz),.013,.013,6);
-    }
-    lanterns.push(P(x,2.37,z));
-    addLight(x,floor+2.30,z,8.1,1,.74,.48,4.7,.021);
+  // Mount at actual boundary piers, above the side runs and away from
+  // the cistern rim and the pump operating space.
+  for(const mount of [[7.8,-46.40,0,-1],[14.3,-46.40,0,-1],[20.7,-46.40,0,-1],
+    [10.8,-52.01,1,0],[17.75,-54.04,0,1],[23.2,-56.36,-1,0],
+    [17.6,-61,0,1],[11.2,-61,0,1],[4.8,-61,0,1],[1.46,-54.38,-1,0]]) {
+    buildServiceSconce(b,X,floor,...mount,addLight,lanterns);
   }
-  addLight(13.55,floor+1.10,-52.25,6.4,.56,.72,.64,1.21,.009);
-
 }

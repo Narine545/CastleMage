@@ -339,7 +339,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns,waterSupply={
       g.addStrut([1.52,1.025,s*.077],[1.60,1.025,s*.13],.024,.024,9,.46);
     }
   });
-  const master=buildCounterweightService(b,box,wellDeck,addLight,lamp,lanterns);
+  const master=buildCounterweightService(b,box,wellDeck,addLight,lanterns);
   const waterWheel=node('cw-water-main-wheel');
   waterWheel.position.set(X+master.x,wellDeck+master.y,master.z);
   moving(waterWheel,'cw-water-main-handwheel',mats.cwPipeBronze,master.emit);

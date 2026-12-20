@@ -293,6 +293,13 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   moonVis = mix(moonVis, 0.58 + 0.42 * smoothstep(3.0, 10.5, wp.y), obsT);
   moonVis = mix(moonVis, 0.52 + 0.32 * smoothstep(2.0, 11.0, wp.y), greatT);
   moonVis = mix(moonVis, 0.18, cryptT);
+  // The utility loop is fully roofed. The global wrapped moon term and
+  // its grazing rim otherwise light even unlit paving through the rock.
+  float utilityShelter = step(-47.63,wp.x)*step(wp.x,-22.95)
+    *step(-73.21,wp.z)*(1.0-smoothstep(-57.16,-56.55,wp.z))
+    *(1.0-smoothstep(-7.94,-7.85,wp.y));
+  moonVis*=mix(1.0,.035,utilityShelter);
+  ambient=mix(ambient,vec3(.114,.102,.088)*ao,utilityShelter*.86);
   // Project the moving cloud field in world space along the moon direction.
   // Modulate only direct moonlight; candles, stained glass and ambient stay put.
   float bridge=viaT*smoothstep(-14.9,-13.8,wp.z)*(1.-smoothstep(-10.4,-9.5,wp.z));
@@ -312,7 +319,7 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   vec3 diffuse = moonTint * wrapM * moonVis * (0.48 + 0.52 * ao);
 
   // Subtle projected stained-glass moonlight caustics/patterns
-  vec3 cookie = sampleMoonCookie(wp, N)*(1.0-shelter);
+  vec3 cookie = sampleMoonCookie(wp, N)*(1.0-shelter)*(1.0-utilityShelter);
   diffuse += cookie * (0.55 + 0.45 * ao.b);
 
   // Specular accumulator
@@ -346,7 +353,7 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
 
   // Subtle Fresnel rim from cold moonlight so carved silhouettes pop cleanly
   float fres = pow(1.0 - max(dot(N, V), 0.0), 3.4);
-  vec3 rim = mix(vec3(0.11,0.17,0.28),vec3(.126,.148,.181),cloisterSky) * fres * (0.25 + 0.75 * moonVis) * ao * (1.0-.82*shelter);
+  vec3 rim = mix(vec3(0.11,0.17,0.28),vec3(.126,.148,.181),cloisterSky) * fres * (0.25 + 0.75 * moonVis) * ao * (1.0-.82*shelter)*(1.0-.91*utilityShelter);
 
   vec3 col = albedo * (ambient + diffuse) + spec * uSpecStrength * specMask + rim * rimStrength * (0.4 + 0.6 * specMask);
   col += albedo * uEmissiveTint * uEmissiveGain;
