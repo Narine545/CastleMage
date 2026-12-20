@@ -28,6 +28,7 @@ export class WalkController {
     this.posX = ARCH.SPAWN_POS[0];
     this.posZ = ARCH.SPAWN_POS[2];
     this.floorY = getFloorHeight(this.posX, this.posZ);
+    this.crouchDrop = 0;
     this.bobPhase = 0;
     this.lastStepHalf = 0;
     this.touchMove = 0;
@@ -125,6 +126,7 @@ export class WalkController {
     this.enabled = flag;
     if (!flag) {
       this.keys.clear();
+      this.crouchDrop = 0;
       this.dragging = false;
       this.velX = 0;
       this.velZ = 0;
@@ -237,7 +239,7 @@ export class WalkController {
     const rightZ = -Math.sin(this.yaw);
     this.camera.position.set(
       this.posX + rightX * bobX,
-      this.floorY + ARCH.EYE_H + bobY,
+      this.floorY + ARCH.EYE_H - this.crouchDrop + bobY,
       this.posZ + rightZ * bobX
     );
     this.camera.rotation.set(this.pitch, this.yaw, 0);
@@ -248,6 +250,7 @@ export class WalkController {
   }
 
   mountLadder(cfg) {
+    this.crouchDrop = 0;
     this.velX = 0;
     this.velZ = 0;
     this.ladderClimb = {
@@ -365,8 +368,11 @@ export class WalkController {
     const mag = Math.hypot(fwd, strafe);
     if (mag > 1) { fwd /= mag; strafe /= mag; }
 
-    const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    const maxSpeed = sprinting ? ARCH.RUN_SPEED : ARCH.WALK_SPEED;
+    const crouching = this.keys.has('KeyC');
+    const targetDrop = crouching ? .82 : 0;
+    this.crouchDrop += (targetDrop - this.crouchDrop) * (1 - Math.exp(-13 * dt));
+    const sprinting = !crouching && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'));
+    const maxSpeed = crouching ? ARCH.WALK_SPEED * .48 : sprinting ? ARCH.RUN_SPEED : ARCH.WALK_SPEED;
 
     const sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);
     const targetVX = (sinY * fwd + cosY * strafe) * maxSpeed;
@@ -411,7 +417,7 @@ export class WalkController {
   }
 
   getPosition() {
-    return new Vector3(this.posX, this.floorY + ARCH.EYE_H, this.posZ);
+    return new Vector3(this.posX, this.floorY + ARCH.EYE_H - this.crouchDrop, this.posZ);
   }
 
   getForward() {

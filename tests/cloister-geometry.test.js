@@ -553,7 +553,7 @@ test('Wild garth preserves open crossroads and replaces the sundial with a solid
   assert.equal(colliders.some(c=>c.tag==='cloister-sundial'),false);
 });
 
-test('Three distinct dried offerings and small coins stay on the slabs but outside each cross', () => {
+test('All three slabs repeat the opposite-corner composition without covering their crosses', () => {
   const { b }=buildCloisterFixture();
   for(const [i,name] of ['DriedWhite','DriedLavender','DriedRose'].entries()) {
     const slab=CLOISTER_LEDGERS[i], ps=b['cloister'+name].positions;
@@ -561,11 +561,15 @@ test('Three distinct dried offerings and small coins stay on the slabs but outsi
     for(let j=0;j<ps.length;j+=3) {
       const [x,y,z]=ps.slice(j,j+3);
       assert.ok(Math.abs(x-slab.x)<slab.w/2-.06 && Math.abs(z-slab.z)<slab.d/2-.06);
-      assert.ok(Math.abs(x-slab.x)>.122 && y>.065);
+      assert.ok((x-slab.x)*(slab.turnPanel ? -1 : 1)>.122 && y>.065);
     }
   }
   const coins=b.cloisterOfferingCoin.positions;
-  assert.ok(coins.length>0);
+  for(const slab of CLOISTER_LEDGERS) {
+    const side=slab.turnPanel ? -1 : 1;
+    assert.ok(coins.some((x,i)=>i%3===0 && (x-slab.x)*side<-.18 &&
+      (x-slab.x)*side>-.34 && (coins[i+2]-slab.z)*side>.22 && (coins[i+2]-slab.z)*side<.38));
+  }
   for(let i=0;i<coins.length;i+=3) {
     const [x,y,z]=coins.slice(i,i+3);
     assert.ok(CLOISTER_LEDGERS.some(l=>Math.abs(x-l.x)>.14 && Math.abs(x-l.x)<.37 && Math.abs(z-l.z)<.44));

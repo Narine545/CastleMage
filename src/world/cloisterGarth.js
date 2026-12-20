@@ -100,20 +100,20 @@ export function addWildGarth(scene,b,mats,colliders,plant,rng,ledgers) {
 }
 
 export function addLedgerOfferings(b,ledgers) {
-  // The center reserve encloses both orientations of the engraved cross.
-  // Each sprig is offset to a long edge, with a different lay and species.
+  // Same composition on every slab: flowers along the right rail and a
+  // small diagonal pair at the opposite corner, viewed from the foot.
   const offerings=[
-    {mat:'cloisterDriedWhite', x:-.268,z:.20,w:.19,d:.48,turn:.18,coins:[]},
-    {mat:'cloisterDriedLavender', x:.274,z:-.21,w:.20,d:.52,turn:-.19,
-      coins:[[-.271,.26,.026,.3],[-.222,.34,.022,-1.1]]},
-    {mat:'cloisterDriedRose', x:-.276,z:-.08,w:.19,d:.50,turn:-.21,
-      coins:[[.276,-.35,.027,1.5]]},
+    {mat:'cloisterDriedWhite', w:.19,d:.48,turn:-.12},
+    {mat:'cloisterDriedLavender', w:.20,d:.52,turn:-.19},
+    {mat:'cloisterDriedRose', w:.23,d:.30,turn:.12},
   ];
   for(const [i,slab] of ledgers.entries()) {
     const o=offerings[i];
-    floorCard(b[o.mat],slab.x+o.x,.069,slab.z+o.z,o.w,o.d,o.turn);
-    for(const [x,z,r,rotY] of o.coins) {
-      b.cloisterOfferingCoin.addLathe(slab.x+x,.065,slab.z+z,
+    const side=slab.turnPanel ? -1 : 1;
+    floorCard(b[o.mat],slab.x+side*.274,.069,slab.z-side*.21,o.w,o.d,
+      o.turn+(slab.turnPanel ? Math.PI : 0));
+    for(const [x,z,r,rotY] of [[-.271,.26,.026,.3],[-.222,.34,.022,-1.1]]) {
+      b.cloisterOfferingCoin.addLathe(slab.x+side*x,.065,slab.z+side*z,
         [[r*.91,0],[r,.0015],[r,.0046],[r*.91,.006]],14,
         {rotY,smooth:false,capBottom:false,uvScaleV:.021});
     }

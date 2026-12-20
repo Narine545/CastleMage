@@ -950,6 +950,18 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
     carved.addBox(nx + 0.28, 0.14, nz, 0.62, 0.28, 1.88, 0, 1.6, 0.018);
     stone.addBox(nx + 0.24, 0.42, nz, 0.48, 0.28, 1.56, 0, 1.6, 0.016);
     carved.addBox(nx + 0.24, 0.59, nz, 0.54, 0.08, 1.66, 0, 1.4, 0.012);
+    // The mason's iron dividers lie sideways on the narrow sill: pinned
+    // hinge at one end, two open, tapered measuring points at the other.
+    const pivot = [nx + .369, .651, nz - .28];
+    for (const [dx, dz] of [[-.085,.41],[.096,.38]]) {
+      const shoulder = [pivot[0] + dx*.64, .644, pivot[2] + dz*.64];
+      const tip = [pivot[0] + dx, .631, pivot[2] + dz];
+      iron.addStrut(pivot, shoulder, .016, .013, 4);
+      iron.addStrut(shoulder, tip, .013, .0018, 5);
+    }
+    iron.addLathe(pivot[0], .630, pivot[2],
+      [[.023,0],[.029,.008],[.028,.030],[.021,.038],[.011,.042]], 10,
+      { smooth:false, capTop:true, capBottom:false });
     // Bespoke memorial stele: carved stone core + dedicated epitaph-textured front panel
     // (weathered inscription field, beveled border groove and a relief cross baked into
     // the texture — Pass 17: the pale geometry cross boxes read as plastic, removed)
