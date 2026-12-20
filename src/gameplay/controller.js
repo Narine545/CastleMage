@@ -368,7 +368,7 @@ export class WalkController {
     const mag = Math.hypot(fwd, strafe);
     if (mag > 1) { fwd /= mag; strafe /= mag; }
 
-    const crouching = this.keys.has('KeyC');
+    const crouching = this.keys.has('KeyC') || (this.movementLayer?.crouchLimit?.(this.posX,this.posZ) ?? 0)>0;
     const targetDrop = crouching ? .82 : 0;
     this.crouchDrop += (targetDrop - this.crouchDrop) * (1 - Math.exp(-13 * dt));
     const sprinting = !crouching && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'));

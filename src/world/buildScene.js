@@ -53,7 +53,6 @@ export const LORE_ANCHORS = {
   sealed_archive: { x: -8.70, y: 1.02, z: 2.83, radius: 2.20 },
   counterweight_lower_door: { x:CW.X, y:CW.Y_SHIFT-CW.DROP-CW.LIFT_TRAVEL+1.22, z:CW.END+CW.Z_SHIFT+.10, radius:1.55, maxDy:.65 },
   counterweight_register: { x: CW.X-4.8, y: CW.Y_SHIFT+.9, z: CW.Z_SHIFT-25.2, radius: 1.6 },
-  cloister_well: { x: CLOISTER.WELL_X, y: 1.25, z: CLOISTER.WELL_Z, radius: 2.55 },
   cloister_epitaph: { x: CLOISTER.X_W + 0.38, y: 1.45, z: CLOISTER.CZ, radius: 2.35 },
   cloister_prayer: { ...CLOISTER_PRAYER, radius: 1.85, maxDy:.85 },
   necro_tomb: { x: 8.14, y: NECROPOLIS.COURT_FLOOR_Y + 1.6, z: -40.2, radius: 3.3 },

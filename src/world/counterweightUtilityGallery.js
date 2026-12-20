@@ -1,3 +1,4 @@
+import { roundedPipePath, pipeSeatAtX } from './utilityPipeGeometry.js';
 // Non-overlapping cells are derived from this union. The two open ends weld
 // to the original valve bay: one east of the hatch, one behind the bend.
 export const UTILITY = Object.freeze({
@@ -19,7 +20,7 @@ export const RETURN_PIPE = [
   [17.95,2.28,-53.38],[18.19,2.49,-53.73],[22.52,2.49,-53.73],
   [22.80,2.35,-53.95],[22.91,2.10,-54.17],[22.91,1.06,-54.51],
   [22.91,.96,-54.85],[22.91,.96,-60.34],[22.86,.96,-60.53],[22.68,.98,-60.70],
-  [-.84,1.03,-60.70],[-1.12,1.20,-60.39],[-1.12,1.35,-50.28],
+  [-1.12,1.03,-60.70],[-1.12,1.35,-50.28],
   [-1.08,1.54,-48.75],[-.97,1.72,-48.42],
 ];
 
@@ -89,7 +90,7 @@ export function buildUtilityGallery(b,X,floor,addLight,lanterns) {
   }
   pit(UTILITY.basin,1.46,.28);
   sheet(water,...UTILITY.basin,-.79);
-  const pipe=(g,pts,r,capEnds=true)=>g.addSweptTube(pts.map(p=>P(...p)),r,{sides:14,smooth:true,capEnds});
+  const pipe=(g,pts,r,capEnds=true)=>g.addSweptTube(roundedPipePath(pts).map(p=>P(...p)),r,{sides:14,smooth:true,capEnds});
   const band=(a,d,r)=>bronze.addStrut(P(...a),P(...d),r,r,14,.55);
   function ceilingHanger(x,y,z) {
     iron.addStrut(P(x,y,z),P(x,3.116,z),.026,.026,8);
@@ -115,7 +116,10 @@ export function buildUtilityGallery(b,X,floor,addLight,lanterns) {
   // than terminating inside either shaft.
   pipe(iron,[[2.51,-.85,-49.08],[4.11,-.85,-49.08],[7.99,-.91,-49.08],[10.86,-1.02,-49.08],
     [11.22,-1.07,-49.37],[11.78,-1.11,-51.28],[12.01,-1.12,-51.74]],.139);
-  pipe(bronze,[[3.87,-.42,-49.39],[3.87,-.60,-49.27],[3.87,-.84,-49.08]],.071);
+  // Branch terminates inside one bronze tee body around the iron collector.
+  band([3.67,-.85,-49.08],[4.07,-.85,-49.08],.169);
+  for(const x of [3.68,4.06]) band([x-.032,-.85,-49.08],[x+.032,-.85,-49.08],.184);
+  band([3.87,-.72,-49.08],[3.87,-.61,-49.08],.104);
   // Pump plinth and cast barrel beside the cistern, with separate suction
   // and outlet connections. The outlet turns into the return gallery.
   box(trim,16.75,.19,-52.85,1.55,.38,1.17,1.1,.035);
@@ -145,8 +149,11 @@ export function buildUtilityGallery(b,X,floor,addLight,lanterns) {
   }
   band([-.97,1.72,-48.50],[-.97,1.72,-48.31],.145);
   for(const x of [1,4.8,8.6,12.4,16.2,20]) {
-    band([x-.044,.98,-60.63],[x+.044,.98,-60.63],.154);
-    iron.addStrut(P(x,.98,-60.63),P(x,.98,-61),.026,.026,6);
+    const [a,d]=pipeSeatAtX(RETURN_PIPE.slice(12,14),x,.085);
+    band(a,d,.154);
+    const y=(a[1]+d[1])/2,z=(a[2]+d[2])/2;
+    iron.addStrut(P(x,y,z),P(x,y,-61),.026,.026,6);
+    box(iron,x,y,-60.981,.18,.17,.055,.62,.008);
   }
   for(const x of [7.3,10.0,18.8,21.4]) box(trim,x,roof-.1,-48.40,.22,.20,4,1.37,.01);
   for(const x of [3,8,13,18]) box(trim,x,roof-.1,-59.20,.22,.20,3.60,1.37,.01);

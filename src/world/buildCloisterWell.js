@@ -3,11 +3,13 @@ import { GeoBuilder } from '../utils/geoBuilder.js';
 import { CLOISTER as C } from './cloisterState.js';
 
 const AXLE=1.86, DRUM=.112, POST=C.WELL_R-.08, CRANK_Z=POST+.23;
-const HIGH=1.085, LOW=.065, BAIL=.345;
-export const WELL_WATER_Y=.38;
+const HIGH=1.085, LOW=-4.04, BAIL=.372;
+const REST_X=.73, REST_Y=.955, REST_Z=.10, TRANSFER=.55;
+export const WELL_BOTTOM_Y=-4.78;
+export const WELL_WATER_Y=-3.53;
 export const WELL_BUCKET_RIM=.245;
 const FILL_Y=.215;
-export const WELL_LOWER_TIME=2.1, WELL_RAISE_TIME=2.95;
+export const WELL_LOWER_TIME=8.4, WELL_RAISE_TIME=10.2;
 const contact=(HIGH-WELL_WATER_Y)/(HIGH-LOW);
 // Inverse of the smoothstep used for lowering: splash on first contact.
 export const WELL_SPLASH=WELL_LOWER_TIME*(.5-Math.sin(Math.asin(1-2*contact)/3));
@@ -59,6 +61,15 @@ export function buildCloisterWell(scene,mats) {
     }),.012,{sides:6,smooth:true,uvScaleV:.25});
   });
   make('well-hanging-hemp',mats.cloisterRope,rope,b=>b.addStrut([0,0,0],[0,-1,0],.014,.014,8,.29));
+  const hook=new TransformNode('well-rope-hook',scene);
+  hook.parent=origin;
+  make('well-hook-and-eye',mats.cloisterIron,hook,b=>{
+    b.addSweptTube([[0,.071,0],[0,.032,0],[0,.010,.023],[0,-.016,.020],
+      [0,-.028,0],[0,-.017,-.020],[0,.010,-.020]],.008,{sides:9,smooth:true});
+  });
+  make('well-hemp-seizing',mats.cloisterRope,hook,b=>{
+    b.addSweptTube([[0,.091,0],[0,.047,0],[0,.036,.014],[0,.051,.018],[0,.072,.006]],.011,{sides:8,smooth:true});
+  });
   make('well-staved-bucket',mats.cloisterTimber,bucket,b=>{
     b.addLathe(0,0,0,[[.102,0],[.133,WELL_BUCKET_RIM],[.116,WELL_BUCKET_RIM],[.086,.031],[0,.031]],12,
       {smooth:false,capTop:false,uvScaleU:3,uvScaleV:.32});
@@ -73,15 +84,19 @@ export function buildCloisterWell(scene,mats) {
     }),.011,{sides:7,smooth:true});
   });
 
-  let now=0,start=0,phase='raised',audio=null,nextEvent=0,hasWater=false,splashAt=-Infinity;
-  const beats={lowering:[[.03,'crank'],[.67,'crank'],[1.25,'crank'],[WELL_SPLASH,'splash']],
-    raising:[[.03,'crank'],[.59,'crank'],[1.36,'crank'],[2.13,'crank']]};
-  const idle=()=>phase==='raised'||phase==='lowered';
-  const action={id:'cloister_well_crank', x:C.WELL_X+.25,y:1.67,z:C.WELL_Z+CRANK_Z+.10,radius:1.75,maxDy:.85,
-    prompt:()=>phase==='lowered'?'ПОДНЯТЬ ВЕДРО':'ОПУСТИТЬ ВЕДРО',isEnabled:idle,
+  let now=0,start=0,phase='resting',audio=null,nextEvent=0,hasWater=false,splashAt=-Infinity;
+  const crankBeats=(time)=>Array.from({length:Math.floor(time/.78)},(_,i)=>[.20+i*.78,'crank']);
+  const beats={lowering:[...crankBeats(WELL_LOWER_TIME),[WELL_SPLASH,'splash']].sort((a,b)=>a[0]-b[0]),
+    raising:crankBeats(WELL_RAISE_TIME)};
+  const idle=()=>['resting','ready','lowered','retrieved'].includes(phase);
+  const prompts={resting:'ПОДВЕСИТЬ ВЕДРО',ready:'ОПУСТИТЬ ВЕДРО',lowered:'ПОДНЯТЬ ВЕДРО',retrieved:'СНЯТЬ ВЕДРО'};
+  const action={id:'cloister_well_crank', x:C.WELL_X+.25,y:1.67,z:C.WELL_Z+CRANK_Z+.10,radius:1.85,maxDy:1.02,
+    getAim:()=>phase==='resting'?{x:C.WELL_X+REST_X,y:REST_Y+.20,z:C.WELL_Z+REST_Z}
+      :phase==='retrieved'?{x:C.WELL_X+DRUM,y:HIGH+.2,z:C.WELL_Z}:null,
+    minDot:.66,prompt:()=>prompts[phase],isEnabled:idle,
     activate({audio:sound}={}) {
       if(!idle()) return;
-      phase=phase==='raised'?'lowering':'raising';
+      phase={resting:'attaching',ready:'lowering',lowered:'raising',retrieved:'removing'}[phase];
       if(phase==='lowering') hasWater=false;
       start=now;audio=sound;nextEvent=0;
     }};
@@ -89,7 +104,7 @@ export function buildCloisterWell(scene,mats) {
     now=time;
     const t=time-start;
     if(!idle()) {
-      const events=beats[phase];
+      const events=beats[phase]??[];
       while(nextEvent<events.length&&t>=events[nextEvent][0]) {
         const [at,sound]=events[nextEvent++];
         if(sound==='splash') {
@@ -99,14 +114,18 @@ export function buildCloisterWell(scene,mats) {
         if(t-at<.28) audio?.playCloisterWell?.(sound);
       }
       if(phase==='lowering'&&t>=WELL_LOWER_TIME) { phase='lowered';hasWater=supplied;audio=null; }
-      else if(phase==='raising'&&t>=WELL_RAISE_TIME) { phase='raised';audio=null; }
+      else if(phase==='raising'&&t>=WELL_RAISE_TIME) { phase='retrieved';audio=null; }
+      else if(phase==='attaching'&&t>=TRANSFER) {phase='ready';audio=null;}
+      else if(phase==='removing'&&t>=TRANSFER) {phase='resting';audio=null;}
     }
     if(phase==='lowered') hasWater=supplied;
     const p=wellPose(phase,t);
     shaft.rotation.z=p.drumAngle;
-    bucket.position.set(DRUM,p.bucketY,0);
-    rope.scaling.y=AXLE-p.bucketY-BAIL;
-    contents.setEnabled(hasWater&&p.bucketY+FILL_Y>WELL_WATER_Y);
+    const rest=phase==='resting'?1:phase==='attaching'?1-ease(t/TRANSFER):phase==='removing'?ease(t/TRANSFER):0;
+    bucket.position.set(DRUM+(REST_X-DRUM)*rest,p.bucketY+(REST_Y-HIGH)*rest,REST_Z*rest);
+    hook.position.set(DRUM,p.bucketY+BAIL,0);
+    rope.scaling.y=AXLE-hook.position.y-.06;
+    contents.setEnabled(hasWater&&bucket.position.y+FILL_Y>WELL_WATER_Y);
     const rippleAge=time-splashAt;
     mats.cloisterWater?.setFloat('uWellRippleAge',rippleAge<1.2?rippleAge:99);
   }

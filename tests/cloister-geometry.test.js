@@ -172,7 +172,7 @@ test('Player can walk from Conservatory across the East throat into the Cloister
 
 test('Cloister lore entries and audio zone isolation are wired', () => {
   const ids = new Set(LORE_ENTRIES.map((e) => e.id));
-  assert.ok(ids.has('cloister_well'));
+  assert.ok(!ids.has('cloister_well'));
   assert.ok(ids.has('cloister_epitaph'));
   assert.ok(ids.has('cloister_prayer'));
   assert.ok(!ids.has('cloister_sundial'));

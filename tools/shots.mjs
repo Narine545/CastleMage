@@ -49,6 +49,8 @@ const VIEWPOINTS = [
   { slug: '57-cloister-wild-garth', pos: [-14.96,1.65,-18.7], target: [-14.21,.84,-23.8] },
   { slug: '58-cloister-rain-bowl', pos: [-14.12,1.65,-24.94], target: [-12.37,.53,-24.14] },
   { slug: '59-cloister-prayer', pos: [-20.37,1.65,-20.74], target: [-21.75,1.50,-20.745] },
+  { slug: '90-cloister-bucket-on-rim', pos: [-14.14,1.62,-21.55], target: [-15.15,1.00,-22.19], torch: true },
+  { slug: '91-service-flanged-return', pos: [-45.95,-9.60,-71.19], target: [-47.16,-9.96,-72.68], torch: true },
   { slug: '60-cloister-well-lowered', pos: [-15.12,1.65,-19.96], target: [-15.42,.57,-22.20], wellCycle: true },
   { slug: '61-cloister-groundcover', pos: [-15.1,1.65,-20.4], target: [-13.51,-.03,-20.21] },
   { slug: '62-cloister-visible-ivy', pos: [-14.35,1.65,-24.05], target: [-11.64,1.53,-25.55] },
@@ -342,11 +344,15 @@ async function main() {
       }
       await page.evaluate((p, t) => window.__CM_DEBUG__.pose(p, t), vp.pos, vp.target);
       if(vp.wellCycle) {
-        const poseCrank=()=>window.__CM_DEBUG__.pose([-15.12,1.65,-19.96],[-15.15,1.67,-21.11]);
-        await page.evaluate(poseCrank);
-        await page.waitForFunction(()=>document.body.innerText.includes('ОПУСТИТЬ ВЕДРО'),{timeout:25000});
+        const poseCrank=()=>window.__CM_DEBUG__.pose([-15.10,1.65,-20.09],[-15.15,1.67,-21.11]);
+        await page.evaluate(()=>window.__CM_DEBUG__.pose([-14.14,1.62,-21.55],[-14.67,1.13,-22.10]));
+        await page.waitForFunction(()=>document.body.innerText.includes('ПОДВЕСИТЬ ВЕДРО'),{timeout:25000});
         await page.keyboard.press('e');
-        await page.waitForFunction(()=>document.body.innerText.includes('ПОДНЯТЬ ВЕДРО'),{timeout:25000});
+        await page.waitForFunction(()=>window.__CM_DEBUG__.world.actions.find(a=>a.id==='cloister_well_crank').prompt()==='ОПУСТИТЬ ВЕДРО',{timeout:40000});
+        await page.evaluate(poseCrank);
+        await page.waitForFunction(()=>document.body.innerText.includes('ОПУСТИТЬ ВЕДРО'),{timeout:40000});
+        await page.keyboard.press('e');
+        await page.waitForFunction(()=>document.body.innerText.includes('ПОДНЯТЬ ВЕДРО'),{timeout:42000});
         // Confirm that the second prompt remains available well beyond the
         // old automatic return time, then capture the submerged state.
         await new Promise(r=>setTimeout(r,4000));
@@ -409,11 +415,15 @@ async function main() {
       });
       console.log(`  saved ${vp.slug}.png  (controller ${pos})`);
       if(vp.wellCycle) {
-        await page.evaluate(()=>window.__CM_DEBUG__.pose([-15.12,1.65,-19.96],[-15.15,1.67,-21.11]));
-        await page.waitForFunction(()=>document.body.innerText.includes('ПОДНЯТЬ ВЕДРО'),{timeout:25000});
+        await page.evaluate(()=>window.__CM_DEBUG__.pose([-15.10,1.65,-20.09],[-15.15,1.67,-21.11]));
+        await page.waitForFunction(()=>document.body.innerText.includes('ПОДНЯТЬ ВЕДРО'),{timeout:42000});
         await page.keyboard.press('e');
-        await page.waitForFunction(()=>document.body.innerText.includes('ОПУСТИТЬ ВЕДРО'),{timeout:25000});
-        console.log('Well lowered, retained and raised on separate E presses.');
+        await page.evaluate(()=>window.__CM_DEBUG__.pose([-14.14,1.62,-21.55],[-15.288,1.29,-22.20]));
+        await page.waitForFunction(()=>document.body.innerText.includes('СНЯТЬ ВЕДРО'),{timeout:42000});
+        await page.keyboard.press('e');
+        await page.evaluate(()=>window.__CM_DEBUG__.pose([-14.14,1.62,-21.55],[-14.67,1.13,-22.10]));
+        await page.waitForFunction(()=>document.body.innerText.includes('ПОДВЕСИТЬ ВЕДРО'),{timeout:25000});
+        console.log('Well bucket attached, lowered, retained, raised and returned to the rim.');
       }
       if(vp.torch) {
         await page.keyboard.press('t');

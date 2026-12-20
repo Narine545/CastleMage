@@ -1,5 +1,5 @@
 import { addWildGarth } from './cloisterGarth.js';
-import { addWellWaterSurface, buildCloisterWell, WELL_WATER_Y } from './buildCloisterWell.js';
+import { addWellWaterSurface, buildCloisterWell, WELL_WATER_Y, WELL_BOTTOM_Y } from './buildCloisterWell.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 import { pointedArchY, samplePointedArch } from '../utils/archMath.js';
 import { CLOISTER, CLOISTER_KERB_WIDTH, cloisterBedBounds } from './cloisterState.js';
@@ -706,7 +706,13 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
 
   // Cruciform wet-gravel walkways inside the open garth (y = -0.004, non-overlapping!)
   const pHW = C.PATH_HW;
-  emitFloor(gravel, C.GX_W, C.GX_E, C.CZ - pHW, C.CZ + pHW, -0.004, 3.2, 1.6); // E-W spine
+  const wellCut=(C.WELL_R-.20)*Math.cos(Math.PI/8)+.004;
+  for(const [x0,x1,z0,z1] of [
+    [C.GX_W,C.WELL_X-wellCut,C.CZ-pHW,C.CZ+pHW],
+    [C.WELL_X+wellCut,C.GX_E,C.CZ-pHW,C.CZ+pHW],
+    [C.WELL_X-wellCut,C.WELL_X+wellCut,C.CZ-pHW,C.WELL_Z-wellCut],
+    [C.WELL_X-wellCut,C.WELL_X+wellCut,C.WELL_Z+wellCut,C.CZ+pHW],
+  ]) emitFloor(gravel,x0,x1,z0,z1,-.004,3.2,1.6);
   emitFloor(gravel, C.CX - pHW, C.CX + pHW, C.CZ + pHW, C.GZ_N, -0.004, 3.2, 1.6); // N arm
   emitFloor(gravel, C.CX - pHW, C.CX + pHW, C.GZ_S, C.CZ - pHW, -0.004, 3.2, 1.6); // S arm
 
@@ -1103,8 +1109,8 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
   // Separate exterior and shaft lining meet the coping on exact bearing
   // edges. No stone rim is hidden inside a second, competing stone rim.
   stone.addLathe(wx,.06,wz,[[wR+.055,0],[wR,.075],[wR-.018,.66],[wR,.74]],8,oct);
-  stone.addLathe(wx,-1.40,wz,[[innerR,2.20],[innerR,.04]],8,oct);
-  stone.addLathe(wx,-1.40,wz,[[innerR,0],[innerR,.04]],8,{...oct,capTop:true});
+  stone.addLathe(wx,WELL_BOTTOM_Y,wz,[[innerR,.80-WELL_BOTTOM_Y],[innerR,.04]],8,oct);
+  stone.addLathe(wx,WELL_BOTTOM_Y,wz,[[innerR,0],[innerR,.04]],8,{...oct,capTop:true});
   carved.addLathe(wx,.80,wz,[[wR,0],[wR+.08,.03],[wR+.09,.086],[wR+.05,.125],
     [innerR+.014,.125],[innerR,.094],[innerR,0]],8,oct);
   // Calm dark moonlit rainwater surface inside the well shaft (distinct vertices via addTri -> 0 degen tris!)
@@ -1136,6 +1142,7 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
     for(const dz of [-.056,.056])
       iron.addStrut([wx,1.86,z+dz-.012],[wx,1.86,z+dz+.012],.061,.061,12);
   }
+  b.cloisterTimber.addBox(wx+.73,.940,wz+.10,.29,.030,.29,0,.64,.007);
   const wellMechanism=scene?buildCloisterWell(scene,mats):null;
   colliders.push({ type: 'circle', x: wx, z: wz, r: C.WELL_R + 0.08, tag: 'cloister-well' });
 

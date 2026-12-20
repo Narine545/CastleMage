@@ -1,4 +1,4 @@
-import { buildCounterweightService, serviceWalkable, SERVICE } from './counterweightService.js';
+import { buildCounterweightService, serviceWalkable, servicePipeClear, SERVICE } from './counterweightService.js';
 import { addCounterweightDecals } from './counterweightDecals.js';
 import { buildCounterweightProps } from './counterweightProps.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
@@ -377,6 +377,10 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns,waterSupply={
   const lowerLayer={
     floor:()=>wellDeck+C.Y_SHIFT,
     zone:(_x,z)=>z<END+C.Z_SHIFT-.96 ? 'ТЕХНИЧЕСКИЕ ТОННЕЛИ' : 'ПАЛАТА ПРОТИВОВЕСОВ · СЛУЖЕБНЫЙ ЯРУС',
+    crouchLimit(x,z) {
+      if(z>=END+C.Z_SHIFT+.28) return 0;
+      return servicePipeClear(x-X,z-C.Z_SHIFT,.28,1.80) ? 0 : .82;
+    },
     move(x,z,c) {
       const r=.28, down=!atTop&&!trip;
       // At the lower level 2D upper-stair colliders are on a different floor.
@@ -385,7 +389,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns,waterSupply={
       if(doorStart!==null && now-doorStart>=.78 && (z<threshold || c.posZ<threshold)) {
         const allowed=(px,pz)=>pz>=threshold
           ? Math.abs(px-X)<INNER-r
-          : serviceWalkable(px-X,pz-C.Z_SHIFT,r);
+          : serviceWalkable(px-X,pz-C.Z_SHIFT,r,1.80-(c.crouchDrop??0));
         if(allowed(x,z)) return [x,z];
         if(allowed(c.posX,z)) return [c.posX,z];
         if(allowed(x,c.posZ)) return [x,c.posZ];

@@ -1,3 +1,4 @@
+import { roundedPipePath } from './utilityPipeGeometry.js';
 import { UTILITY, RETURN_PIPE, inRect, buildUtilityGallery } from './counterweightUtilityGallery.js';
 import { CW } from './counterweightState.js';
 
@@ -8,32 +9,34 @@ export const SERVICE = Object.freeze({
   hatch: [2.74,4.10,-49.67,-48.46],
 });
 
-const LOWER_FEED=[[-.97,1.72,-44.96],[-.97,1.72,-48.42],[-.97,1.86,-48.72],
-  [-.97,2.52,-49.25],[-.86,2.64,-49.52],[-.63,2.64,-49.65],[1.72,2.64,-49.65],
+const LOWER_FEED=[[-.97,1.72,-44.96],[-.97,1.72,-48.42],[-.64,1.72,-48.82],
+  [-.64,2.52,-49.25],[-.64,2.64,-49.52],[-.63,2.64,-49.65],[1.72,2.64,-49.65],
   [2.13,2.52,-49.72],[2.54,1.85,-49.84],[2.83,1.72,-49.89],[5.53,1.72,-49.89]];
 const LOW_WALL_MAIN=[...LOWER_FEED,[16.61,1.72,-49.89],[16.89,1.63,-50.12],
   [16.89,1.27,-52.59],[16.89,1.05,-52.85]];
 const DROP_PIPE=[[4.50,1.72,-49.89],[4.50,.65,-49.89],[4.44,.39,-49.81],
-  [4.24,.24,-49.56],[4.10,.11,-49.43],[4.10,-.43,-49.43],[3.87,-.43,-49.39]];
+  [4.24,.24,-49.56],[4.10,.11,-49.43],[4.10,-.34,-49.43],[3.87,-.44,-49.30],[3.87,-.81,-49.08]];
 
-export function serviceWalkable(x,z,r=.28) {
+const PIPE_COLLIDERS=[[RETURN_PIPE,.116],[DROP_PIPE,.071],[LOW_WALL_MAIN,.10]]
+  .map(([p,r])=>[roundedPipePath(p),r]);
+export function servicePipeClear(x,z,r=.28,height=1.80) {
+  for(const [path,pipeRadius] of PIPE_COLLIDERS) for(let i=1;i<path.length;i++) {
+    const a=path[i-1],b=path[i],dy=b[1]-a[1],lim=height+pipeRadius;
+    if(Math.min(a[1],b[1])>lim || Math.max(a[1],b[1])+pipeRadius<0) continue;
+    const left=a[1]>lim?(lim-a[1])/dy:0,right=b[1]>lim?(lim-a[1])/dy:1;
+    const dx=b[0]-a[0],dz=b[2]-a[2],den=dx*dx+dz*dz;
+    const t=den>1e-8?Math.max(left,Math.min(right,((x-a[0])*dx+(z-a[2])*dz)/den)):left;
+    if((x-a[0]-dx*t)**2+(z-a[2]-dz*t)**2<(r+pipeRadius)**2) return false;
+  }
+  return true;
+}
+export function serviceWalkable(x,z,r=.28,height=1.80) {
   const S=SERVICE;
   const accessible=(px,pz)=> inRect(px,pz,[-S.throat,S.throat,CW.END-.96,CW.END+.65]) ||
     inRect(px,pz,[-S.half,S.half,S.south,CW.END-.96]) ||
     inRect(px,pz,[S.half,S.east,S.south,S.turn]) || UTILITY.rooms.some(q=>inRect(px,pz,q));
   if(!accessible(x,z)) return false;
-  // Cylinder footprints use the rendered centerlines and allow passage
-  // beneath high sections. Collision does not depend on the camera crouch.
-  for(const [path,pipeRadius] of [[RETURN_PIPE,.116],[DROP_PIPE,.071],[LOW_WALL_MAIN,.10]]) {
-    for(let i=1;i<path.length;i++) {
-      const [ax,ay,az]=path[i-1],[bx,by,bz]=path[i];
-      if(Math.min(ay,by)-pipeRadius>1.80 || Math.max(ay,by)+pipeRadius<0) continue;
-      const dx=bx-ax,dz=bz-az,den=dx*dx+dz*dz;
-      const t=den>1e-8?Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/den)):0;
-      if(ay+(by-ay)*t-pipeRadius>1.80 && den>1e-8) continue;
-      if((x-ax-dx*t)**2+(z-az-dz*t)**2<(r+pipeRadius)**2) return false;
-    }
-  }
+  if(!servicePipeClear(x,z,r,height)) return false;
   for(const [a,b,c,d] of [UTILITY.basin,UTILITY.pump]) {
     const dx=Math.max(a-x,0,x-b),dz=Math.max(c-z,0,z-d);
     if(dx*dx+dz*dz<(r+.10)**2) return false;
@@ -80,8 +83,8 @@ export function buildCounterweightService(b,box,floor,addLight,addLamp,lanterns)
     const x=-1.12+shift,z=-50.04+shift;
     const route=shift ? LOWER_FEED.map(p=>P(...p)) : [P(x,py,-44.96),P(x,py,z+.27),P(x+.045,py,z+.116),
       P(x+.132,py,z+.034),P(x+.27,py,z),P(5.53,py,z)];
-    bronze.addSweptTube(route,r,{sides:12,smooth:true});
-    for(const zz of [-45.24,-46.56,-48.30]) {
+    bronze.addSweptTube(roundedPipePath(route),r,{sides:12,smooth:true});
+    for(const zz of (shift?[-45.24,-46.56,-48.06]:[-45.24,-46.56,-48.30])) {
       bronze.addStrut(P(x,py,zz-.047),P(x,py,zz+.047),r+.045,r+.045,12,.66);
       fasteners.addStrut(P(x,py,zz),P(-1.455,py,zz),.030,.030,6,.5);
       box(fasteners,-1.44,floor+py,zz,.059,.17,.17,.62,.008);
@@ -111,7 +114,7 @@ export function buildCounterweightService(b,box,floor,addLight,addLamp,lanterns)
   }
   valve(1.31,-50.04,2.27);
   const master=valve(4.50,-49.89,1.72,true);
-  bronze.addSweptTube(DROP_PIPE.map(p=>P(...p)),.071,{sides:10,smooth:true});
+  bronze.addSweptTube(roundedPipePath(DROP_PIPE).map(p=>P(...p)),.071,{sides:10,smooth:true});
   // The split deck collar is fixed to the hatch frame, not bare paving.
   fasteners.addLathe(X+4.10,floor+.008,-49.43,[[.113,0],[.113,.033],[.091,.064]],12,{capTop:false});
   for(const dx of [-.09,.09]) fasteners.addLathe(X+4.10+dx,floor+.038,-49.43,[[.024,0],[.019,.023]],6);
