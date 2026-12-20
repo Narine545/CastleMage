@@ -1,3 +1,6 @@
+import { Frustum } from '@babylonjs/core/Maths/math.frustum.js';
+import { Plane } from '@babylonjs/core/Maths/math.plane.js';
+import { splitSpatialBatches } from '../utils/spatialBatches.js';
 import { CLOISTER_PRAYER } from './cloisterGarth.js';
 import { buildCounterweight } from './buildCounterweight.js';
 import { CW, counterweightFloor } from './counterweightState.js';
@@ -178,7 +181,25 @@ export function buildCastleScene(scene) {
     'ember', 'glass', 'glassRose', 'wax',
   ]);
 
+  // These opaque batches span unrelated wings and otherwise share a single
+  // huge frustum bound. Keep small, animated and blended batches untouched.
+  const tiledKeys=new Set(['dressed','iron','brass']);
+  const tiledMeshes=new Set();
   for (const k of keys) {
+    if(tiledKeys.has(k)) {
+      for(const {id,...data} of splitSpatialBatches(builders[k],14)) {
+        const batchKey=`${k}_${id}`;
+        const builder=new GeoBuilder(`batch_${batchKey}`,null);
+        Object.assign(builder,data);
+        const mesh=builder.toMesh(scene,mats[k]);
+        meshes[batchKey]=mesh;
+        tiledMeshes.add(mesh);
+        totalTris+=builder.triangleCount;
+        totalVerts+=builder.vertexCount;
+        if(reflectedKeys.has(k)) mirror.renderList.push(mesh);
+      }
+      continue;
+    }
     const m = builders[k].toMesh(scene, mats[k]);
     if (!m) continue;
     // Strict deterministic alphaIndex ordering: water=1, leaded glass=2, clear glass/jets/crystal=3,
@@ -196,6 +217,19 @@ export function buildCastleScene(scene) {
     totalVerts += builders[k].vertexCount;
     if (reflectedKeys.has(k)) mirror.renderList.push(m);
   }
+  // An explicit RTT renderList bypasses normal camera frustum selection.
+  // This callback runs after MirrorTexture installs the reflected view matrix.
+  const reflectedPlanes=Array.from({length:6},()=>new Plane(0,0,0,0));
+  const reflectionSelection=[];
+  mirror.getCustomRenderList=(_pass,list,length)=>{
+    Frustum.GetPlanesToRef(scene.getTransformMatrix(),reflectedPlanes,scene.getEngine().isNDCHalfZRange);
+    reflectionSelection.length=0;
+    for(let i=0;i<length;i++) {
+      const mesh=list[i];
+      if(!tiledMeshes.has(mesh) || mesh.getBoundingInfo().isInFrustum(reflectedPlanes)) reflectionSelection.push(mesh);
+    }
+    return reflectionSelection;
+  };
   // Include sky, exterior spires, chandeliers, flames, halos, floating candles & armillary in floor reflection!
   for (const mesh of scriptorium.reflectMeshes) mirror.renderList.push(mesh);
   if (exterior.skyDome) mirror.renderList.push(exterior.skyDome,exterior.stars);

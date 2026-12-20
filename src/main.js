@@ -338,6 +338,17 @@ function boot() {
 
   window.addEventListener('keydown', (e) => {
     if(worldMap.open) return;
+    if(devCamera.active && e.code==='F7' && !e.repeat) {
+      e.preventDefault();
+      const format=values=>values.map(n=>n.toFixed(2)).join(', ');
+      const position=format(camera.position.asArray());
+      const target=format(camera.position.add(camera.getForwardRay().direction.scale(10)).asArray());
+      const mirror=scene.customRenderTargets.includes(world.matLib.mirror)?'ON':'OFF';
+      const report=`pos [${position}], target [${target}] · ${RETRO_PRESETS[presetIndex].label} · ${Math.round(engine.getFps())} FPS · зеркало ${mirror} · ${Math.round(scene.getActiveIndices()/3)} треуг.`;
+      if(navigator.clipboard?.writeText) navigator.clipboard.writeText(report).then(()=>showToast('РАКУРС СКОПИРОВАН'),()=>window.prompt('Скопируйте ракурс',report));
+      else window.prompt('Скопируйте ракурс',report);
+      return;
+    }
     if(e.code==='F8' && !e.repeat) { e.preventDefault(); toggleDevCamera(); return; }
     if(!graphicsPanel.hidden) {
       if(e.code==='Escape') { setGraphicsPanel(false); graphicsBtn.focus(); }

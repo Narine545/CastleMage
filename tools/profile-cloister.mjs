@@ -1,7 +1,9 @@
 // Controlled orientation / visibility A/B. Run against an existing game server.
 import puppeteer from 'puppeteer-core';
 import chromium from '@sparticuz/chromium';
-const url=new URL(process.argv[2]??'http://localhost:5175');
+const args=process.argv.slice(2);
+const sweep=args.includes('--sweep');
+const url=new URL(args.find(x=>!x.startsWith('--'))??'http://localhost:5175');
 url.searchParams.set('debug','1');
 const browser=await puppeteer.launch({executablePath:await chromium.executablePath(),args:chromium.args,headless:true});
 try {
@@ -9,13 +11,30 @@ try {
   await page.setViewport({width:800,height:580,deviceScaleFactor:1});
   await page.goto(url.href,{timeout:65000});
   await page.waitForFunction(()=>window.__CM_DEBUG__?.ready,{timeout:70000});
-  const results=await page.evaluate(()=>{
+  const results=await page.evaluate(sweep=>{
     const {camera,world,pose}=window.__CM_DEBUG__;
     const scene=camera.getScene(), engine=scene.getEngine(), gl=engine._gl;
     engine.stopRenderLoop();
     const yew=world.meshes.cloisterYew;
     if(!yew) throw Error('Yew batch missing');
     const mirror=world.matLib.mirror;
+    if(sweep) {
+      const spots=[[-15.8,1.65,-23.3],[-14.15,1.65,-21.55],[-16.5,1.65,-20.5],[-34.5,1.65,-12.2]];
+      const angles=[-110,-75,-40,0,30,55,80];
+      const rows=[];
+      for(const [i,pos] of spots.entries()) for(const yaw of angles) {
+        const a=yaw*Math.PI/180;
+        pose(pos,[pos[0]+10*Math.sin(a),pos[1]-.45,pos[2]+10*Math.cos(a)]);
+        const reflection=world.syncFloorReflection(camera);
+        scene.render();
+        const {data,length}=scene.getActiveMeshes();
+        const largest=data.slice(0,length).filter(m=>m.getTotalIndices()>0)
+          .sort((a,b)=>b.getTotalIndices()-a.getTotalIndices()).slice(0,3)
+          .map(m=>`${m.name}:${Math.round(m.getTotalIndices()/3000)}k`).join(' ');
+        rows.push({spot:i+1,yaw,reflection,triangles:Math.round(scene.getActiveIndices()/3),largest});
+      }
+      return rows;
+    }
     const cases=[
       ['Тис / в сторону оранжереи',[-17.85,1.08,-24.55],true,true],
       ['Тот же ракурс без хвои',[-17.85,1.08,-24.55],false,true],
@@ -49,6 +68,6 @@ try {
       const ms=samples[i].sort((a,b)=>a-b);
       return {view,medianSubmitMs:+((ms[2]+ms[3])/2).toFixed(1),mirror:reflected[i],activeTriangles:Math.round(counters[i]),samples:ms.map(v=>v.toFixed(1)).join(', ')};
     });
-  });
+  },sweep);
   console.table(results);
 } finally {await browser.close();}

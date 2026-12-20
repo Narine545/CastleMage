@@ -57,7 +57,7 @@ export function createDevCamera(camera, canvas, requestLock, status) {
       camera.rotation.set(pitch,yaw,0);
       if(time>=nextStatus) {
         nextStatus=time+.15;
-        status.textContent=`DEV · ${[camera.position.x,camera.position.y,camera.position.z].map(x=>x.toFixed(2)).join(' / ')} м · WASD / Q–E · Shift / Ctrl · F8 — выход`;
+        status.textContent=`DEV · ${[camera.position.x,camera.position.y,camera.position.z].map(x=>x.toFixed(2)).join(' / ')} м · WASD / Q–E · Shift / Ctrl · F7 — ракурс · F8 — выход`;
       }
     },
   };
