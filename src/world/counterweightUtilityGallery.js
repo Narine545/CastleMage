@@ -1,0 +1,146 @@
+// Non-overlapping cells are derived from this union. The two open ends weld
+// to the original valve bay: one east of the hatch, one behind the bend.
+export const UTILITY = Object.freeze({
+  rooms: [
+    [5.78,23.20,-50.40,-46.40], // pressure main
+    [10.80,23.20,-54.04,-50.40], // cistern and pump hall
+    [19.48,23.20,-61.00,-54.04], // descending pipework; walking level stays flat
+    [-1.46,19.48,-61.00,-57.40], // return gallery
+    [-1.46,1.46,-57.40,-50.40], // reconnects to the valve bay
+  ],
+  basin: [11.20,15.57,-53.74,-51.10],
+  pump: [16.0,17.55,-53.435,-52.265],
+  inspection: [7.32,8.65,-49.52,-48.38],
+});
+
+export const inRect=(x,z,[a,b,c,d])=>x>=a && x<=b && z>=c && z<=d;
+
+export function utilityCells() {
+  const r=UTILITY.rooms;
+  const xs=[...new Set([...r.flatMap(p=>p.slice(0,2)),UTILITY.basin[0],UTILITY.basin[1],UTILITY.inspection[0],UTILITY.inspection[1]])].sort((a,b)=>a-b);
+  const zs=[...new Set([...r.flatMap(p=>p.slice(2)),-47.46,UTILITY.basin[2],UTILITY.basin[3],UTILITY.inspection[2],UTILITY.inspection[3]])].sort((a,b)=>a-b);
+  const cells=[];
+  const is=(i,j)=>i>=0&&j>=0&&i<xs.length-1&&j<zs.length-1&&r.some(q=>inRect((xs[i]+xs[i+1])/2,(zs[j]+zs[j+1])/2,q));
+  for(let i=0;i<xs.length-1;i++) for(let j=0;j<zs.length-1;j++) {
+    if(!is(i,j)) continue;
+    const a=xs[i],b=xs[i+1],c=zs[j],d=zs[j+1];
+    const x=(a+b)/2,z=(c+d)/2;
+    let west=!is(i-1,j),north=!is(i,j+1);
+    if(a===5.78 && z>=-50.40 && z<=-47.46) west=false;
+    if(d===-50.40 && a>=-1.46 && b<=1.46) north=false;
+    cells.push({rect:[a,b,c,d],west,east:!is(i+1,j),south:!is(i,j-1),north,
+      basin:inRect(x,z,UTILITY.basin),inspection:inRect(x,z,UTILITY.inspection)});
+  }
+  return cells;
+}
+
+export function buildUtilityGallery(b,X,floor,addLight,lanterns) {
+  const {cwServiceMasonry:masonry,cwCisternStone:cistern,cwTreads:stone,cwBronze:bronze,cwIron:iron,cwGrate:grate,cwRibs:trim,cwSumpWater:water}=b;
+  const box=(g,x,y,z,w,h,d,uv=1.55,bevel=0)=>g.addBox(X+x,floor+y,z,w,h,d,0,uv,bevel);
+  const P=(x,y,z)=>[X+x,floor+y,z];
+  const sheet=(g,a,d,c,e,y)=>g.addQuad(P(a,y,c),P(d,y,c),P(d,y,e),P(a,y,e),[0,1,0],[[0,0],[1,0],[1,1],[0,1]]);
+  const roof=3.12;
+  const edges=new Map();
+  const edge=(axis,at,sign,a,d)=>{
+    const key=`${axis}:${at}:${sign}`;
+    if(!edges.has(key)) edges.set(key,{axis,at,sign,runs:[]});
+    edges.get(key).runs.push([a,d]);
+  };
+  for(const cell of utilityCells()) {
+    const [a,d,c,e]=cell.rect;
+    const depth=cell.basin?1.46:cell.inspection?1.20:0;
+    (depth?cistern:stone).addQuad(P(a,-depth,c),P(d,-depth,c),P(d,-depth,e),P(a,-depth,e),[0,1,0]);
+    masonry.addQuad(P(a,roof,c),P(d,roof,c),P(d,roof,e),P(a,roof,e),[0,-1,0]);
+    if(cell.west) edge('x',a,-1,c,e);
+    if(cell.east) edge('x',d,1,c,e);
+    if(cell.south) edge('z',c,-1,a,d);
+    if(cell.north) edge('z',e,1,a,d);
+  }
+  for (const {axis,at,sign,runs} of edges.values()) {
+    const merged=[];
+    for (const run of runs.sort((a,b)=>a[0]-b[0])) {
+      const last=merged.at(-1);
+      if(last&&Math.abs(last[1]-run[0])<1e-8) last[1]=run[1];
+      else merged.push([...run]);
+    }
+    for(const [a,d] of merged) {
+      const center=(a+d)/2;
+      if(axis==='x') box(masonry,at+sign*.18,roof/2,center,.36,roof+.16,d-a);
+      else box(masonry,center,roof/2,at+sign*.18,d-a,roof+.16,.36);
+    }
+  }
+  function pit(rect,depth,lip,covered) {
+    const [a,d,c,e]=rect;
+    for(const x of [a-.10,d+.10]) box(cistern,x,-depth/2-.025,(c+e)/2,.20,depth-.05,e-c);
+    for(const z of [c-.10,e+.10]) box(cistern,(a+d)/2,-depth/2-.025,z,d-a,depth-.05,.20);
+    const g=covered?iron:trim;
+    for(const x of [a,d]) box(g,x,lip/2,(c+e)/2,.16,lip,e-c+.16,.82,.009);
+    for(const z of [c,e]) box(g,(a+d)/2,lip/2,z,d-a-.16,lip,.16,.82,.009);
+    if(covered) sheet(grate,a,d,c,e,.025);
+  }
+  pit(UTILITY.basin,1.46,.28,false);
+  pit(UTILITY.inspection,1.20,.06,true);
+  sheet(water,...UTILITY.basin,-.79);
+  const pipe=(g,pts,r,capEnds=true)=>g.addSweptTube(pts.map(p=>P(...p)),r,{sides:14,smooth:true,capEnds});
+  const band=(a,d,r)=>bronze.addStrut(P(...a),P(...d),r,r,14,.55);
+  // Supply and discharge share the two older bronze mains. The upper main
+  // feeds the open cistern; the lower takes water from the pump manifold.
+  pipe(bronze,[[5.53,2.27,-50.04],[11.72,2.27,-50.04],[12.05,2.27,-50.10],[12.23,2.23,-50.33],[12.23,1.98,-51.22],[12.23,.55,-51.52],[12.23,.36,-51.78]],.148,false);
+  // A curved stream makes the high feed's destination readable even from
+  // the gallery. It uses the same animated water shader as the fountain.
+  const stream=Array.from({length:9},(_,i)=>{
+    const t=i/8;
+    return P(12.23,.38-.52*t-.67*t*t,-51.76-.51*t);
+  });
+  b.waterJet.addSweptTube(stream,.050,{sides:8,smooth:true,capEnds:false,radiusEnd:.033});
+  for(const xx of [6.42,8.81,10.39]) {
+    band([xx-.055,2.27,-50.04],[xx+.055,2.27,-50.04],.195);
+    iron.addStrut(P(xx,2.42,-50.04),P(xx,3.09,-50.04),.026,.026,6);
+  }
+  // Cistern feed appears below both removable inspection grilles rather
+  // than terminating inside either shaft.
+  pipe(iron,[[2.51,-.85,-49.08],[4.11,-.85,-49.08],[7.99,-.91,-49.08],[10.86,-1.02,-49.08],
+    [11.22,-1.07,-49.37],[11.78,-1.11,-51.28],[12.01,-1.12,-51.74]],.139);
+  pipe(bronze,[[3.87,-.42,-49.39],[3.87,-.60,-49.27],[3.87,-.84,-49.08]],.071);
+  // Pump plinth and cast barrel beside the cistern, with separate suction
+  // and outlet connections. The outlet turns into the return gallery.
+  box(trim,16.75,.19,-52.85,1.55,.38,1.17,1.1,.035);
+  for(const x of [16.38,17.12]) {
+    box(iron,x,.52,-52.85,.16,.28,.76,.79,.015);
+    band([x-.067,.80,-52.85],[x+.067,.80,-52.85],.43);
+  }
+  band([16.12,.80,-52.85],[17.38,.80,-52.85],.34);
+  // Handwheel, spindle and bolted pump cover, visible from the service aisle.
+  iron.addStrut(P(16.77,.84,-52.70),P(16.77,.84,-52.20),.049,.049,10);
+  const wh=(i,r)=>P(16.77+r*Math.cos(i),.84+r*Math.sin(i),-52.24);
+  bronze.addSweptTube(Array.from({length:25},(_,i)=>wh(i*Math.PI/12,.35)),.024,{sides:8,smooth:true});
+  for(let i=0;i<5;i++) iron.addStrut(wh(i*Math.PI*.4,.045),wh(i*Math.PI*.4,.345),.016,.016,7);
+  pipe(bronze,[[15.04,-1.10,-52.85],[15.59,-1.10,-52.85],[15.83,-.91,-52.85],[15.99,.62,-52.85],[16.21,.80,-52.85]],.135);
+  pipe(bronze,[[5.53,1.72,-49.89],[15.65,1.72,-49.89],[16.61,1.72,-49.89],[16.89,1.63,-50.12],[16.89,1.27,-52.59],[16.89,1.05,-52.85]],.099);
+  for(const x of [8.04,10.76,13.24,15.68]) {
+    band([x-.045,1.72,-49.89],[x+.045,1.72,-49.89],.136);
+    iron.addStrut(P(x,1.80,-49.89),P(x,3.09,-49.89),.023,.023,6);
+  }
+  pipe(bronze,[[17.28,.80,-52.85],[22.40,.80,-52.85],[22.73,.80,-53.13],[22.73,.85,-60.22],[22.47,.93,-60.63],
+    [-.69,1.03,-60.63],[-1.08,1.20,-60.30],[-1.08,1.35,-50.28],[-1.08,1.54,-48.75],[-.97,1.72,-48.42]],.116);
+  band([-.97,1.72,-48.50],[-.97,1.72,-48.31],.145);
+  for(const x of [1,4.8,8.6,12.4,16.2,20]) {
+    band([x-.044,.98,-60.63],[x+.044,.98,-60.63],.154);
+    iron.addStrut(P(x,.98,-60.63),P(x,.98,-61),.026,.026,6);
+  }
+  for(const x of [7.3,10.0,18.8,21.4]) box(trim,x,roof-.1,-48.40,.22,.20,4,1.37,.01);
+  for(const x of [3,8,13,18]) box(trim,x,roof-.1,-59.20,.22,.20,3.60,1.37,.01);
+  for(const [x,z] of [[6.48,-47.80],[12.61,-46.64],[18.92,-46.64],[14.85,-51.74],[17.89,-52.64],[22.93,-56.24],[18.0,-60.68],[12.0,-60.68],[6.0,-60.68],[.96,-55.90]]) {
+    iron.addStrut(P(x,2.68,z),P(x,3.115,z),.023,.023,7);
+    iron.addLathe(X+x,floor+2.64,z,[[.14,0],[.14,.018],[.043,.13]],8);
+    iron.addLathe(X+x,floor+2.27,z,[[.054,0],[.129,.049],[.14,.077]],8);
+    for(let j=0;j<6;j++) {
+      const a=j*Math.PI/3, dx=.113*Math.cos(a), dz=.113*Math.sin(a);
+      iron.addStrut(P(x+dx,2.33,z+dz),P(x+dx,2.65,z+dz),.013,.013,6);
+    }
+    lanterns.push(P(x,2.37,z));
+    addLight(x,floor+2.42,z,5.95,1,.71,.40,1.55,.021);
+  }
+  addLight(13.55,floor+1.10,-52.25,6.4,.56,.72,.64,1.21,.009);
+  addLight(7.98,floor-.52,-48.95,2.7,.47,.69,.65,.56,.008);
+}

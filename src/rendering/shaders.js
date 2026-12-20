@@ -403,9 +403,14 @@ vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
   // Interior of the west machine bastion is a closed shaft, not the abyss.
   float machine=(1.-smoothstep(6.9,8.1,abs(wp.x+46.16)))
                *(1.-smoothstep(-33.5,-32.7,wp.z))*smoothstep(-57.4,-56.2,wp.z);
+  float serviceAir=smoothstep(-48.2,-47.6,wp.x)*(1.-smoothstep(-22.8,-22.5,wp.x))
+    *smoothstep(-73.65,-73.18,wp.z)*(1.-smoothstep(-57.2,-56.53,wp.z))
+    *(1.-smoothstep(-7.82,-7.18,wp.y));
   float bottomMist=.064*exp(-max(wp.y+15.66,0.)*.84)*mistDist;
   mistF=mix(mistF,bottomMist,machine);
   mistTint=mix(mistTint,vec3(.12,.108,.097),machine);
+  fogF*=1.-.45*serviceAir;
+  mistF=mix(mistF,.034*mistDist,serviceAir);
   float cloisterAir=cloisterSkyMask(wp);
   fogTint=mix(fogTint,vec3(.092,.108,.127),cloisterAir*.62);
   mistF*=1.-cloisterAir*.52;
@@ -413,7 +418,7 @@ vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
   col = mix(col, mistTint, mistF);
   if(wp.y < -7.35) {
     vec4 abyss=abyssMist(camPos,(wp-camPos)/max(dist,.001),dist,uTime);
-    col=mix(col,abyss.rgb,abyss.a*(1.-machine));
+    col=mix(col,abyss.rgb,abyss.a*(1.-max(machine,serviceAir)));
   }
   return col;
 }

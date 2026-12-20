@@ -86,7 +86,7 @@ export function buildCastleScene(scene) {
     'viaductCobble', 'obsStone', 'obsFloor', 'obsDome', 'obsCopper',
     'obsDarkWood', 'obsBanner', 'obsStarchart', 'obsClockRose',
     // West Wing: Great Hall of Ash & Oaths + Sunken Crypt
-    'cwGrate', 'cwServiceMasonry', 'cwWorkTraces', 'cwGuide', 'cwService', 'cwTunnel', 'cwRibs', 'cwWall', 'cwTreads', 'cwOak', 'cwIron', 'cwBronze', 'cwBallast',
+    'cwCisternStone', 'cwSumpWater', 'cwGrate', 'cwServiceMasonry', 'cwWorkTraces', 'cwGuide', 'cwService', 'cwTunnel', 'cwRibs', 'cwWall', 'cwTreads', 'cwOak', 'cwIron', 'cwBronze', 'cwBallast',
     'ghStone', 'ghFloor', 'ghTimber', 'ghCarpet', 'ghBanner',
     'ghCryptStone', 'ghRoofSlate', 'ghGlass',
     // Open-Air Cloister (Открытый Клуатр — 12 bespoke austere textures, ZERO gold/brass)

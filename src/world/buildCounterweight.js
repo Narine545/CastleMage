@@ -11,7 +11,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   const guide=b.cwGuide,service=b.cwService;
   const {cwWall:wall,cwTreads:stone,cwOak:oak,cwIron:iron,cwBronze:bronze}=b;
   const startCollider=colliders.length, startLamp=lanterns.length;
-  const buckets=['cwGrate','cwServiceMasonry','cwWorkTraces','cwGuide','cwService','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast','cwRibs'];
+  const buckets=['waterJet','cwCisternStone','cwSumpWater','cwGrate','cwServiceMasonry','cwWorkTraces','cwGuide','cwService','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast','cwRibs'];
   const starts=buckets.map(k=>b[k]?.positions.length??0);
   const movingRoom=new TransformNode('cw-chamber-origin',scene);
   movingRoom.position.set(0,C.Y_SHIFT,C.Z_SHIFT);
@@ -29,7 +29,8 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   const backWidth=HW+.96-doorwayW;
   for(const s of [-1,1]) box(wall,s*(doorwayW+backWidth*.5),(roof+base)*.5,END-.48,backWidth,roof-base,.96,2.2);
   box(wall,0,(roof+doorwayTop)*.5,END-.48,doorwayW*2,roof-doorwayTop,.96,2.2);
-  box(wall,0,(base+wellDeck)*.5,END-.48,doorwayW*2,wellDeck-base,.96,2.2);
+  // Threshold pavers own this top face; leaving both faces causes z-fighting.
+  wall.addBox(X,(base+wellDeck)*.5,END-.48,doorwayW*2,wellDeck-base,.96,0,2.2,.015,47);
   ledge(wall,-HW-.96,HW+.96,END-.96,THROAT_Z,base,1.1);
   // Two separately seated roof slabs leave an actual sky slit above the works.
   for(const [a,d] of [[-HW-.96,-.34],[.34,HW+.96]]) ledge(wall,a,d,END-.96,THROAT_Z,roof+.65,.65);
@@ -338,7 +339,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
       g.addStrut([1.52,1.025,s*.077],[1.60,1.025,s*.13],.024,.024,9,.46);
     }
   });
-  buildCounterweightService(b,box,wellDeck,addLight,lamp);
+  buildCounterweightService(b,box,wellDeck,addLight,lamp,lanterns);
   for(const x of [-2.25,2.25]) {
     const z=END+.14,y=wellDeck+1.68;
     iron.addLathe(X+x,y-.18,z,[[.06,0],[.137,.09],[.122,.12]],8);

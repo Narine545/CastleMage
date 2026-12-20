@@ -1,3 +1,4 @@
+import { UTILITY, inRect, buildUtilityGallery } from './counterweightUtilityGallery.js';
 import { CW } from './counterweightState.js';
 
 // Local chamber coordinates. A right-angle return keeps the service area
@@ -9,14 +10,22 @@ export const SERVICE = Object.freeze({
 
 export function serviceWalkable(x,z,r=.28) {
   const S=SERVICE;
-  // The turn is the union of two passages, not two individually inset boxes.
-  return z>=S.south+r && x>=-S.half+r && x<=S.east-r &&
-    ((x<=S.half-r && z<=CW.END-.96-r) || z<=S.turn-r ||
-      (x<=S.half && z<=S.turn-Math.sqrt(Math.max(0,r*r-(S.half-x)**2))) ||
-      (z<=CW.END+r && Math.abs(x)<=S.throat-r));
+  const accessible=(px,pz)=> inRect(px,pz,[-S.throat,S.throat,CW.END-.96,CW.END+.65]) ||
+    inRect(px,pz,[-S.half,S.half,S.south,CW.END-.96]) ||
+    inRect(px,pz,[S.half,S.east,S.south,S.turn]) || UTILITY.rooms.some(q=>inRect(px,pz,q));
+  if(!accessible(x,z)) return false;
+  for(const [a,b,c,d] of [UTILITY.basin,UTILITY.pump]) {
+    const dx=Math.max(a-x,0,x-b),dz=Math.max(c-z,0,z-d);
+    if(dx*dx+dz*dz<(r+.10)**2) return false;
+  }
+  for(let i=0;i<12;i++) {
+    const a=i*Math.PI/6;
+    if(!accessible(x+r*Math.cos(a),z+r*Math.sin(a))) return false;
+  }
+  return true;
 }
 
-export function buildCounterweightService(b,box,floor,addLight,addLamp) {
+export function buildCounterweightService(b,box,floor,addLight,addLamp,lanterns) {
   const S=SERVICE, X=CW.X, roof=floor+3.12;
   const {cwServiceMasonry:wall,cwRibs:trim,cwTreads:stone,cwIron:iron,cwBronze:bronze,cwGrate:grate}=b;
   const slab=(mat,x0,x1,z0,z1,top,depth,uv=1.5)=>
@@ -39,21 +48,8 @@ export function buildCounterweightService(b,box,floor,addLight,addLamp) {
   const solid=(x,y,z,w,h,d,uv)=>wall.addBox(X+x,y,z,w,h,d,0,uv,0);
   solid(-S.half-.18,y,(S.south+CW.END-.96)/2,.36,h,CW.END-.96-S.south,1.65);
   solid(S.half+.18,y,(S.turn+CW.END-.96)/2,.36,h,CW.END-.96-S.turn,1.65);
-  solid((-S.half+S.east)/2,y,S.south-.18,S.east+S.half,h,.36,1.65);
+  solid((S.half+S.east)/2,y,S.south-.18,S.east-S.half,h,.36,1.65);
   solid((S.half+S.east)/2,y,S.turn+.18,S.east-S.half,h,.36,1.65);
-  // End-wall air vent: actual opening through the facing, with a dark
-  // blind pocket behind it and another cutout inside the dressed frame.
-  const vz=-48.62, vw=.69, vy=floor+1.09, vh=.66;
-  for(const [a,d] of [[S.south,vz-vw/2],[vz+vw/2,S.turn]])
-    solid(S.east+.18,y,(a+d)/2,.36,h,d-a,1.65);
-  for(const [a,d] of [[floor-.08,vy-vh/2],[vy+vh/2,roof+.08]])
-    solid(S.east+.18,(a+d)/2,vz,.36,d-a,vw,1.65);
-  solid(S.east+.39,vy,vz,.08,vh,vw,1.15);
-  for(const dz of [-vw/2,vw/2]) box(iron,S.east-.024,vy,vz+dz,.054,vh+.095,.075,.56);
-  for(const dy of [-vh/2,vh/2]) box(iron,S.east-.024,vy+dy,vz,.054,.074,vw-.075,.56);
-  const vx=X+S.east-.033;
-  grate.addQuad([vx,vy-vh/2,vz-vw/2],[vx,vy-vh/2,vz+vw/2],
-    [vx,vy+vh/2,vz+vw/2],[vx,vy+vh/2,vz-vw/2],[-1,0,0],[[0,0],[1,0],[1,1],[0,1]]);
   slab(wall,-S.half,S.half,S.south,CW.END-.96,roof+.28,.28);
   slab(wall,S.half,S.east,S.south,S.turn,roof+.28,.28);
   for(const z of [-45.54,-47.20,-49.14]) {
@@ -65,13 +61,13 @@ export function buildCounterweightService(b,box,floor,addLight,addLamp) {
   // Twin bronze mains on the west wall, turning along the rear wall.
   for(const [py,r,shift] of [[2.27,.148,0],[1.72,.099,.15]]) {
     const x=-1.12+shift,z=-50.04+shift;
-    bronze.addSweptTube([P(x,py,-45.11),P(x,py,z+.27),P(x+.045,py,z+.116),
+    bronze.addSweptTube([P(x,py,-44.96),P(x,py,z+.27),P(x+.045,py,z+.116),
       P(x+.132,py,z+.034),P(x+.27,py,z),P(5.53,py,z)],r,{sides:12,smooth:true});
     for(const zz of [-45.24,-46.56,-48.30]) {
       bronze.addStrut(P(x,py,zz-.047),P(x,py,zz+.047),r+.045,r+.045,12,.66);
       iron.addStrut(P(x,py,zz),P(-1.455,py,zz),.030,.030,6,.5);
     }
-    for(const xx of [.20,2.12,4.64,5.49]) bronze.addStrut(P(xx-.048,py,z),P(xx+.048,py,z),r+.046,r+.046,12,.67);
+    for(const xx of [.20,2.12,4.64]) bronze.addStrut(P(xx-.048,py,z),P(xx+.048,py,z),r+.046,r+.046,12,.67);
   }
   function valve(x,z,y,sign) {
     const front=z+sign*.25;
@@ -87,6 +83,6 @@ export function buildCounterweightService(b,box,floor,addLight,addLamp) {
   bronze.addSweptTube([P(4.39,1.73,-49.89),P(4.39,.40,-49.89),P(4.36,-.30,-49.44),
     P(4.22,-.42,-49.39),P(3.87,-.42,-49.39)],.071,{sides:10,smooth:true});
   addLamp(1,S.half,floor+2.39,-46.56);
-  addLamp(1,S.east,floor+2.43,-48.10);
+  buildUtilityGallery(b,X,floor,addLight,lanterns);
   addLight(3.42,floor-.58,-49.07,2.15,.42,.69,.71,.49,.008);
 }

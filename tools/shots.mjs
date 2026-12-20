@@ -75,6 +75,10 @@ const VIEWPOINTS = [
   { slug: '81-counterweight-stair-seam', pos: [-45.88,-.51,-35.55], target: [-47.49,-1.44,-33.69], torch: true },
   { slug: '82-service-tunnel-bend', pos: [-46.19,-9.46,-59.74], target: [-43.17,-9.41,-61.95], service: true, lower: true },
   { slug: '83-service-inspection-grate', pos: [-44.08,-9.92,-60.56], target: [-42.64,-10.96,-61.27], torch: true },
+  { slug: '84-service-pressure-main', pos: [-40.85,-9.41,-60.31], target: [-30.0,-9.23,-62.15] },
+  { slug: '85-service-cistern', pos: [-34.16,-9.47,-62.40], target: [-31.28,-10.45,-64.83] },
+  { slug: '86-service-return', pos: [-40.75,-9.42,-71.27], target: [-31.8,-9.56,-72.46] },
+  { slug: '87-service-threshold', pos: [-46.13,-9.73,-57.69], target: [-46.16,-10.91,-55.98], torch: true },
   { slug: '55-counterweight-service-door', pos: [-44.52,-9.41,-54.12], target: [-46.28,-10.12,-56.1], lower: true },
   { slug: '67-counterweight-work-traces', pos: [-50.80,-5.18,-53.35], target: [-51.95,-6.10,-54.28], torch: true },
   { slug: '69-counterweight-crumpled-paper', pos: [-52.13,-5.51,-55.02], target: [-52.70,-6.35,-55.86], torch: true },
@@ -305,7 +309,18 @@ async function main() {
           walk(-.08,0,53); walk(0,.08,63);
           if(c.posZ<-55.70) throw new Error('Could not return to the lift landing');
         });
-        console.log('Opened service door with E, traversed the bend and returned to the lift landing.');
+        await page.evaluate(()=>{
+          const c=window.__CM_DEBUG__.controller,layer=c.movementLayer;
+          const walk=(dx,dz,n)=>{for(let i=0;i<n;i++) [c.posX,c.posZ]=layer.move(c.posX+dx,c.posZ+dz,c);};
+          walk(0,-.08,65); const origin=[c.posX,c.posZ];
+          walk(.08,0,265);
+          if(c.posX>-24.7||c.posX<-25.3) throw new Error('Pressure gallery is blocked');
+          walk(0,-.08,125);
+          if(c.posZ>-70.4) throw new Error('Pump hall does not reach the return');
+          walk(-.08,0,265); walk(0,.08,125);
+          if(Math.hypot(c.posX-origin[0],c.posZ-origin[1])>.08) throw new Error('Service loop cannot return to the valve bay');
+        });
+        console.log('Opened service door with E and completed the pressure / return gallery loop.');
       }
       await page.evaluate((p, t) => window.__CM_DEBUG__.pose(p, t), vp.pos, vp.target);
       if(vp.wellCycle) {

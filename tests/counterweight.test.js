@@ -51,7 +51,7 @@ test('Tunnel landing and jamb are the sole exposed surfaces through the bulkhead
 test('Brake moves carriage and bridge in opposite directions, only opens crossing after seating',()=>{
   const e=new NullEngine(), scene=new Scene(e);
   try {
-    const b=Object.fromEntries(['cwGrate','cwServiceMasonry','cwWorkTraces','cwGuide','cwService','cwTunnel','cwRibs','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast'].map(k=>[k,new GeoBuilder(k,null)]));
+    const b=Object.fromEntries(['waterJet','cwCisternStone','cwSumpWater','cwGrate','cwServiceMasonry','cwWorkTraces','cwGuide','cwService','cwTunnel','cwRibs','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast'].map(k=>[k,new GeoBuilder(k,null)]));
     const colliders=[], device=buildCounterweight(scene,b,{},colliders,[]);
     const decals=b.cwWorkTraces.positions;
     const deckY=CW.Y_SHIFT-CW.DROP;
@@ -123,10 +123,24 @@ test('Brake moves carriage and bridge in opposite directions, only opens crossin
     const walk=(dx,dz,n)=>{for(let i=0;i<n;i++) [visitor.posX,visitor.posZ]=layer.move(visitor.posX+dx,visitor.posZ+dz,visitor);};
     walk(0,-.08,60); walk(.08,0,54);
     assert.ok(visitor.posX>CW.X+4 && visitor.posZ<CW.Z_SHIFT-48);
-    assert.deepEqual(layer.move(visitor.posX,-59,visitor),[visitor.posX,visitor.posZ]);
+    assert.deepEqual(layer.move(visitor.posX,-58.0,visitor),[visitor.posX,visitor.posZ]);
     walk(-.08,0,54); walk(0,.08,60);
     assert.ok(visitor.posZ>threshold);
+    // Complete the service loop at walking increments without teleporting:
+    // main gallery -> pump junction -> return gallery -> original valve bend.
+    visitor.posX=CW.X; visitor.posZ=CW.Z_SHIFT-48.80;
+    walk(.08,0,265);
+    assert.ok(visitor.posX>CW.X+21);
+    walk(0,-.08,130);
+    assert.ok(visitor.posZ<CW.Z_SHIFT-59);
+    walk(-.08,0,265);
+    assert.ok(Math.abs(visitor.posX-CW.X)<.01);
+    walk(0,.08,130);
+    assert.ok(Math.abs(visitor.posZ-(CW.Z_SHIFT-48.80))<.01);
+    const basinApproach={posX:CW.X+13,posZ:CW.Z_SHIFT-50.55};
+    assert.deepEqual(layer.move(CW.X+13,CW.Z_SHIFT-51.06,basinApproach),[basinApproach.posX,basinApproach.posZ]);
     assert.equal(b.cwGrate.indices.length,12);
+    assert.equal(b.cwSumpWater.indices.length,6);
     assert.equal(layer.zone(CW.X,CW.Z_SHIFT-48),'ТЕХНИЧЕСКИЕ ТОННЕЛИ');
 
     ride.activate({player,controller});
