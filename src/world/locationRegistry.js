@@ -67,7 +67,7 @@ const rooms=[
   record('cistern','Чаша цистерны','deep',service,rects(sc(...UTILITY.basin)),deck-1.46,deck+.28,'feature'),
   record('service-hatch','Шахта под решёткой','deep',service,rects(sc(...SERVICE.hatch)),deck-1.2,deck,'feature'),
   record('grotto-approach','Прямой туннель к гроту','deep',grotto,gc(0,G.rampStart,G.half),G.entryY,G.entryY+3.12),
-  record('grotto-incline','Наклонный спуск к шахте','deep',grotto,gc(G.rampStart,G.rampEnd,G.half),[LANDING_Y,G.entryY],G.entryY+3.12),
+  record('grotto-incline','Каменная лестница к шахте','deep',grotto,gc(G.rampStart,G.rampEnd,G.half),[LANDING_Y,G.entryY],G.entryY+3.12),
   record('grotto-landing','Помещение подъёмника','deep',grotto,gc(G.rampEnd,G.landing,G.landingHalf),LANDING_Y,LANDING_Y+4.3),
   record('grotto-shaft','Шахта подъёмника грота','deep',grotto,gc(G.landing,G.shaftEnd,1.55),[LAKE_FLOOR,LANDING_Y],LANDING_Y+4.3),
   record('grotto','Грот преломлений','deep',grotto,[shoreRings.at(-1).map(([x,,z])=>[G.originX+x,G.originZ+z])],[LAKE_FLOOR-.45,LAKE_FLOOR+.46],LAKE_FLOOR+13.02),

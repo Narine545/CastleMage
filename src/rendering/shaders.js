@@ -253,7 +253,8 @@ float stairSideContact(vec3 wp, vec3 N, vec4 box, float topY) {
 float grottoTunnelContact(vec3 wp, vec3 N) {
   float x=wp.x-(${G.originX.toFixed(3)});
   if(x<0.0 || x>${G.landing.toFixed(2)}) return 0.0;
-  float floorY=${G.entryY.toFixed(3)}-${G.rampDrop.toFixed(2)}*clamp((x-${G.rampStart.toFixed(2)})/${(G.rampEnd-G.rampStart).toFixed(2)},0.,1.);
+  float risers=x<${G.rampStart.toFixed(2)}?0.:min(${G.stairCount.toFixed(1)},1.+floor((x-${G.rampStart.toFixed(2)})*${(G.stairCount/(G.rampEnd-G.rampStart)).toFixed(7)}));
+  float floorY=${G.entryY.toFixed(3)}-${(G.rampDrop/G.stairCount).toFixed(7)}*risers;
   float h=wp.y-floorY;
   float halfWidth=x<${G.rampEnd.toFixed(2)}?${G.half.toFixed(2)}:${G.landingHalf.toFixed(2)};
   float edge=halfWidth-abs(wp.z-(${G.originZ.toFixed(3)}));

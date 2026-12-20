@@ -1,6 +1,6 @@
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
-import { GROTTO as G, LANDING_Y, LAKE_FLOOR, upperHeight, smooth, shoreWalkable, shoreRings, shoreSegments, portalIndex, shoreHeight, moveWithRadius } from './grottoState.js';
+import { GROTTO as G, LANDING_Y, LAKE_FLOOR, STAIR_RUN, STAIR_RISE, upperHeight, upperEnvelopeHeight, smooth, shoreWalkable, shoreRings, shoreSegments, portalIndex, shoreHeight, moveWithRadius } from './grottoState.js';
 
 export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   const P=(x,y,z)=>[G.originX+x,y,G.originZ+z];
@@ -15,22 +15,41 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   const light=(x,y,z,r,col,power,fl=.015)=>addLight(G.originX+x,y,G.originZ+z,r,...col,power,fl);
   const ledge=(g,a,b,z0,z1,y)=>Q(g,[a,y,z0],[b,y,z0],[b,y,z1],[a,y,z1],[0,1,0]);
   const width=G.half;
-  // The first section stays level and straight; the rock-cut incline starts
-  // beyond its last ashlar rib and levels off before the shaft landing.
-  for(let j=0;j<8;j++) {
-    const xs=[0,2.6,5.4,8,10.4,12.8,15,17.6,20];
-    const a=xs[j],b=xs[j+1],ya=G.entryY+upperHeight(a),yb=G.entryY+upperHeight(b);
+  // Level approach, 19 true stone treads, then a level hoist berth. The
+  // sloped shell follows the headroom envelope, not the walking surface.
+  const treads=batch('grottoStair');
+  const shellBreaks=[0,2.6,5.4,G.rampStart,10.4,12.8,G.rampEnd,17.6,G.landing];
+  for(let j=0;j<shellBreaks.length-1;j++) {
+    const a=shellBreaks[j],b=shellBreaks[j+1];
+    const ya=G.entryY+upperEnvelopeHeight(a),yb=G.entryY+upperEnvelopeHeight(b);
     const w=j<6?width:G.landingHalf, h=j<6?3.12:4.30;
-    Q(stone,[a,ya,-w],[b,yb,-w],[b,yb,w],[a,ya,w],[0,1,0]);
+    if(j<3||j>=6) ledge(stone,a,b,-w,w,ya);
     Q(j<3?entry:rock,[a,ya+h,-w],[b,yb+h,-w],[b,yb+h,w],[a,ya+h,w],[0,-1,0]);
-    for(const s of [-1,1]) Q(j<3?entry:rock,[a,ya,s*w],[b,yb,s*w],[b,yb+h,s*w],[a,ya+h,s*w],[0,0,-s]);
+    const wallSkirt=j>=3&&j<6?STAIR_RISE+.025:0;
+    for(const s of [-1,1]) Q(j<3?entry:rock,[a,ya-wallSkirt,s*w],[b,yb-wallSkirt,s*w],[b,yb+h,s*w],[a,ya+h,s*w],[0,0,-s]);
+  }
+  for(let i=0;i<G.stairCount;i++) {
+    const a=G.rampStart+STAIR_RUN*i,b=G.rampStart+STAIR_RUN*(i+1);
+    const y=G.entryY-STAIR_RISE*(i+1),prev=y+STAIR_RISE;
+    treads.addQuad(P(a,y,-width),P(b,y,-width),P(b,y,width),P(a,y,width),[0,1,0],
+      [[0,a/1.16],[0,b/1.16],[2,b/1.16],[2,a/1.16]]);
+    treads.addQuad(P(a,y,-width),P(a,y,width),P(a,prev,width),P(a,prev,-width),[1,0,0],
+      [[0,i*.16],[2,i*.16],[2,i*.16+.12],[0,i*.16+.12]]);
+  }
+  for(const s of [-1,1]) {
+    const railX=[G.rampStart-.35,G.rampStart,G.rampEnd,G.rampEnd+.43];
+    tube(iron,railX.map(x=>[x,G.entryY+upperEnvelopeHeight(x)+1,s*(width-.14)]),.029,8);
+    for(const x of [7.72,9.3,11.2,13.15,15.3]) {
+      const y=G.entryY+upperEnvelopeHeight(x)+1;
+      iron.addStrut(P(x,y-.06,s*(width-.01)),P(x,y,s*(width-.14)),.022,.022,7);
+    }
   }
   for(const s of [-1,1]) {
     Q(stone,[15,LANDING_Y,s*width],[15,LANDING_Y,s*G.landingHalf],[15,LANDING_Y+4.3,s*G.landingHalf],[15,LANDING_Y+4.3,s*width],[1,0,0]);
   }
   Q(rock,[15,LANDING_Y+3.12,-width],[15,LANDING_Y+3.12,width],[15,LANDING_Y+4.3,width],[15,LANDING_Y+4.3,-width],[1,0,0]);
   for(const x of [2.4,5.4,8.1,11.4,14.6]) {
-    const y=G.entryY+upperHeight(x);
+    const y=G.entryY+upperEnvelopeHeight(x);
     for(const s of [-1,1]) box(stone,x,y+1.25,s*(width-.04),.29,2.50,.24);
     const points=Array.from({length:13},(_,i)=>[x,y+2.48+.48*Math.sin(i*Math.PI/12),width*Math.cos(i*Math.PI/12)]);
     tube(stone,points,.13,7);
@@ -54,9 +73,20 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
     metal.addStrut([f*.14,1.11,.84],[f*.14,1.53,.84],.026,.026,8);
     for(const y of [1.11,1.53]) metal.addStrut([f*.086,y,.84],[f*.14,y,.84],.031,.027,8);
   }
+  const rollers=[];
   for(const z of [-.82,.82]) {
     metal.addBox(-.079,2.74,z,.08,.32,.14,0,.68,.006);
-    metal.addStrut([-.15,2.892,z],[.115,2.892,z],.115,.115,12);
+    const roller=new TransformNode('grotto-slider-roller',scene);
+    roller.parent=doorNode;
+    roller.position.set(-.079,2.892,z);
+    const wheel=new GeoBuilder('grotto-slider-wheel',null);
+    wheel.addStrut([-.071,0,0],[.194,0,0],.112,.112,14);
+    for(const a of [0,Math.PI*2/3,Math.PI*4/3]) {
+      const y=.071*Math.cos(a),z=.071*Math.sin(a);
+      wheel.addStrut([-.073,y,z],[-.097,y,z],.017,.017,6);
+    }
+    wheel.toMesh(scene,mats.cwPipeIron).parent=roller;
+    rollers.push(roller);
   }
   panel.toMesh(scene,mats.grottoDoor).parent=doorNode;
   metal.toMesh(scene,mats.cwPipeIron).parent=doorNode;
@@ -88,36 +118,106 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   Q(rock,[24,low+3.30,-1.55],[24,low+3.30,1.55],[24,ceiling,1.55],[24,ceiling,-1.55],[-1,0,0]);
   Q(rock,[20,ceiling,-1.55],[24,ceiling,-1.55],[24,ceiling,1.55],[20,ceiling,1.55],[0,-1,0]);
   ledge(rock,20,24,-1.55,1.55,low-.22);
-  box(stone,21.9,ceiling-.27,0,.45,.53,3.11);
-  brass.addStrut(P(21.9,ceiling-.39,-.85),P(21.9,ceiling-.39,.85),.23,.23,14);
+  // Two bearing cheeks support a transverse shaft under (not through) the
+  // ceiling. Twin drums wind onto lift lines falling from the same tangent.
+  const drumX=21.98,drumY=ceiling-.72,drumR=.265,ropeX=drumX+drumR,ropeSeat=2.72;
+  for(const s of [-1,1]) {
+    box(stone,drumX,ceiling-.16,s*1.21,.76,.32,.59,.74,.036);
+    box(iron,drumX,ceiling-.36,s*1.10,.61,.14,.29,.7,.014);
+    for(const x of [drumX-.24,drumX+.24]) tube(iron,[[x,ceiling-.33,s*1.1],[x,drumY,s*1.1]],.044,8);
+    box(iron,drumX,drumY-.09,s*1.1,.58,.24,.23,.72,.025);
+    iron.addStrut(P(drumX,drumY,s*.95),P(drumX,drumY,s*1.25),.135,.135,14);
+    brass.addStrut(P(drumX,drumY,s*1.24),P(drumX,drumY,s*1.30),.078,.078,12);
+  }
+  const winch=new TransformNode('grotto-winch-drum',scene);
+  winch.position.set(...P(drumX,drumY,0));
+  const drums=new GeoBuilder('grotto-winch-metal',null),winding=new GeoBuilder('grotto-winch-winding',null);
+  drums.addStrut([0,0,-1.16],[0,0,1.16],.064,.064,14);
+  for(const z of [-.53,.53]) {
+    drums.addStrut([0,0,z-.29],[0,0,z+.29],.23,.23,20);
+    for(const f of [-1,1]) {
+      const face=z+f*.29;
+      drums.addStrut([0,0,face-.033],[0,0,face+.033],.317,.317,20);
+      for(let j=0;j<6;j++) {
+        const t=j*Math.PI/3;
+        drums.addStrut([Math.cos(t)*.241,Math.sin(t)*.241,face],
+          [Math.cos(t)*.241,Math.sin(t)*.241,face+f*.052],.029,.025,8);
+      }
+    }
+    const windingPath=Array.from({length:97},(_,j)=>{
+      const a=j/96*Math.PI*2*6;
+      return [Math.cos(a)*.254,Math.sin(a)*.254,z-.24+.48*j/96];
+    });
+    winding.addSweptTube(windingPath,.017,{sides:6,smooth:true});
+  }
+  drums.toMesh(scene,mats.cwPipeBronze).parent=winch;
+  winding.toMesh(scene,mats.cwPipeIron).parent=winch;
+
   const cage=new TransformNode('grotto-lift-cage',scene);
   const deck=new GeoBuilder('grotto-lift-deck',null),frame=new GeoBuilder('grotto-lift-frame',null);
   deck.addBox(0,-.12,0,3.96,.24,2.94,0,.94,.005);
   for(const s of [-1,1]) {
     frame.addBox(0,.99,s*1.43,3.91,.095,.09,0,.8,.008);
     for(const x of [-1.75,0,1.75]) frame.addBox(x,.53,s*1.43,.09,1.05,.09,0,.65,.008);
-    frame.addStrut([0,.16,s*1.36],[0,2.61,s*.54],.027,.027,8);
+    frame.addStrut([0,.16,s*1.36],[ropeX-22,2.62,s*.54],.036,.036,8);
+    frame.addStrut([ropeX-22,2.62,s*.53],[ropeX-22,ropeSeat+.026,s*.53],.072,.061,12);
   }
-  frame.addBox(0,2.63,0,.23,.13,1.20,0,.75,.012);
-  frame.addBox(1.1,.54,-1.25,.22,1.08,.22,0,.75,.018);
-  frame.addStrut([1.1,1.05,-1.24],[.96,1.32,-1.10],.058,.041,8);
+  frame.addBox(ropeX-22,2.60,0,.27,.19,1.24,0,.75,.019);
+  frame.addBox(1.10,.49,-1.24,.25,.98,.27,0,.75,.02);
+  frame.addBox(1.10,1.00,-1.24,.36,.11,.31,0,.58,.016);
+  frame.addStrut([1.10,1.045,-1.405],[1.10,1.045,-1.075],.11,.11,12);
   deck.toMesh(scene,mats.cwOak).parent=cage;frame.toMesh(scene,mats.cwPipeBronze).parent=cage;
+  const lever=new TransformNode('grotto-car-lever',scene);
+  lever.parent=cage;lever.position.set(1.10,1.045,-1.24);
+  const leverMetal=new GeoBuilder('grotto-car-lever-metal',null),leverGrip=new GeoBuilder('grotto-car-lever-grip',null);
+  leverMetal.addStrut([0,0,0],[0,.32,0],.041,.034,10);
+  leverGrip.addStrut([0,.34,-.095],[0,.34,.095],.059,.059,12);
+  leverMetal.toMesh(scene,mats.cwPipeIron).parent=lever;
+  leverGrip.toMesh(scene,mats.cwOak).parent=lever;
   const cableBuilder=new GeoBuilder('grotto-hoist-lines',null);
-  for(const s of [-1,1]) cableBuilder.addStrut([0,0,s*.53],[0,-1,s*.53],.031,.031,8,.26);
+  for(const s of [-1,1]) cableBuilder.addStrut([0,0,s*.53],[0,-1,s*.53],.024,.024,8,.26);
   const cable=cableBuilder.toMesh(scene,mats.cwPipeIron);
-  cable.position.set(...P(22,ceiling-.41,0));
-  const gates=[top,low].map((y,i)=>{
-    const gate=new GeoBuilder('grotto-landing-gate',null);
-    for(const dy of [.20,1.12]) gate.addBox(0,dy,0,.10,.095,2.92,0,.67,.008);
-    for(let j=-5;j<=5;j++) gate.addBox(0,.68,j*.254,.068,1.10,.068,0,.67,.005);
-    const mesh=gate.toMesh(scene,mats.cwPipeIron);
-    mesh.position.set(...P(i?24.03:19.97,y,0));return mesh;
+  cable.position.set(...P(ropeX,drumY,0));
+
+  // The doors swing about visible fixed pintles toward their own landings.
+  // Their solid grille segments are used by the same radius check as masonry.
+  const gateSpan=1.46,hingeZ=1.49,gateAngle=Math.PI*.48;
+  const gates=[top,low].map((y,i)=>[-1,1].map(s=>{
+    const x=i?24.045:19.955, z=s*hingeZ;
+    const pivot=new TransformNode(`grotto-gate-${i}-${s}`,scene);
+    pivot.position.set(...P(x,y,z));
+    const gate=new GeoBuilder('grotto-hinged-grille',null);
+    for(const dy of [.16,1.30]) gate.addBox(0,dy,-s*gateSpan*.5,.105,.102,gateSpan,0,.63,.014);
+    for(let j=0;j<6;j++) gate.addBox(0,.73,-s*(.05+j*(gateSpan-.10)/5),.083,1.19,.066,0,.65,.007);
+    gate.addStrut([.055,.19,0],[.055,1.25,-s*gateSpan],.032,.032,7);
+    for(const h of [.26,1.18]) {
+      box(iron,x+(i?-.075:.075),y+h,z+s*.092,.24,.16,.21,.61,.014);
+      iron.addStrut(P(x,y+h-.10,z),P(x,y+h+.10,z),.103,.103,10,.48);
+      gate.addStrut([0,h-.055,0],[0,h+.055,0],.089,.089,10,.48);
+    }
+    gate.toMesh(scene,mats.cwPipeIron).parent=pivot;
+    return {pivot,x,z,s,facing:i?1:-1};
+  }));
+
+  const stations=[[19.86,top+1.23,1.89,-1],[24.66,low+1.23,-1.90,1]].map(([x,y,z,f],i)=>{
+    box(iron,x-f*.025,y,z,.12,.47,.32,.65,.025);
+    box(brass,x+f*.041,y,z,.042,.33,.25,.55,.019);
+    const lensX=x+f*.065;
+    brass.addStrut(P(lensX,y,z),P(lensX+f*.065,y,z),.104,.104,18,.36);
+    for(const dy of [-.137,.137]) for(const dz of [-.091,.091]) {
+      iron.addStrut(P(lensX,y+dy,z+dz),P(lensX+f*.026,y+dy,z+dz),.015,.015,6);
+    }
+    const cap=new TransformNode(`grotto-call-button-${i}`,scene);
+    const lens=new GeoBuilder('grotto-call-lens',null);
+    lens.addStrut([-f*.05,0,0],[f*.018,0,0],.079,.071,18,.26);
+    const idle=lens.toMesh(scene,mats.grottoSignalIdle??mats.grottoOpal);
+    const active=lens.toMesh(scene,mats.grottoSignalActive??mats.grottoCalcite);
+    idle.name='grotto-call-lens-blue';active.name='grotto-call-lens-amber';
+    idle.parent=active.parent=cap;
+    return {x:lensX+f*.082,y,z,f,cap,idle,active,pressedAt:-10};
   });
   for(const [x,y,z,col] of [[18.8,top+2.7,-1.6,[.55,.72,1]],[22,top-5,0,[.44,.33,1]],[24.7,low+2.6,-.9,[.45,.67,1]]])
     light(x,y,z,7,col,3.8);
-  for(const [x,y,z] of [[19.3,top,1.39],[24.44,low,-1.26]]) {
-    box(brass,x,y+.52,z,.22,1.04,.22);box(batch('grottoOpal'),x,y+1.09,z,.16,.135,.16);
-  }
   // Shore, bathymetry and roof all share an uneven surveyed contour. The
   // upper shell shifts sideways by strata rather than radiating to one apex.
   const N=shoreSegments, anchors=shoreRings.at(-1), inner=shoreRings[0];
@@ -369,10 +469,12 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   const dustMesh=dust.toMesh(scene,mats.dust);
   if(dustMesh)dustMesh.alphaIndex=8;
   const staticMeshes=[...builders].map(([key,b])=>b.toMesh(scene,mats[key])).filter(Boolean);
+  const moving=[...cage.getChildMeshes(),...doorNode.getChildMeshes(),...winch.getChildMeshes(),cable,
+    ...gates.flatMap(pair=>pair.flatMap(({pivot})=>pivot.getChildMeshes())),...stations.flatMap(({idle,active})=>[idle,active]),
+    ...(dustMesh?[dustMesh]:[])];
   const stats={drawCalls:staticMeshes.length,triangles:[...builders.values()].reduce((n,b)=>n+b.triangleCount,0),
     vertices:[...builders.values()].reduce((n,b)=>n+b.vertexCount,0),
-    dynamicDrawCalls:8+(dustMesh?1:0),dynamicTriangles:scene.meshes.filter(m=>m.parent===cage||m.parent===doorNode||m===cable||m===dustMesh||gates.includes(m))
-      .reduce((n,m)=>n+m.getTotalIndices()/3,0)};
+    dynamicDrawCalls:moving.length-2,dynamicTriangles:moving.reduce((n,m)=>n+m.getTotalIndices()/3,0)};
 
   let now=0,door={open:false,start:-1},dockedLow=false,ride=null,rider=null;
   let carY=top;
@@ -382,24 +484,31 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   const upperInside=(x,z)=>{
     if(x<0) return doorClear()&&Math.abs(z)<width;
     if(x<15) return Math.abs(z)<width;
-    if(x<20) return Math.abs(z)<2.45;
+    if(x<G.landing) return Math.abs(z)<G.landingHalf;
     return landingOpen(false)&&x<23.87&&Math.abs(z)<1.43;
   };
   for(const x of [43.1,45.65]) for(const z of [-2.42,2.42]) obstacles.push([x,z,.39]);
   const bottomInside=(x,z)=>x<24?landingOpen(true)&&x>20.13&&Math.abs(z)<1.43:
     shoreWalkable(x,z)&&!obstacles.some(([a,b,r])=>(x-a)**2+(z-b)**2<r*r);
+  function clearGrille(x,z,index) {
+    return gates[index].every(({pivot,x:a,z:b,s})=>{
+      const dx=-s*gateSpan*Math.sin(pivot.rotation.y),dz=-s*gateSpan*Math.cos(pivot.rotation.y);
+      const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(gateSpan*gateSpan)));
+      return Math.hypot(x-a-dx*t,z-b-dz*t)>.071;
+    });
+  }
   const resolve=(x,z,c,domain)=>{
     const [a,b]=local(x,z),[ox,oz]=local(c.posX,c.posZ);
     const [u,v]=moveWithRadius(a,b,ox,oz,domain);
     return [G.originX+u,G.originZ+v];
   };
   const lower={zone:()=> 'ГРОТ ПРЕЛОМЛЕНИЙ · СЕРЕБРЯНОЕ ОЗЕРО',floor:(x,z)=>Number.isFinite(z)?low+shoreHeight(...local(x,z)):low,
-    move:(x,z,c)=>resolve(x,z,c,bottomInside)};
+    move:(x,z,c)=>resolve(x,z,c,(a,b)=>bottomInside(a,b)&&clearGrille(a,b,1))};
   const riding={riding:true,zone:()=> 'ГРОТ ПРЕЛОМЛЕНИЙ · ШАХТА',floor:()=>carY,
     move:(_x,_z,c)=>[c.posX,c.posZ]};
   const doorLeafClearLocal=(x,z)=>Math.abs(x+.339)>=.092 || Math.abs(z+opening()*2.435)>=width+.035;
   function upperMove(x,z,c) {
-    return resolve(x,z,c,(a,b)=>upperInside(a,b)&&doorLeafClearLocal(a,b));
+    return resolve(x,z,c,(a,b)=>upperInside(a,b)&&doorLeafClearLocal(a,b)&&clearGrille(a,b,0));
   }
   function doorLeafClear(x,z,r=.28) {
     const [a,b]=local(x,z);
@@ -411,7 +520,7 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   function enters(x,z) {
     const [a,b]=local(x,z);return doorClear()&&a>=-.29&&a<2&&Math.abs(b)<=width-.28;
   }
-  function start(lowDestination,ctx,onboard) {
+  function start(lowDestination,ctx,onboard,callIndex=null) {
     if(ride||dockedLow===lowDestination) return;
     if(onboard) {
       if(!ctx?.controller) return;
@@ -419,7 +528,7 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
       rider.velX=rider.velZ=0;
       rider.movementLayer=riding;
     }
-    ride={start:now,toLow:lowDestination,audio:ctx?.audio,last:-1};
+    ride={start:now,toLow:lowDestination,onboard,callIndex,audio:ctx?.audio,last:-1};
   }
   const actions=[{
     id:'grotto-service-door',x:G.originX-.14,y:G.entryY+1.42,z:G.originZ,radius:1.98,maxDy:1.03,minDot:.60,
@@ -434,19 +543,31 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
       door={open:!door.open,start:now};ctx?.audio?.playCounterweight?.('release');
     },
   },{
-    id:'grotto-lift-travel',x:G.originX+23.1,z:G.originZ-1.10,getY:()=>carY+1.25,radius:3.1,maxDy:.95,minDot:.59,
+    id:'grotto-lift-travel',x:G.originX+23.10,z:G.originZ-1.24,getY:()=>carY+1.28,radius:3.1,maxDy:.95,minDot:.59,
     prompt:()=>dockedLow?'ПОДНЯТЬСЯ К ТУННЕЛЮ':'СПУСТИТЬСЯ К ОЗЕРУ',
     isEnabled:p=>!ride&&p&&p.x>G.originX+20.32&&p.x<G.originX+23.67&&Math.abs(p.z-G.originZ)<1.17,
     activate(ctx){if(this.isEnabled(ctx?.player)) start(!dockedLow,ctx,true);},
   }];
-  for(const side of [false,true]) actions.push({
-    id:`grotto-lift-call-${side?'lake':'tunnel'}`,x:G.originX+(side?24.44:19.3),z:G.originZ+(side?-1.26:1.39),
-    y:(side?low:top)+1.1,radius:1.65,maxDy:1.0,minDot:.64,prompt:'ВЫЗВАТЬ ПОДЪЁМНИК',
-    isEnabled:()=>!ride&&dockedLow!==side,activate:ctx=>start(side,ctx,false),
+  stations.forEach((button,i)=>{
+    const side=i===1;
+    actions.push({
+      id:`grotto-lift-call-${side?'lake':'tunnel'}`,x:G.originX+button.x+button.f*.082,z:G.originZ+button.z,
+      y:button.y,radius:1.90,maxDy:1.0,minDot:.61,
+      prompt:()=>dockedLow===side?'ПРОВЕРИТЬ ВЫЗОВ · КАБИНА ЗДЕСЬ':'ВЫЗВАТЬ ПОДЪЁМНИК',
+      isEnabled:()=>!ride,
+      activate(ctx){
+        if(ride) return;
+        button.pressedAt=now;
+        if(dockedLow===side) ctx?.audio?.playCounterweight?.('seat');
+        else start(side,ctx,false,i);
+      },
+    });
   });
   function update(time) {
     now=time;
-    doorNode.position.set(...P(-.339,G.entryY,-opening()*2.435));
+    const slide=opening()*2.435;
+    doorNode.position.set(...P(-.339,G.entryY,-slide));
+    for(const roller of rollers) roller.rotation.x=slide/.112;
     let shutters=[dockedLow?0:1,dockedLow?1:0];
     if(ride) {
       const age=time-ride.start, travel=G.rideTime;
@@ -455,16 +576,31 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
       shutters=[0,0];
       shutters[ride.toLow?0:1]=1-smooth(age/.54);
       shutters[ride.toLow?1:0]=smooth((age-.58-travel)/.61);
-      const beat=Math.floor(age/.99);
-      if(beat!==ride.last) {ride.last=beat;ride.audio?.playCounterweight?.(!beat?'release':age>travel?'seat':'chain');}
+      const beat=age<.58?0:age<travel+.58?1+Math.floor((age-.58)/.99):99;
+      if(beat!==ride.last) {ride.last=beat;ride.audio?.playCounterweight?.(beat===0?'release':beat===99?'seat':'chain');}
       if(age>=travel+1.24) {
         dockedLow=ride.toLow;ride=null;
         if(rider) {rider.floorY=carY;rider.movementLayer=dockedLow?lower:getServiceLayer();rider=null;}
       }
     }
-    for(let i=0;i<2;i++) gates[i].position.y=(i?low:top)+shutters[i]*2.87;
+    for(let i=0;i<gates.length;i++) for(const {pivot,s,facing} of gates[i]) {
+      pivot.rotation.y=-s*facing*gateAngle*shutters[i];
+    }
+    for(const [i,button] of stations.entries()) {
+      const since=time-button.pressedAt;
+      const pressed=smooth(since/.09)*(1-smooth((since-.25)/.20));
+      const waiting=ride?.callIndex===i;
+      const active=since<.52||waiting;
+      button.cap.position.set(...P(button.x+button.f*(.082-.056*pressed),button.y,button.z));
+      button.idle.setEnabled(!active);
+      button.active.setEnabled(active);
+    }
     cage.position.set(...P(22,carY,0));
-    cable.scaling.y=ceiling-.41-carY-2.67;
+    cable.scaling.y=drumY-carY-ropeSeat;
+    winch.rotation.z=(carY-top)/drumR;
+    const throwLever=ride?.onboard?smooth((time-ride.start)/.24)*(1-smooth((time-ride.start-G.rideTime-.60)/.49)):0;
+    lever.rotation.z=(ride?.toLow?1:-1)*.64*throwLever;
+
   }
   update(0);
   return {stats,actions,update,doorLeafClear,upperMove,isUpperPosition,enters,

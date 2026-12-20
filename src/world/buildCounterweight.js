@@ -1,3 +1,4 @@
+import { GROTTO } from './grottoState.js';
 import { buildCrystalGrotto } from './buildCrystalGrotto.js';
 import { buildCounterweightService, serviceWalkable, servicePipeClear, SERVICE } from './counterweightService.js';
 import { addCounterweightDecals } from './counterweightDecals.js';
@@ -378,6 +379,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns,waterSupply={
   const grotto=mats.grottoSchist?buildCrystalGrotto(scene,mats,addLight,()=>lowerLayer):null;
   const lowerLayer={
     floor:(x)=>grotto&&Number.isFinite(x)?grotto.upperFloor(x):wellDeck+C.Y_SHIFT,
+    softenSteps:(x,z)=>grotto?.isUpperPosition(x,z)&&x>=GROTTO.originX+GROTTO.rampStart-.33&&x<=GROTTO.originX+GROTTO.rampEnd+.42,
     zone:(x,z)=>grotto?.isUpperPosition(x,z)?'ГРОТ ПРЕЛОМЛЕНИЙ · ВЕРХНИЙ ПОДХОД':z<END+C.Z_SHIFT-.96 ? 'ТЕХНИЧЕСКИЕ ТОННЕЛИ' : 'ПАЛАТА ПРОТИВОВЕСОВ · СЛУЖЕБНЫЙ ЯРУС',
     crouchLimit(x,z) {
       if(z>=END+C.Z_SHIFT+.28 || grotto?.isUpperPosition(x,z)) return 0;

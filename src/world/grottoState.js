@@ -3,10 +3,14 @@ import { CW } from './counterweightState.js';
 export const GROTTO=Object.freeze({wall:23.20,z:-47.72,half:1.16,
   originX:CW.X+23.2,originZ:CW.Z_SHIFT-47.72,
   entryY:CW.Y_SHIFT-CW.DROP-CW.LIFT_TRAVEL,
-  rampStart:8,rampEnd:15,rampDrop:3.25,landingHalf:2.45,landing:20,shaftEnd:24,drop:12,rideTime:8.5,
+  rampStart:8,rampEnd:15,rampDrop:3.25,stairCount:19,landingHalf:2.45,landing:20,shaftEnd:24,drop:12,rideTime:8.5,
   center:44,outerX:20,outerZ:14,waterX:13,waterZ:8.4});
 export const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
-export const upperHeight=x=>-GROTTO.rampDrop*Math.max(0,Math.min(1,(x-GROTTO.rampStart)/(GROTTO.rampEnd-GROTTO.rampStart)));
+const {rampStart,rampEnd,rampDrop,stairCount}=GROTTO;
+export const STAIR_RUN=(rampEnd-rampStart)/stairCount;
+export const STAIR_RISE=rampDrop/stairCount;
+export const upperEnvelopeHeight=x=>-rampDrop*Math.max(0,Math.min(1,(x-rampStart)/(rampEnd-rampStart)));
+export const upperHeight=x=>x<rampStart?0:x>=rampEnd?-rampDrop:-STAIR_RISE*Math.min(stairCount,1+Math.floor((x-rampStart)/STAIR_RUN+1e-9));
 export const LANDING_Y=GROTTO.entryY+upperHeight(GROTTO.landing);
 export const LAKE_FLOOR=LANDING_Y-GROTTO.drop;
 export const grottoWater=(x,z)=>contains(shoreRings[0],x,z);

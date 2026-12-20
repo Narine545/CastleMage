@@ -6,7 +6,7 @@ import '@babylonjs/core/Materials/standardMaterial.js';
 import { buildCounterweightTunnel } from '../src/world/buildCounterweightTunnel.js';
 import { buildCounterweight } from '../src/world/buildCounterweight.js';
 import { CW, counterweightPose } from '../src/world/counterweightState.js';
-import { GROTTO as G, LANDING_Y, LAKE_FLOOR, shoreRings, shoreHeight, shoreWalkable } from '../src/world/grottoState.js';
+import { GROTTO as G, LANDING_Y, LAKE_FLOOR, STAIR_RUN, STAIR_RISE, upperHeight, shoreRings, shoreHeight, shoreWalkable } from '../src/world/grottoState.js';
 import { GeoBuilder } from '../src/utils/geoBuilder.js';
 import { getFloorHeight, getRoomPolygon, isPointInPolygon } from '../src/utils/archMath.js';
 
@@ -47,6 +47,18 @@ test('Tunnel landing and jamb are the sole exposed surfaces through the bulkhead
       const doubleJamb=quad.every(([x,,z])=>close(x,CW.X+side*CW.DOOR_HW) && z>=exit-1e-8 && z<=exit+.48+1e-8);
       assert.ok(!doubleJamb,'lining must be the only jamb within the bulkhead');
     }
+  }
+});
+
+test('Grotto stairs expose exactly 19 flat treads spanning the original rise',()=>{
+  assert.equal(upperHeight(G.rampStart-.001),0);
+  assert.equal(upperHeight(G.rampEnd),-G.rampDrop);
+  for(let i=0;i<G.stairCount;i++) {
+    const x=G.rampStart+i*STAIR_RUN;
+    const expected=-(i+1)*STAIR_RISE;
+    assert.equal(upperHeight(x+.01),expected);
+    assert.equal(upperHeight(x+STAIR_RUN-.01),expected);
+    assert.ok(STAIR_RISE<.18);
   }
 });
 
@@ -216,12 +228,36 @@ test('Brake moves carriage and bridge in opposite directions, only opens crossin
     step(.05,0,410);
     assert.ok(c.posX>G.originX+21&&c.posX<G.originX+23.60);
     assert.equal(layer.floor(c.posX),LANDING_Y);
+    const upperGrille=scene.getTransformNodeByName('grotto-gate-0-1');
+    const lowerGrille=scene.getTransformNodeByName('grotto-gate-1-1');
+    const winch=scene.getTransformNodeByName('grotto-winch-drum');
+    const lever=scene.getTransformNodeByName('grotto-car-lever');
+    const callTop=device.actions.find(a=>a.id==='grotto-lift-call-tunnel');
+    const button=scene.getTransformNodeByName('grotto-call-button-0');
+    const idleButtonX=button.position.x;
+    callTop.activate(ctx());device.update(time+=.12);
+    assert.ok(button.position.x>idleButtonX+.04,'top lens sinks into its mounting ring');
+    assert.equal(button.getChildMeshes().filter(m=>m.isEnabled())[0].name,'grotto-call-lens-amber');
+    device.update(time+=.6);
+    assert.equal(button.position.x,idleButtonX);
+    assert.equal(button.getChildMeshes().filter(m=>m.isEnabled())[0].name,'grotto-call-lens-blue');
+    const hingeY=upperGrille.position.y;
+    assert.ok(Math.abs(upperGrille.rotation.y)>1,'upper leaves are open while docked');
+    assert.equal(Math.abs(lowerGrille.rotation.y),0);
     assert.ok(lift.isEnabled(ctx().player));lift.activate(ctx());
     assert.equal(c.movementLayer.riding,true);
-    device.update(time+=4.7);
+    device.update(time+=.56);
+    assert.equal(c.movementLayer.floor(),LANDING_Y,'upper grille closes before the platform moves');
+    assert.equal(Math.abs(upperGrille.rotation.y),0);
+    assert.ok(Math.abs(lever.rotation.z)>.5);
+    device.update(time+=4.14);
     assert.ok(c.movementLayer.floor()<LANDING_Y&&c.movementLayer.floor()>LAKE_FLOOR);
+    assert.ok(Math.abs(winch.rotation.z)>1);
+    assert.equal(upperGrille.position.y,hingeY,'hinge fixed to masonry, never translates upward');
+    assert.equal(Math.abs(lowerGrille.rotation.y),0,'unseated destination stays shut');
     device.update(time+=5.3);
     assert.equal(c.movementLayer.floor(),LAKE_FLOOR);
+    assert.ok(Math.abs(lowerGrille.rotation.y)>1,'lower leaves open only at the dock');
     const bank={posX:G.originX+27.4,posZ:G.originZ,movementLayer:c.movementLayer};
     for(let i=0;i<100;i++) [bank.posX,bank.posZ]=bank.movementLayer.move(bank.posX,bank.posZ-.05,bank);
     assert.ok(bank.posZ>G.originZ-3.7&&bank.posZ<G.originZ-.65,'a grounded crystal cluster stops the player before its core');

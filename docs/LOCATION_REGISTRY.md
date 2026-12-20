@@ -90,7 +90,7 @@ X/Z — интервалы проектного контура; ΔX × ΔZ — �
 | 13 | Чаша цистерны / `cistern` | -34.96…-30.59 | -65.94…-63.30 | 4.37 × 2.64 | -12.52 | -10.78 | counterweightService.js / counterweightUtilityGallery.js |
 | 14 | Шахта под решёткой / `service-hatch` | -43.42…-42.06 | -61.87…-60.66 | 1.36 × 1.21 | -12.26 | -11.06 | counterweightService.js / counterweightUtilityGallery.js |
 | 15 | Прямой туннель к гроту / `grotto-approach` | -22.96…-14.96 | -61.08…-58.76 | 8.00 × 2.32 | -11.06 | -7.94 | grottoState.js / buildCrystalGrotto.js |
-| 16 | Наклонный спуск к шахте / `grotto-incline` | -14.96…-7.96 | -61.08…-58.76 | 7.00 × 2.32 | -14.31…-11.06 | -7.94 | grottoState.js / buildCrystalGrotto.js |
+| 16 | Каменная лестница к шахте / `grotto-incline` | -14.96…-7.96 | -61.08…-58.76 | 7.00 × 2.32 | -14.31…-11.06 | -7.94 | grottoState.js / buildCrystalGrotto.js |
 | 17 | Помещение подъёмника / `grotto-landing` | -7.96…-2.96 | -62.37…-57.47 | 5.00 × 4.90 | -14.31 | -10.01 | grottoState.js / buildCrystalGrotto.js |
 | 18 | Шахта подъёмника грота / `grotto-shaft` | -2.96…1.04 | -61.47…-58.37 | 4.00 × 3.10 | -26.31…-14.31 | -10.01 | grottoState.js / buildCrystalGrotto.js |
 | 19 | Грот преломлений / `grotto` | 1.04…42.06 | -75.28…-43.53 | 41.02 × 31.75 | -26.76…-25.85 | -13.29 | grottoState.js / buildCrystalGrotto.js |

@@ -29,6 +29,7 @@ export class WalkController {
     this.posZ = ARCH.SPAWN_POS[2];
     this.floorY = getFloorHeight(this.posX, this.posZ);
     this.crouchDrop = 0;
+    this.stepEyeOffset = 0;
     this.bobPhase = 0;
     this.lastStepHalf = 0;
     this.touchMove = 0;
@@ -127,6 +128,7 @@ export class WalkController {
     if (!flag) {
       this.keys.clear();
       this.crouchDrop = 0;
+      this.stepEyeOffset = 0;
       this.dragging = false;
       this.velX = 0;
       this.velZ = 0;
@@ -143,6 +145,7 @@ export class WalkController {
     this.posX = px;
     this.posZ = pz;
     this.floorY = y;
+    this.stepEyeOffset = 0;
     this.velX = this.velZ = this.pitch = 0;
     this.yaw = yaw;
     this._applyCamera(0,0);
@@ -408,8 +411,16 @@ export class WalkController {
 
     // Silky smooth step-up onto the 3 chamfered dais steps
     const targetFloor = getFloorHeight(this.posX, this.posZ);
+    const previousFloor=this.floorY;
     if(layer) this.floorY=(this.movementLayer??layer).floor(this.posX,this.posZ);
     else this.floorY += (targetFloor - this.floorY) * (1.0 - Math.exp(-12.0 * dt));
+
+    // Collisions still use the actual tread. Damp only the eye's vertical
+    // kick at a riser, never the platform height of a moving lift.
+    if(this.movementLayer===layer && layer?.softenSteps?.(this.posX,this.posZ)) {
+      const jump=previousFloor-this.floorY;
+      this.stepEyeOffset=Math.max(-.22,Math.min(.22,this.stepEyeOffset+jump))*Math.exp(-19*dt);
+    } else this.stepEyeOffset=0;
 
     // Gentle organic head-bob + stone footstep trigger
     const speed = layer?.riding ? 0 : Math.hypot(this.velX, this.velZ);
@@ -429,7 +440,7 @@ export class WalkController {
       }
     }
 
-    this._applyCamera(bobY, bobX);
+    this._applyCamera(bobY+this.stepEyeOffset, bobX);
   }
 
   getPosition() {
