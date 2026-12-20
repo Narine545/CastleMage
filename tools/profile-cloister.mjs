@@ -19,7 +19,7 @@ try {
     if(!yew) throw Error('Yew batch missing');
     const mirror=world.matLib.mirror;
     if(sweep) {
-      const spots=[[-15.8,1.65,-23.3],[-14.15,1.65,-21.55],[-16.5,1.65,-20.5],[-34.5,1.65,-12.2]];
+      const spots=[[-15.8,1.65,-23.3],[-14.15,1.65,-21.55],[-16.5,1.65,-20.5],[-34.5,1.65,-12.2],[-13.72,1.68,-22.09]];
       const angles=[-110,-75,-40,0,30,55,80];
       const rows=[];
       for(const [i,pos] of spots.entries()) for(const yaw of angles) {
