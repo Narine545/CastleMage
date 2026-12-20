@@ -79,7 +79,7 @@ export function buildCastleScene(scene) {
     // Hall 2: Moondew Conservatory unique static material buckets
     'consStone', 'consCobble', 'consMosaic', 'consVerdigris', 'consVerdigrisPanel',
     'consMarble', 'consTerracotta', 'consSoil', 'consBark',
-    'consLilyPad', 'consLotus', 'consFern', 'consNightrose', 'consIvy', 'consGlass',
+    'consGardeningDecals', 'consLilyPad', 'consLotus', 'consFern', 'consNightrose', 'consIvy', 'consGlass',
     // Grand East-West Connecting Corridor (Галерея Сводов)
     'corrStone', 'corrFloor', 'corrRug', 'corrPainting1', 'corrPainting2',
     // East Wing: Gothic Viaduct & Eclipse Observatory Tower (Башня Затмений)

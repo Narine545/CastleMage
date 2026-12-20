@@ -1,3 +1,4 @@
+import { addConservatoryDecals } from './conservatoryDecals.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { pointedArchY, samplePointedArch } from '../utils/archMath.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
@@ -1111,6 +1112,8 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
     candleSpots.push({ x: cx3, y: bh + 0.018, z: cz3, h: ch3, r: cr3, halo: 0.25 });
   }
   colliders.push({ type: 'box', minX: hx - hwB * 0.5 - 0.08, maxX: hx + hwB * 0.5 + 0.08, minZ: hz - hdB * 0.5 - 0.08, maxZ: hz + hdB * 0.5 + 0.08 });
+
+  addConservatoryDecals(b.consGardeningDecals, hx, hz, bh, DZ);
 
   // ---------------------------------------------------------------------------
   // 10. WEST CLOISTER ARCHWAY FLANKING AMPHORA URNS (bench & trellis cleared for portal)
