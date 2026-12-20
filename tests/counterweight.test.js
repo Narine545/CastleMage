@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { Scene } from '@babylonjs/core/scene.js';
+import { buildCounterweightTunnel } from '../src/world/buildCounterweightTunnel.js';
 import { buildCounterweight } from '../src/world/buildCounterweight.js';
 import { CW, counterweightPose } from '../src/world/counterweightState.js';
 import { GeoBuilder } from '../src/utils/geoBuilder.js';
@@ -29,10 +30,28 @@ test('Machine bastion joins the real hall contour through the doorway, with two 
   }
 });
 
+test('Tunnel landing and jamb are the sole exposed surfaces through the bulkhead',()=>{
+  const keys=['cwTunnel','cwRibs','cwTreads','cwOak','cwIron','cwBronze'];
+  const b=Object.fromEntries(keys.map(k=>[k,new GeoBuilder(k,null)]));
+  buildCounterweightTunnel(b,[],()=>{});
+  const close=(a,b)=>Math.abs(a-b)<1e-8;
+  const exit=CW.THROAT_Z+CW.Z_SHIFT;
+  const shoulders=b.cwTunnel.positions;
+  for(let i=0;i<shoulders.length;i+=12) {
+    const quad=Array.from({length:4},(_,j)=>shoulders.slice(i+j*3,i+j*3+3));
+    const touchesLanding=quad.every(([x,y])=>close(y,CW.Y_SHIFT)&&Math.abs(x-CW.X)<=CW.DOOR_HW+1e-8);
+    assert.ok(!touchesLanding,'bulkhead cannot cover the stair landing with a second top face');
+    for(const side of [-1,1]) {
+      const doubleJamb=quad.every(([x,,z])=>close(x,CW.X+side*CW.DOOR_HW) && z>=exit-1e-8 && z<=exit+.48+1e-8);
+      assert.ok(!doubleJamb,'lining must be the only jamb within the bulkhead');
+    }
+  }
+});
+
 test('Brake moves carriage and bridge in opposite directions, only opens crossing after seating',()=>{
   const e=new NullEngine(), scene=new Scene(e);
   try {
-    const b=Object.fromEntries(['cwWorkTraces','cwGuide','cwService','cwTunnel','cwRibs','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast'].map(k=>[k,new GeoBuilder(k,null)]));
+    const b=Object.fromEntries(['cwGrate','cwServiceMasonry','cwWorkTraces','cwGuide','cwService','cwTunnel','cwRibs','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast'].map(k=>[k,new GeoBuilder(k,null)]));
     const colliders=[], device=buildCounterweight(scene,b,{},colliders,[]);
     const decals=b.cwWorkTraces.positions;
     const deckY=CW.Y_SHIFT-CW.DROP;
@@ -88,12 +107,34 @@ test('Brake moves carriage and bridge in opposite directions, only opens crossin
     checkAnchors();
     assert.equal(controller.movementLayer.floor(),-CW.DROP-CW.LIFT_TRAVEL+CW.Y_SHIFT);
     assert.equal(controller.movementLayer.riding,undefined);
+    const layer=controller.movementLayer;
+    const entry=device.actions.find(a=>a.id==='counterweight_service_entry');
+    const hinge=scene.getTransformNodeByName('cw-service-door-hinge');
+    const threshold=CW.END+CW.Z_SHIFT+.28;
+    const visitor={posX:CW.X,posZ:threshold+.04};
+    assert.ok(layer.move(CW.X,threshold-.04,visitor)[1]>=threshold);
+    assert.ok(entry.isEnabled());
+    entry.activate();
+    assert.ok(!entry.isEnabled());
+    device.update(9+2*CW.SECONDS+1.65);
+    assert.ok(layer.move(CW.X,threshold-.04,visitor)[1]>=threshold);
+    device.update(9+2*CW.SECONDS+2.10);
+    assert.ok(hinge.rotation.y>1.48);
+    const walk=(dx,dz,n)=>{for(let i=0;i<n;i++) [visitor.posX,visitor.posZ]=layer.move(visitor.posX+dx,visitor.posZ+dz,visitor);};
+    walk(0,-.08,60); walk(.08,0,54);
+    assert.ok(visitor.posX>CW.X+4 && visitor.posZ<CW.Z_SHIFT-48);
+    assert.deepEqual(layer.move(visitor.posX,-59,visitor),[visitor.posX,visitor.posZ]);
+    walk(-.08,0,54); walk(0,.08,60);
+    assert.ok(visitor.posZ>threshold);
+    assert.equal(b.cwGrate.indices.length,12);
+    assert.equal(layer.zone(CW.X,CW.Z_SHIFT-48),'ТЕХНИЧЕСКИЕ ТОННЕЛИ');
+
     ride.activate({player,controller});
-    device.update(9+3*CW.SECONDS+1.9);
+    device.update(9+3*CW.SECONDS+2.9);
     assert.equal(controller.movementLayer,null);
     assert.equal(gap.enabled,false);
     device.action.activate();
-    device.update(9+4*CW.SECONDS+2.6);
+    device.update(9+4*CW.SECONDS+3.8);
     assert.equal(bridge.position.y,-CW.DROP-CW.LIFT_TRAVEL);
     assert.ok(device.action.isEnabled());
   } finally { scene.dispose(); e.dispose(); }

@@ -1,3 +1,4 @@
+import { buildCounterweightService, serviceWalkable, SERVICE } from './counterweightService.js';
 import { addCounterweightDecals } from './counterweightDecals.js';
 import { buildCounterweightProps } from './counterweightProps.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
@@ -10,7 +11,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   const guide=b.cwGuide,service=b.cwService;
   const {cwWall:wall,cwTreads:stone,cwOak:oak,cwIron:iron,cwBronze:bronze}=b;
   const startCollider=colliders.length, startLamp=lanterns.length;
-  const buckets=['cwWorkTraces','cwGuide','cwService','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast','cwRibs'];
+  const buckets=['cwGrate','cwServiceMasonry','cwWorkTraces','cwGuide','cwService','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast','cwRibs'];
   const starts=buckets.map(k=>b[k]?.positions.length??0);
   const movingRoom=new TransformNode('cw-chamber-origin',scene);
   movingRoom.position.set(0,C.Y_SHIFT,C.Z_SHIFT);
@@ -24,12 +25,11 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   const wellDeck=-C.DROP-C.LIFT_TRAVEL, rear=END+1.48, front=LANDING;
   const zBridge=(rear+front)/2, halfDeck=(front-rear)/2, zWeight=-33.2;
   for (const s of [-1,1]) box(wall,s*(HW+.48),(roof+base)/2,mid,.96,roof-base,depth,2.2);
-  const doorH=2.42, doorwayTop=wellDeck+doorH, doorwayW=.93;
+  const doorH=2.42, doorwayTop=wellDeck+doorH, doorwayW=SERVICE.throat;
   const backWidth=HW+.96-doorwayW;
   for(const s of [-1,1]) box(wall,s*(doorwayW+backWidth*.5),(roof+base)*.5,END-.48,backWidth,roof-base,.96,2.2);
   box(wall,0,(roof+doorwayTop)*.5,END-.48,doorwayW*2,roof-doorwayTop,.96,2.2);
   box(wall,0,(base+wellDeck)*.5,END-.48,doorwayW*2,wellDeck-base,.96,2.2);
-  box(wall,0,(wellDeck+doorwayTop)*.5,END-.87,doorwayW*2,doorwayTop-wellDeck,.18,2.2);
   ledge(wall,-HW-.96,HW+.96,END-.96,THROAT_Z,base,1.1);
   // Two separately seated roof slabs leave an actual sky slit above the works.
   for(const [a,d] of [[-HW-.96,-.34],[.34,HW+.96]]) ledge(wall,a,d,END-.96,THROAT_Z,roof+.65,.65);
@@ -309,7 +309,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   // The cage's lower berth is level with this service landing. An old
   // inspection door marks the route out of the bastion without opening a void.
   ledge(stone,-INNER,INNER,END,rear,wellDeck,.49);
-  ledge(b.cwRibs,-doorwayW,doorwayW,END-.64,END,wellDeck,.32);
+  stone.addBox(X,wellDeck-.16,END-.48,doorwayW*2,.32,.96,0,1.45,0);
   ledge(b.cwRibs,-INNER,INNER,END+.22,END+.45,wellDeck-.49,.22);
   for(const s of [-1,1]) {
     const x=s*(INNER+.078);
@@ -327,13 +327,18 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   box(b.cwRibs,0,doorwayTop+.165,END+.114,2.29,.33,.22,1.08);
   for(const s of [-1,1]) box(b.cwRibs,s*1.04,wellDeck+doorH*.5,END+.107,.23,doorH,.215,1.07);
   const doorFace=END-.47;
-  box(service,0,wellDeck+doorH*.5,doorFace,1.855,doorH-.013,.034,1.2);
-  for(const y of [.31,1.90]) {
-    box(guide,0,wellDeck+y,doorFace+.038,1.79,.105,.046,.67);
-    for(const x of [-.76,-.37,.37,.76]) bronze.addStrut([X+x,wellDeck+y,doorFace+.057],[X+x,wellDeck+y,doorFace+.071],.023,.017,8,.49);
-  }
-  box(guide,.64,wellDeck+1.01,doorFace+.043,.19,.27,.046,.64);
-  guide.addStrut([X+.60,wellDeck+1.025,doorFace+.072],[X+.68,wellDeck+1.025,doorFace+.117],.024,.024,9,.46);
+  const serviceDoor=node('cw-service-door-hinge');
+  serviceDoor.position.set(X-.915,wellDeck,doorFace);
+  moving(serviceDoor,'cw-service-door-timber',mats.cwService,g=>
+    g.addBox(.915,doorH*.5,0,1.83,doorH-.013,.083,0,1.2,.006));
+  moving(serviceDoor,'cw-service-door-ironwork',mats.cwGuide,g=>{
+    for (const s of [-1,1]) {
+      for(const y of [.31,1.90]) g.addBox(.915,y,s*.047,1.79,.105,.029,0,.67,.005);
+      g.addBox(1.555,1.01,s*.054,.19,.27,.039,0,.64,.008);
+      g.addStrut([1.52,1.025,s*.077],[1.60,1.025,s*.13],.024,.024,9,.46);
+    }
+  });
+  buildCounterweightService(b,box,wellDeck,addLight,lamp);
   for(const x of [-2.25,2.25]) {
     const z=END+.14,y=wellDeck+1.68;
     iron.addLathe(X+x,y-.18,z,[[.06,0],[.137,.09],[.122,.12]],8);
@@ -358,7 +363,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   for(let i=startLamp;i<lanterns.length;i++) { lanterns[i][1]+=C.Y_SHIFT;lanterns[i][2]+=C.Z_SHIFT; }
   for(const l of lightDefs) { l.y+=C.Y_SHIFT;l.z+=C.Z_SHIFT; }
   buildCounterweightTunnel(b,colliders,lamp);
-  let now=0, atTop=false, trip=null, rider=null, sound=null, beat=0;
+  let now=0, atTop=false, trip=null, rider=null, sound=null, beat=0, doorStart=null;
   let bridgeY=wellDeck, gate=0;
   const closeTime=.64, openTime=.55;
   const zWorld=zBridge+C.Z_SHIFT, rearWorld=rear+C.Z_SHIFT;
@@ -366,11 +371,21 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
   const lowerLayer={
     floor:()=>wellDeck+C.Y_SHIFT,
-    zone:()=> 'ПАЛАТА ПРОТИВОВЕСОВ · СЛУЖЕБНЫЙ ЯРУС',
+    zone:(_x,z)=>z<END+C.Z_SHIFT-.96 ? 'ТЕХНИЧЕСКИЕ ТОННЕЛИ' : 'ПАЛАТА ПРОТИВОВЕСОВ · СЛУЖЕБНЫЙ ЯРУС',
     move(x,z,c) {
       const r=.28, down=!atTop&&!trip;
       // At the lower level 2D upper-stair colliders are on a different floor.
       // The berth itself stays accessible even when the platform is away.
+      const threshold=END+C.Z_SHIFT+r;
+      if(doorStart!==null && now-doorStart>=.78 && (z<threshold || c.posZ<threshold)) {
+        const allowed=(px,pz)=>pz>=threshold
+          ? Math.abs(px-X)<INNER-r
+          : serviceWalkable(px-X,pz-C.Z_SHIFT,r);
+        if(allowed(x,z)) return [x,z];
+        if(allowed(c.posX,z)) return [c.posX,z];
+        if(allowed(x,c.posZ)) return [x,c.posZ];
+        return [c.posX,c.posZ];
+      }
       x=clamp(x,X-INNER+r,X+INNER-r);
       z=clamp(z,END+C.Z_SHIFT+r,down?front+C.Z_SHIFT-r:rearWorld-r);
       if (down && z>rearWorld-r && Math.abs(x-X)>1.21-r && z<rearWorld+r) z=rearWorld+(c.posZ>rearWorld?r:-r);
@@ -402,8 +417,15 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
     activate:ctx=>{if(board.isEnabled(ctx?.player))begin(ctx,true);}};
   const call={id:'counterweight_lower_call',x:X-2.72,y:wellDeck+C.Y_SHIFT+1.035,z:END+C.Z_SHIFT+.43,
     radius:1.65,maxDy:.83,prompt:'ВЫЗВАТЬ ПОДЪЁМНИК ВНИЗ',isEnabled:()=>atTop&&!trip,activate:ctx=>{if(atTop)begin(ctx);}};
+  const serviceEntry={id:'counterweight_service_entry',x:X,z:END+C.Z_SHIFT-.17,
+    y:wellDeck+C.Y_SHIFT+1.18,radius:1.75,maxDy:1.05,prompt:'ОТКРЫТЬ СЛУЖЕБНЫЙ ВХОД',
+    isEnabled:()=>doorStart===null,activate:()=>{if(doorStart===null) doorStart=now;}};
   function update(time) {
     now=time;
+    if(doorStart!==null) {
+      const t=clamp((now-doorStart)/.78,0,1);
+      serviceDoor.rotation.y=1.49*t*t*(3-2*t);
+    }
     let pose=counterweightPose(atTop?C.SECONDS:0);
     gate=atTop?1:0;
     if(trip) {
@@ -438,5 +460,5 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
     gap.enabled=!atTop||!!trip;
   }
   update(0);
-  return {action,actions:[action,board,call],update,lightDefs,stats};
+  return {action,actions:[action,board,call,serviceEntry],update,lightDefs,stats};
 }

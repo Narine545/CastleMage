@@ -72,6 +72,9 @@ const VIEWPOINTS = [
   { slug: '52-counterweight-docked', pos: [-50.85,-4.71,-53.92], target: [-43.12,-5.06,-54.35], docked: true },
   { slug: '53-counterweight-tunnel', pos: [-45.48,1.11,-26.8], target: [-46.18,-.2,-34.6] },
   { slug: '54-counterweight-brake', pos: [-50.85,-4.71,-54.15], target: [-52.45,-5.2,-54.45] },
+  { slug: '81-counterweight-stair-seam', pos: [-45.88,-.51,-35.55], target: [-47.49,-1.44,-33.69], torch: true },
+  { slug: '82-service-tunnel-bend', pos: [-46.19,-9.46,-59.74], target: [-43.17,-9.41,-61.95], service: true, lower: true },
+  { slug: '83-service-inspection-grate', pos: [-44.08,-9.92,-60.56], target: [-42.64,-10.96,-61.27], torch: true },
   { slug: '55-counterweight-service-door', pos: [-44.52,-9.41,-54.12], target: [-46.28,-10.12,-56.1], lower: true },
   { slug: '67-counterweight-work-traces', pos: [-50.80,-5.18,-53.35], target: [-51.95,-6.10,-54.28], torch: true },
   { slug: '69-counterweight-crumpled-paper', pos: [-52.13,-5.51,-55.02], target: [-52.70,-6.35,-55.86], torch: true },
@@ -152,7 +155,7 @@ async function main() {
   const outDir = path.resolve(args.out);
   fs.mkdirSync(outDir, { recursive: true });
 
-  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.encounter && !v.docked && !v.lower && !v.torch && !v.wellCycle && v.slug !== '31-armillary');
+  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.encounter && !v.docked && !v.lower && !v.torch && !v.wellCycle && !v.service && v.slug !== '31-armillary');
   if (viewpoints.length === 0) {
     console.error('No viewpoints match --only filter.');
     process.exit(2);
@@ -285,6 +288,24 @@ async function main() {
           if(p[1]>-55.8) throw new Error('Lower platform did not open onto the service landing');
         });
         console.log('Rode the lift down with E and verified access to the service landing.');
+      }
+      if (vp.service) {
+        await page.evaluate(()=>{
+          const c=window.__CM_DEBUG__.controller;
+          c.posX=-46.16; c.posZ=-55.61; c.yaw=Math.PI; c.pitch=.55; c._applyCamera(0,0);
+        });
+        await page.waitForFunction(()=>document.body.innerText.includes('ОТКРЫТЬ СЛУЖЕБНЫЙ ВХОД'),{timeout:25000});
+        await page.keyboard.press('e');
+        await page.waitForFunction(()=>window.__CM_DEBUG__.camera.getScene().getTransformNodeByName('cw-service-door-hinge').rotation.y>1.48,{timeout:25000});
+        await page.evaluate(()=>{
+          const c=window.__CM_DEBUG__.controller,layer=c.movementLayer;
+          const walk=(dx,dz,n)=>{for(let i=0;i<n;i++) [c.posX,c.posZ]=layer.move(c.posX+dx,c.posZ+dz,c);};
+          walk(0,-.08,63); walk(.08,0,53);
+          if(c.posX<-42.1||c.posZ>-60.45) throw new Error('Service corridor could not be traversed');
+          walk(-.08,0,53); walk(0,.08,63);
+          if(c.posZ<-55.70) throw new Error('Could not return to the lift landing');
+        });
+        console.log('Opened service door with E, traversed the bend and returned to the lift landing.');
       }
       await page.evaluate((p, t) => window.__CM_DEBUG__.pose(p, t), vp.pos, vp.target);
       if(vp.wellCycle) {

@@ -33,11 +33,12 @@ export function buildCounterweightTunnel(b,colliders,addLamp) {
   // Bulkhead at the machine bastion: solid flanks and a fitted cutout.
   for(const s of [-1,1]) {
     const width=C.HW-w;
-    tunnel.addBox(X+s*(w+width*.5),(roof+base)*.5,exit+.24,width,roof-base,.48,0,2.3,0);
+    tunnel.addBox(X+s*(w+width*.5),(roof+base)*.5,exit+.24,width,roof-base,.48,0,2.3,0,s<0?59:55);
   }
+  // Tunnel lining owns the jamb faces; the landing tread owns the top.
   // Retain the vault below the entry floor: previously this central panel
   // was missing, exposing sky from the bottom of the moving lift.
-  tunnel.addBox(X,(base+drop)*.5,exit+.24,2*w,drop-base,.48,0,2.15,0);
+  tunnel.addBox(X,(base+drop)*.5,exit+.24,2*w,drop-base,.48,0,2.15,0,35);
   const face=(x,y,z)=>[X+x,y+drop,z];
   for(const [z,s] of [[exit, -1],[exit+.48,1]]) {
     for(let i=0;i<arch.length-1;i++) {
@@ -48,8 +49,8 @@ export function buildCounterweightTunnel(b,colliders,addLamp) {
   }
   // Dark external saddle above the vault and side shoulders; internal roof
   // has its own contour and no competing face on its inside.
-  for(const s of [-1,1]) tunnel.addBox(X+s*(w+.35),(base+5)*.5,(entry+exit)*.5,.64,5-base,entry-exit,0,2.3,0);
-  tunnel.addBox(X,5.18,(entry+exit)*.5,2*(w+.64),.36,entry-exit,0,2.4,0);
+  for(const s of [-1,1]) tunnel.addBox(X+s*(w+.35),(base+5)*.5,(entry+exit)*.5,.64,5-base,entry-exit,0,2.3,0,61);
+  tunnel.addBox(X,5.18,(entry+exit)*.5,2*(w+.64),.36,entry-exit,0,2.4,0,61);
 
   for(const z of [-24.6,-28.3,-32.45]) {
     const a=z+.16,d=z-.16;

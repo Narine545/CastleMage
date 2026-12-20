@@ -387,7 +387,7 @@ function boot() {
     if (playing && !activeLore) {
       const px = controller.posX, pz = controller.posZ;
       audio.setEnvironment(px, pz);
-      const zone = controller.movementLayer?.zone?.() ?? getZoneName(px, pz);
+      const zone = controller.movementLayer?.zone?.(px,pz) ?? getZoneName(px, pz);
       if (zone !== lastZone) {
         lastZone = zone;
         zoneLabel.textContent = zone;

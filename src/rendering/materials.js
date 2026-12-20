@@ -98,6 +98,8 @@ export function createMaterialLibrary(scene) {
     obsBanner: loadTex(scene, './textures/obs_banner.png', { repeat: false }),
     obsStarchart: loadTex(scene, './textures/obs_starchart.png', { repeat: false, bilinear: true }),
     // Unique textures for the West Wing: Great Hall of Ash & Oaths + Sunken Crypt Stairwell
+    cwServiceMasonry: loadTex(scene, './textures/cw_service_masonry.jpg'),
+    cwGrate: loadTex(scene, './textures/cw_service_grate.png', { repeat: false }),
     cwWorkTraces: loadTex(scene, './textures/cw_work_traces.png', { repeat: false }),
     cwGuide: loadTex(scene, './textures/cw_guide_steel.jpg'),
     cwService: loadTex(scene, './textures/cw_service_door.jpg'),
@@ -473,6 +475,8 @@ export function createMaterialLibrary(scene) {
     obsBanner: makeWorldMat('mat_obsBanner', tex.obsBanner, { tint: '#f0e8f4', bump: 0.24, spec: 0.18, specPower: 16, roughMix: 0.78, emissiveGain: 0.12, emissiveTint: '#a078b8', doubleSided: true, sway: 0.22, receiveCookie: false }),
     obsStarchart: makeWorldMat('mat_obsStarchart', tex.obsStarchart, { tint: '#fff2dc', bump: 0.10, spec: 0.16, specPower: 18, emissiveGain: 0.18, emissiveTint: '#d8be88', receiveCookie: false }),
     // Unique West Wing (Great Hall of Ash & Oaths + Sunken Crypt) materials
+    cwServiceMasonry: makeWorldMat('mat_cwServiceMasonry', tex.cwServiceMasonry, { tint: '#a49d8f', bump: .53, spec: .11, receiveCookie: false }),
+    cwGrate: makeWorldMat('mat_cwGrate', tex.cwGrate, { tint: '#a1978b', bump: 0, spec: .18, alphaCutoff: .46, doubleSided: true, receiveCookie: false }),
     cwWorkTraces: makeWorldMat('mat_cwWorkTraces', tex.cwWorkTraces, { tint: '#d5c9b7', bump: 0, spec: .05, alphaCutoff: .25, receiveCookie: false }),
     cwGuide: makeWorldMat('mat_cwGuide', tex.cwGuide, { tint: '#a09e9a', bump: .41, spec: .32, roughMix: .78, receiveCookie: false }),
     cwService: makeWorldMat('mat_cwService', tex.cwService, { tint: '#a79a88', bump: .58, spec: .12, receiveCookie: false }),
@@ -670,7 +674,7 @@ export function createMaterialLibrary(scene) {
     tex.consGardeningDecals, tex.consMarble, tex.consTerracotta, tex.consSoil,
     tex.corrStone, tex.corrFloor, tex.corrRug,
     tex.viaductCobble, tex.obsStone, tex.obsFloor, tex.obsDome, tex.obsCopper, tex.obsBanner,
-    tex.cwWorkTraces, tex.cwGuide, tex.cwService, tex.cwTunnel, tex.cwRibs, tex.cwWall, tex.cwTreads, tex.cwOak, tex.cwIron, tex.cwBronze, tex.cwBallast,
+    tex.cwServiceMasonry, tex.cwGrate, tex.cwWorkTraces, tex.cwGuide, tex.cwService, tex.cwTunnel, tex.cwRibs, tex.cwWall, tex.cwTreads, tex.cwOak, tex.cwIron, tex.cwBronze, tex.cwBallast,
     tex.ghStone, tex.ghFloor, tex.ghTimber, tex.ghCarpet, tex.ghCryptStone, tex.ghRoofSlate,
     tex.cloisterIvyRunner, tex.cloisterDriedWhite, tex.cloisterDriedLavender, tex.cloisterDriedRose, tex.cloisterOfferingCoin,
     tex.cloisterFallenTwig, tex.cloisterWhiteCanopy, tex.cloisterLilacCanopy, tex.cloisterGrassCanopy,
