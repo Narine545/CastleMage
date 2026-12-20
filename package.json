@@ -11,7 +11,8 @@
     "shots": "node tools/shots.mjs",
     "world:map": "node tools/world-map.mjs",
     "world:check": "node tools/world-map.mjs --check",
-    "check:ao": "node tools/check-world-ao.mjs"
+    "check:ao": "node tools/check-world-ao.mjs",
+    "profile:cloister": "node tools/profile-cloister.mjs"
   },
   "repository": {
     "type": "git",

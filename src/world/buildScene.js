@@ -321,11 +321,27 @@ export function buildCastleScene(scene) {
     return scriptoriumEvents;
   }
 
+  // The planar target has one receiver batch. If its bounds are outside the
+  // current frustum, no visible pixel can sample the target this frame.
+  function syncFloorReflection(camera) {
+    const floor = meshes.floor;
+    camera.getViewMatrix();
+    camera.getProjectionMatrix();
+    const visible = !!floor?.isEnabled() && camera.isInFrustum(floor);
+    const targets = scene.customRenderTargets;
+    const index = targets.indexOf(mirror);
+    if (visible && index < 0) {
+      mirror.resetRefreshCounter();
+      targets.push(mirror);
+    } else if (!visible && index >= 0) targets.splice(index, 1);
+    return visible;
+  }
   const grottoStats=counterweight.grottoStats;
   return {
     matLib,
     waterSupply,
     mapLayers:counterweight.mapLayers,
+    syncFloorReflection,
     meshes,
     colliders,
     interactables,

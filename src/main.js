@@ -1,3 +1,4 @@
+import { createDevCamera } from './gameplay/devCamera.js';
 import { bindWorldMap } from './ui/worldMap.js';
 import { Color4 } from '@babylonjs/core/Maths/math.color.js';
 import { Engine } from '@babylonjs/core/Engines/engine.js';
@@ -267,6 +268,24 @@ function boot() {
     if (playing && !activeLore && audioPanel.hidden) canvas.focus();
   });
 
+  const devCameraBtn = $('dev-camera-btn');
+  const devCamera = params.has('debug') ? createDevCamera(camera,canvas,()=>controller.requestLock(),$('dev-camera-status')) : null;
+  function toggleDevCamera() {
+    if(!devCamera || !playing || activeLore || (!devCamera.active && controller.movementLayer?.riding)) return;
+    const enable=!devCamera.active;
+    controller.setEnabled(false);
+    devCamera.setEnabled(enable);
+    devCameraBtn.setAttribute('aria-pressed',String(enable));
+    setGraphicsPanel(false);
+    if(!enable) controller._applyCamera(0,0);
+    canvas.focus();
+    controller.requestLock();
+  }
+  if(devCamera) {
+    devCameraBtn.hidden=false;
+    devCameraBtn.addEventListener('click',toggleDevCamera);
+  }
+
   function setGraphicsPanel(open) {
     graphicsPanel.hidden=!open;
     graphicsBtn.setAttribute('aria-expanded',String(open));
@@ -275,11 +294,16 @@ function boot() {
       audioMixBtn.setAttribute('aria-expanded','false');
       document.exitPointerLock?.();
     }
-    controller.setEnabled(playing && !activeLore && !open);
+    devCamera?.clear();
+    controller.setEnabled(playing && !activeLore && !open && !devCamera?.active);
   }
   const worldMap = bindWorldMap(([x,z,yaw,level])=>{
     const layer = level ? world.mapLayers[level] : null;
     if (!playing || activeLore || (level && !layer) || !controller.teleport(x,z,yaw,layer)) return false;
+    if(devCamera?.active) {
+      devCamera.setEnabled(false);
+      devCameraBtn.setAttribute('aria-pressed','false');
+    }
     setGraphicsPanel(false);
     canvas.focus();
     return true;
@@ -317,10 +341,12 @@ function boot() {
 
   window.addEventListener('keydown', (e) => {
     if(worldMap.open) return;
+    if(devCamera && e.code==='F8' && !e.repeat) { e.preventDefault(); toggleDevCamera(); return; }
     if(!graphicsPanel.hidden) {
       if(e.code==='Escape') { setGraphicsPanel(false); graphicsBtn.focus(); }
       return;
     }
+    if(devCamera?.active && ['KeyE','Space','Digit1','Digit2'].includes(e.code)) return;
     if (playing && !activeLore && (e.code === 'Digit1' || e.code === 'Digit2')) {
       encounter?.select(e.code === 'Digit1' ? 'spark' : 'seal');
     } else if (e.code === 'Space' && playing && !activeLore && !e.repeat && encounter?.cast()) {
@@ -332,7 +358,7 @@ function boot() {
     } else if (e.code === 'Escape' && !audioPanel.hidden) {
       audioPanel.hidden = true;
       audioMixBtn.setAttribute('aria-expanded', 'false');
-    } else if (e.code === 'Escape' && playing && controller.isOnLadder()) {
+    } else if (e.code === 'Escape' && playing && !devCamera?.active && controller.isOnLadder()) {
       controller.dismountLadder(false);
     } else if (e.code === 'KeyV' && !activeLore) {
       presetIndex = (presetIndex + 1) % RETRO_PRESETS.length;
@@ -388,7 +414,10 @@ function boot() {
     }
 
     pulseBoost = Math.max(0, pulseBoost - dt * 0.45);
-    controller.update(t, dt);
+    if(devCamera?.active) {
+      if(graphicsPanel.hidden && !worldMap.open) devCamera.update(t,dt);
+      else devCamera.clear();
+    } else controller.update(t, dt);
     const worldEvents = world.update(t, dt, camera.position, pulseBoost, torch.update(t)) || [];
     for (const event of worldEvents) {
       if (event === 'press-print') audio.playScriptorium('page');
@@ -398,9 +427,9 @@ function boot() {
       }
     }
     retro.update(t);
-    encounter?.update(t,dt,{x:controller.posX,z:controller.posZ},playing && !activeLore);
+    encounter?.update(t,dt,{x:controller.posX,z:controller.posZ},playing && !activeLore && !devCamera?.active);
 
-    if (playing && !activeLore) {
+    if (playing && !activeLore && !devCamera?.active) {
       const px = controller.posX, pz = controller.posZ;
       audio.setEnvironment(px, pz, world.waterSupply.enabled);
       const zone = controller.movementLayer?.zone?.(px,pz) ?? getZoneName(px, pz);
@@ -436,6 +465,7 @@ function boot() {
       document.body.classList.remove('has-target');
     }
 
+    world.syncFloorReflection(camera);
     scene.render();
     if (sceneReady && !firstFrame) {
       firstFrame = true;

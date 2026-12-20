@@ -651,3 +651,5 @@ body.has-target .reticle {
 @media (max-width: 640px) { .world-map-content { grid-template-columns: 1fr; } }
 .map-go { padding: 3px 7px; font-size: 10px; letter-spacing: .04em; }
 #world-map-status:empty { display: none; }
+#dev-camera-status[hidden], #dev-camera-btn[hidden] { display: none; }
+#dev-camera-status { position: fixed; top: 72px; left: 4vw; z-index: 4; padding: 6px 10px; background: #111b2beb; color: #f3d89e; font: 12px monospace; pointer-events: none; }
