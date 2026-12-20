@@ -68,43 +68,34 @@ export const RETRO_PRESETS = [
     id: 'crisp',
     label: 'ЧЁТКИЙ HD',
     height: 0,            // native viewport (capped at 1080p)
-    snapStrength: 0.0,
-    affine: 0.0,
     colorSteps: 255.0,    // smooth dark candlelight gradients with minimal dither
     ditherStrength: 0.22,
     scanlines: 0.0,
     bloom: 0.24,
     fxaa: 1.0,            // smooth luma-guided anti-aliasing & trilinear texture filtering in HD
     mirrorSize: 512,
-    mirrorNearest: false,
   },
   {
     id: 'psx360',
     label: 'PSX 360p',
     height: 360,
-    snapStrength: 0.48,   // subtle tasteful vertex wobble
-    affine: 0.08,         // whisper of affine texture charm without nauseating warp
     colorSteps: 36.0,     // ~5.2 bit per channel, smooth dark gradients with crisp dither
-    ditherStrength: 0.85,
-    scanlines: 0.045,
+    ditherStrength: 0.40,
+    scanlines: 0.025,
     bloom: 0.30,
     fxaa: 0.0,
     mirrorSize: 320,
-    mirrorNearest: false,
   },
   {
     id: 'ps1',
     label: 'PS1 1997',
     height: 256,
-    snapStrength: 1.0,    // classic 320/455x256 PS1 clip-space grid snap
-    affine: 0.22,         // perceptible PS1 affine swimming
     colorSteps: 31.0,     // authentic RGB555 (5-bit per channel)
-    ditherStrength: 1.15,
-    scanlines: 0.09,
+    ditherStrength: 0.58,
+    scanlines: 0.042,
     bloom: 0.34,
     fxaa: 0.0,
     mirrorSize: 224,
-    mirrorNearest: true,
   },
 ];
 

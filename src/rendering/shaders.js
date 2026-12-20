@@ -6,18 +6,6 @@ import { Effect } from '@babylonjs/core/Materials/effect.js';
 
 import { LIGHT_CELL, LIGHT_SLOTS } from './lightGrid.js';
 
-// Shared PS1 clip-space vertex snap helper
-const PSX_SNAP_GLSL = `
-vec4 psxSnap(vec4 clipPos, vec2 snapRes, float strength) {
-  if (strength <= 0.001 || snapRes.x <= 1.0 || clipPos.w <= 0.05) return clipPos;
-  vec2 grid = snapRes * 0.5;
-  vec2 ndc = clipPos.xy / clipPos.w;
-  vec2 snapped = floor(ndc * grid + 0.5) / grid;
-  clipPos.xy = mix(ndc, snapped, strength) * clipPos.w;
-  return clipPos;
-}
-`;
-
 // The sky and masonry sample the same drifting banks along the view ray.
 // Below the last bank, opacity reaches one: pier ends cannot silhouette
 // against the lower hemisphere. The top is below all walkable floors here.
@@ -538,18 +526,13 @@ export function registerShaders() {
 
     uniform mat4 world;
     uniform mat4 viewProjection;
-    uniform vec2 uSnapRes;
-    uniform float uSnapStrength;
     uniform float uTime;
     uniform float uSway;
 
     varying vec3 vWorldPos;
     varying vec3 vNormal;
     varying vec2 vUV;
-    varying vec3 vAffineUV;
     varying vec3 vColor;
-
-    ${PSX_SNAP_GLSL}
 
     void main() {
       vec3 pos = position;
@@ -569,11 +552,7 @@ export function registerShaders() {
       vNormal = normalize(mat3(world) * normal);
       vUV = uv;
       vColor = color.rgb;
-      vec4 clip = viewProjection * wp;
-      clip = psxSnap(clip, uSnapRes, uSnapStrength);
-      float w = max(clip.w, 0.15);
-      vAffineUV = vec3(uv * w, w);
-      gl_Position = clip;
+      gl_Position = viewProjection * wp;
     }
   `;
 
@@ -585,7 +564,6 @@ export function registerShaders() {
 
     uniform sampler2D uDiffuseTex;
     uniform vec3 uTint;
-    uniform float uAffine;
     uniform float uAlphaCutoff;
     uniform float uThinFoliage;
     uniform float uUtilityWater;
@@ -595,14 +573,13 @@ export function registerShaders() {
     varying vec3 vWorldPos;
     varying vec3 vNormal;
     varying vec2 vUV;
-    varying vec3 vAffineUV;
     varying vec3 vColor;
 
     ${WORLD_LIGHTING_GLSL}
 
     void main() {
       if (uClipY > 0.5 && vWorldPos.y < -0.02) discard;
-      vec2 baseUV = mix(vUV, vAffineUV.xy / max(vAffineUV.z, 0.05), uAffine);
+      vec2 baseUV = vUV;
       vec2 uv = baseUV * uUvScale;
       vec4 tex = texture2D(uDiffuseTex, uv);
       if (uAlphaCutoff > 0.01 && tex.a < uAlphaCutoff) discard;
@@ -698,16 +675,12 @@ export function registerShaders() {
 
     uniform mat4 world;
     uniform mat4 viewProjection;
-    uniform vec2 uSnapRes;
-    uniform float uSnapStrength;
 
     varying vec3 vWorldPos;
     varying vec3 vNormal;
     varying vec2 vUV;
     varying vec4 vScreenClip;
     varying vec3 vColor;
-
-    ${PSX_SNAP_GLSL}
 
     void main() {
       vec4 wp = world * vec4(position, 1.0);
@@ -717,8 +690,7 @@ export function registerShaders() {
       vColor = color.rgb;
       vec4 rawClip = viewProjection * wp;
       vScreenClip = rawClip;
-      // Keep floor slightly steadier than small props for clean reflection alignment
-      gl_Position = psxSnap(rawClip, uSnapRes, uSnapStrength * 0.45);
+      gl_Position = rawClip;
     }
   `;
 

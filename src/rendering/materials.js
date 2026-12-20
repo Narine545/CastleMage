@@ -29,19 +29,17 @@ import {
 } from './proceduralTextures.js';
 
 const WORLD_UNIFORMS = [
-  'world', 'viewProjection', 'uSnapRes', 'uSnapStrength', 'uTime', 'uSway',
-  'uTint', 'uAffine', 'uAlphaCutoff','uThinFoliage','uUtilityWater','uUtilityFlow', 'uCrystalGloss', 'uUvScale',
+  'world', 'viewProjection', 'uTime', 'uSway',
+  'uTint', 'uAlphaCutoff','uThinFoliage','uUtilityWater','uUtilityFlow', 'uCrystalGloss', 'uUvScale',
   'uCameraPos', 'uBumpStrength', 'uSpecStrength', 'uSpecPower', 'uRoughMix',
   'uEmissiveGain', 'uEmissiveTint', 'uClipY', 'uReceiveCookie',
   'uFogColor', 'uMistColor', 'uFogDensity', 'uAmbientSky', 'uAmbientGround',
   'uMoonDir', 'uMoonColor','uContactAO','uCloudShadows', 'uLightGridMin','uLightGridDims','uLightGridTexSize','uLightGridStride','uLightAtlasWidth','uTorchPosRange','uTorchColorInt',
 ];
 
-function loadTex(scene, url, { repeat = true, mipNearest = true, bilinear = false, hasAlpha = false } = {}) {
-  const sampling = bilinear
-    ? Texture.BILINEAR_SAMPLINGMODE
-    : (mipNearest ? Texture.NEAREST_NEAREST_MIPNEAREST : Texture.NEAREST_SAMPLINGMODE);
-  const tex = new Texture(url, scene, !(mipNearest && !bilinear), true, sampling);
+function loadTex(scene, url, { repeat = true, bilinear = false, hasAlpha = false } = {}) {
+  const sampling = bilinear ? Texture.BILINEAR_SAMPLINGMODE : Texture.TRILINEAR_SAMPLINGMODE;
+  const tex = new Texture(url, scene, bilinear, true, sampling);
   tex.wrapU = tex.wrapV = repeat ? Texture.WRAP_ADDRESSMODE : Texture.CLAMP_ADDRESSMODE;
   if (hasAlpha) tex.hasAlpha = true;
   return tex;
@@ -65,8 +63,8 @@ export function createMaterialLibrary(scene) {
     rug: loadTex(scene, './textures/rug.png', { repeat: false }),
     banner: loadTex(scene, './textures/banner.png', { repeat: false }),
     tapestry: loadTex(scene, './textures/tapestry.png', { repeat: false }),
-    stainedGlass: loadTex(scene, './textures/stained_glass.png', { repeat: false, mipNearest: false }),
-    stainedRose: loadTex(scene, './textures/stained_glass_rose.png', { repeat: false, mipNearest: false }),
+    stainedGlass: loadTex(scene, './textures/stained_glass.png', { repeat: false }),
+    stainedRose: loadTex(scene, './textures/stained_glass_rose.png', { repeat: false }),
     // Antique oil painting replacing procedural placeholder over Hall 1 hearth
     painting: loadTex(scene, './textures/painting_spire.png', { repeat: false, bilinear: true }),
     // Unique textures for Hall 2: Moondew Conservatory (Оранжерея Лунной Росы)
@@ -79,9 +77,9 @@ export function createMaterialLibrary(scene) {
     consTerracotta: loadTex(scene, './textures/cons_terracotta.png'),
     consSoil: loadTex(scene, './textures/cons_soil.png'),
     consGardeningDecals: loadTex(scene, './textures/cons_gardening_decals.png', { repeat: false }),
-    consFern: loadTex(scene, './textures/cons_foliage_fern.png', { repeat: false, mipNearest: false }),
-    consIvy: loadTex(scene, './textures/cons_ivy_vine.png', { repeat: false, mipNearest: false }),
-    consNightrose: loadTex(scene, './textures/cons_nightrose.png', { repeat: false, mipNearest: false }),
+    consFern: loadTex(scene, './textures/cons_foliage_fern.png', { repeat: false }),
+    consIvy: loadTex(scene, './textures/cons_ivy_vine.png', { repeat: false }),
+    consNightrose: loadTex(scene, './textures/cons_nightrose.png', { repeat: false }),
     consGlass: createConservatoryGlassTexture(scene),
     consLilyPad: createLilyPadTexture(scene),
     // Unique textures for the Grand East-West Connecting Corridor (Галерея Сводов)
@@ -96,7 +94,7 @@ export function createMaterialLibrary(scene) {
     obsFloor: loadTex(scene, './textures/obs_floor.png', { repeat: false }),
     obsDome: loadTex(scene, './textures/obs_dome.png'),
     obsCopper: loadTex(scene, './textures/obs_copper.png'),
-    obsClockRose: loadTex(scene, './textures/obs_clock_rose.png', { repeat: false, mipNearest: false }),
+    obsClockRose: loadTex(scene, './textures/obs_clock_rose.png', { repeat: false }),
     obsBanner: loadTex(scene, './textures/obs_banner.png', { repeat: false }),
     obsStarchart: loadTex(scene, './textures/obs_starchart.png', { repeat: false, bilinear: true }),
     // Unique textures for the West Wing: Great Hall of Ash & Oaths + Sunken Crypt Stairwell
@@ -133,7 +131,7 @@ export function createMaterialLibrary(scene) {
     ghTimber: loadTex(scene, './textures/gh_timber.png'),
     ghCarpet: loadTex(scene, './textures/gh_carpet.png', { repeat: true }),
     ghBanner: loadTex(scene, './textures/gh_banner.png', { repeat: false, bilinear: true }),
-    ghGlass: loadTex(scene, './textures/gh_glass.png', { repeat: true, mipNearest: false }),
+    ghGlass: loadTex(scene, './textures/gh_glass.png', { repeat: true }),
     ghCryptStone: loadTex(scene, './textures/gh_crypt_stone.png'),
     ghRoofSlate: loadTex(scene, './textures/gh_roof_slate.png'),
     // Unique textures for the Open-Air Cloister (Открытый Клуатр — strictly stone, iron, weathered oak & muted foliage)
@@ -165,7 +163,7 @@ export function createMaterialLibrary(scene) {
     cloisterIron: loadTex(scene, './textures/cloister_iron.png'),
     cloisterBark: loadTex(scene, './textures/cloister_yew_bark.jpg'),
     cloisterYew: loadTex(scene, './textures/cloister_yew_spray.png', { repeat: false }),
-    cloisterHerb: loadTex(scene, './textures/cloister_foliage_herb.png', { repeat: false, mipNearest: false }),
+    cloisterHerb: loadTex(scene, './textures/cloister_foliage_herb.png', { repeat: false }),
     // Pass 16 bespoke single-panel textures: inscription-field epitaph stele & engraved ledger slabs
     cloisterEpitaph: loadTex(scene, './textures/cloister_epitaph.png', { repeat: false }),
     cloisterLedger: loadTex(scene, './textures/cloister_ledger.png', { repeat: false }),
@@ -210,7 +208,7 @@ export function createMaterialLibrary(scene) {
   scene.customRenderTargets.push(mirror);
 
   const worldMats = [];
-  const allSnapMats = [];
+  const mirrorClipMats = [];
 
   const fogColor = Color3.FromHexString('#0c1322');
   const mistColor = Color3.FromHexString('#172940');
@@ -246,9 +244,6 @@ export function createMaterialLibrary(scene) {
     m.setFloat('uReceiveCookie', opts.receiveCookie === false ? 0.0 : 1.0);
     m.setVector2('uUvScale', new Vector2(opts.uvScaleU ?? 1.0, opts.uvScaleV ?? 1.0));
     m.setFloat('uClipY', 0.0);
-    m.setVector2('uSnapRes', new Vector2(640, 360));
-    m.setFloat('uSnapStrength', 0.48);
-    m.setFloat('uAffine', 0.08);
     m.setColor3('uFogColor', fogColor);
     m.setColor3('uMistColor', mistColor);
     m.setFloat('uFogDensity', 0.026);
@@ -258,7 +253,7 @@ export function createMaterialLibrary(scene) {
     m.setColor3('uMoonColor', moonColor);
     m.backFaceCulling = opts.doubleSided ? false : true;
     worldMats.push(m);
-    allSnapMats.push(m);
+    mirrorClipMats.push(m);
     return m;
   }
 
@@ -282,8 +277,6 @@ export function createMaterialLibrary(scene) {
   floorMat.setFloat('uClipY', 0.0);
   floorMat.setFloat('uReceiveCookie', 1.0);
   floorMat.setFloat('uReflectStrength', 0.62);
-  floorMat.setVector2('uSnapRes', new Vector2(640, 360));
-  floorMat.setFloat('uSnapStrength', 0.48);
   floorMat.setColor3('uFogColor', fogColor);
   floorMat.setColor3('uMistColor', mistColor);
   floorMat.setFloat('uFogDensity', 0.026);
@@ -292,7 +285,7 @@ export function createMaterialLibrary(scene) {
   floorMat.setVector3('uMoonDir', moonDir);
   floorMat.setColor3('uMoonColor', moonColor);
   worldMats.push(floorMat);
-  allSnapMats.push(floorMat);
+  mirrorClipMats.push(floorMat);
 
   // Sky dome shader
   const skyMat = new ShaderMaterial('mat_sky', scene, { vertex: 'skyDome', fragment: 'skyDome' }, {
@@ -690,14 +683,11 @@ export function createMaterialLibrary(scene) {
     }
   }
 
-  let currentSnapStrength = 0.48;
-  let currentSnapRes = new Vector2(640, 360);
 
-  // During MirrorTexture pass, disable clip-space vertex snap & clip below y=0
+  // During MirrorTexture pass, clip below y=0
   mirror.onBeforeRenderObservable.add(() => {
-    for (const m of allSnapMats) {
+    for (const m of mirrorClipMats) {
       m.setFloat('uClipY', 1.0);
-      m.setFloat('uSnapStrength', 0.0);
     }
     skyMat.setFloat('uClipY', 1.0);
     starsMat.setFloat('uClipY',1.0);
@@ -709,9 +699,8 @@ export function createMaterialLibrary(scene) {
     for(const m of skylineMats) m.setFloat('uClipY',1);
   });
   mirror.onAfterRenderObservable.add(() => {
-    for (const m of allSnapMats) {
+    for (const m of mirrorClipMats) {
       m.setFloat('uClipY', 0.0);
-      m.setFloat('uSnapStrength', currentSnapStrength);
     }
     skyMat.setFloat('uClipY', 0.0);
     starsMat.setFloat('uClipY',0.0);
@@ -723,7 +712,7 @@ export function createMaterialLibrary(scene) {
     for(const m of skylineMats) m.setFloat('uClipY',0);
   });
 
-  // Textures with mipmaps (TRILINEAR in HD, NEAREST_NEAREST_MIPNEAREST in PSX)
+  // World textures use trilinear mipmaps in every preset; pixel edges belong to the final image.
   const mipTextures = [
     tex.ashlar, tex.dressed, tex.frieze, tex.vault, tex.vaultPlain, tex.soot,
     tex.floor, tex.floorPolish, tex.wood, tex.bookshelf, tex.rug, tex.banner, tex.tapestry,
@@ -745,7 +734,7 @@ export function createMaterialLibrary(scene) {
     tex.skylineCrag,tex.skylineStone,tex.skylineSlate,tex.necroCeramic,
     tex.necroStone, tex.necroSlate, tex.necroPortal, tex.necroCopper, tex.necroFrieze, tex.necroRelief, tex.necroRoots, tex.necroVotive, tex.necroBell, tex.bellOak,
   ];
-  // Procedural DynamicTextures without mipmaps (BILINEAR in HD, NEAREST in PSX — WebGL1 mipmap-safe!)
+  // Procedural DynamicTextures without mipmaps use bilinear sampling.
   const flatTextures = [tex.brass, tex.iron, tex.velvet, tex.leather, tex.pages, tex.wax, tex.consLilyPad];
   const baseBumps = new Map([
     [mats.wood, 0.45],
@@ -774,28 +763,15 @@ export function createMaterialLibrary(scene) {
     [mats.necroRelief, 0.52],
   ]);
 
-  function applyRetroParams(snapW, snapH, snapStrength, affine, mirrorNearest = false, smoothHD = false) {
-    currentSnapStrength = snapStrength;
-    currentSnapRes.set(snapW, snapH);
-    for (const m of allSnapMats) {
-      m.setVector2('uSnapRes', currentSnapRes);
-      m.setFloat('uSnapStrength', snapStrength);
-      if (m !== floorMat) m.setFloat('uAffine', affine);
-    }
-    const mode = smoothHD ? Texture.TRILINEAR_SAMPLINGMODE : Texture.NEAREST_NEAREST_MIPNEAREST;
+  function applyRetroParams(smoothHD = false) {
     for (const t of mipTextures) {
-      t.updateSamplingMode(mode);
-      t.anisotropicFilteringLevel = smoothHD ? 4 : 1;
+      t.anisotropicFilteringLevel = smoothHD ? 4 : 2;
     }
-    const flatMode = smoothHD ? Texture.BILINEAR_SAMPLINGMODE : Texture.NEAREST_SAMPLINGMODE;
-    for (const t of flatTextures) {
-      t.updateSamplingMode(flatMode);
-    }
-    // Gently soften noisy derivative-bump on wood & patinated metal in smooth HD mode
+    for (const t of flatTextures) t.updateSamplingMode(Texture.BILINEAR_SAMPLINGMODE);
+    // Low-resolution shading amplifies fine derivative noise on floors and trim.
     for (const [m, bVal] of baseBumps) {
-      m.setFloat('uBumpStrength', smoothHD ? bVal * 0.72 : bVal);
+      m.setFloat('uBumpStrength', bVal * (smoothHD ? .72 : .56));
     }
-    mirror.updateSamplingMode(mirrorNearest ? Texture.NEAREST_SAMPLINGMODE : Texture.BILINEAR_SAMPLINGMODE);
   }
 
   function updateFrame(time, cameraPos, portable, pulseBoost = 0) {

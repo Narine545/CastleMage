@@ -172,8 +172,8 @@ export class RetroPipeline {
     const p = this.preset;
 
     const ratio = sceneRenderRatio(ch,p.height,this.renderScale);
-    const vw = Math.max(160, Math.round(cw * ratio));
-    const vh = Math.max(120, Math.round(ch * ratio));
+    const vw = Math.max(1, Math.floor(cw * ratio));
+    const vh = Math.max(1, Math.floor(ch * ratio));
     this.virtualRes.set(vw, vh);
 
     // Babylon PostProcess with scalar ratio keeps exact viewport aspect ratio!
@@ -190,6 +190,8 @@ export class RetroPipeline {
       false
     );
     pp.onApply = (effect) => {
+      // Keep the pixel lattice exactly aligned with the source framebuffer.
+      this.virtualRes.set(pp.width, pp.height);
       effect.setVector2('uVirtualRes', this.virtualRes);
       effect.setFloat('uColorSteps', p.colorSteps);
       effect.setFloat('uDither', p.ditherStrength);
@@ -200,7 +202,7 @@ export class RetroPipeline {
     };
     this.post = pp;
 
-    this.matLib.applyRetroParams(vw, vh, p.snapStrength, p.affine, p.mirrorNearest, useFxaa);
+    this.matLib.applyRetroParams(useFxaa);
   }
 
   update(time) {
