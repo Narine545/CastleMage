@@ -42,6 +42,16 @@
   <div id="proximity" class="proximity" role="status" aria-live="polite"></div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <section id="dialogue" class="dialogue" aria-labelledby="dialogue-speaker" hidden>
+    <div id="dialogue-speaker" class="dialogue-speaker"></div>
+    <p class="dialogue-text" aria-hidden="true"></p>
+    <div class="dialogue-announcement" role="status"></div>
+    <div class="dialogue-controls">
+      <button type="button" class="dialogue-next"></button>
+      <button type="button" class="dialogue-close">Закрыть</button>
+    </div>
+  </section>
+
   <aside id="lore-modal" class="lore-modal" role="dialog" aria-modal="true" aria-labelledby="lore-title" hidden>
     <div class="lore-frame">
       <div class="lore-corner tl"></div><div class="lore-corner tr"></div>

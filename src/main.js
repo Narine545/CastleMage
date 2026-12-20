@@ -1,3 +1,4 @@
+import { bindDialogue } from './ui/dialogue.js';
 import { createDevCamera } from './gameplay/devCamera.js';
 import { bindWorldMap } from './ui/worldMap.js';
 import { Color4 } from '@babylonjs/core/Maths/math.color.js';
@@ -178,6 +179,7 @@ function boot() {
   const discoverCount = $('discover-count');
   discoverCount.textContent = `0 / ${world.interactables.length}`;
   const toast = $('toast');
+  const dialogue = bindDialogue($('dialogue'));
   const loreModal = $('lore-modal');
   const loreKicker = $('lore-kicker');
   const loreTitle = $('lore-title');
@@ -220,6 +222,7 @@ function boot() {
         controller,
         audio,
         toast: showToast,
+        dialogue: data=>dialogue.start(data),
       });
       // Do not activate the same stale target twice before the next proximity update.
       nearestTarget = null;
@@ -450,6 +453,12 @@ function boot() {
       return;
     }
     if(devCamera.active && ['KeyE','Space','Digit1','Digit2'].includes(e.code)) return;
+    if(dialogue.open && ['KeyE','Escape'].includes(e.code)) {
+      e.preventDefault();
+      if(!e.repeat) e.code==='KeyE'?dialogue.advance():dialogue.close();
+      canvas.focus();
+      return;
+    }
     if (playing && !activeLore && (e.code === 'Digit1' || e.code === 'Digit2')) {
       encounter?.select(e.code === 'Digit1' ? 'spark' : 'seal');
     } else if (e.code === 'Space' && playing && !activeLore && !e.repeat && encounter?.cast()) {
@@ -495,7 +504,7 @@ function boot() {
     if (e.button===0 && e.pointerType==='mouse' && playing && !activeLore) encounter?.cast();
   });
   canvas.addEventListener('dblclick', () => {
-    if (playing && !activeLore && nearestTarget) activateNearest();
+    if (playing && !activeLore && !dialogue.open && nearestTarget) activateNearest();
   });
 
   // Do not uncover a blank canvas if the first shader/texture load is slow.
@@ -532,6 +541,7 @@ function boot() {
     retro.update(t);
     encounter?.update(t,dt,{x:controller.posX,z:controller.posZ},playing && !activeLore && !devCamera.active);
 
+    dialogue.update(now,controller.posX,controller.posZ,playing && !activeLore && !devCamera.active && graphicsPanel.hidden && !worldMap.open);
     if (playing && !activeLore && !devCamera.active) {
       const px = controller.posX, pz = controller.posZ;
       audio.setEnvironment(px, pz, world.waterSupply.enabled);
@@ -550,7 +560,7 @@ function boot() {
         z: pz,
         forward: controller.getForward(),
       });
-      const best = nearestTarget?.item;
+      const best = dialogue.open?null:nearestTarget?.item;
       if (best) {
         const mark = nearestTarget.kind === 'lore' && best.discovered ? ' ✦' : '';
         const prompt = typeof best.prompt === 'function' ? best.prompt() : best.prompt;
