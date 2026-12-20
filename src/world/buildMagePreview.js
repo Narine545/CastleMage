@@ -65,7 +65,8 @@ export function buildCharacter(scene,colliders,{id,x,z,height,frames,speaker,pro
     const localX=dx*c-dz*s,localZ=dx*s+dz*c;
     const angle=Math.atan2(localX,-localZ);
     const view=poses.frontLeft&&angle>=Math.PI/8&&angle<3*Math.PI/8
-      ?'frontLeft':mageView(localX,localZ);
+      ?'frontLeft':poses.frontRight&&angle<=-Math.PI*.19&&angle>-Math.PI*.42
+        ?'frontRight':mageView(localX,localZ);
     const line=view==='idle'?isSpeaking():false;
     const {mat,anchor,top,feet,width,canvasHeight}=poses[line?(gestures[line-1]??'talk'):view];
     const scale=height/(feet-top),offset=(width/2-anchor)*scale;

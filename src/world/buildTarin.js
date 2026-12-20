@@ -10,6 +10,7 @@ export function buildTarin(scene,colliders) {
       idle:frame('idle_front',825,28,2701),
       frontLeft:frame('idle_three_quarter_left',730,48,2669,1530,2720),
       left:frame('idle_left_side',710,31,2650,1530,2720),
+      frontRight:frame('idle_oblique_right',425,16,1348,768,1376),
       right:frame('idle_right_side',835,31,2698),
       back:frame('idle_back',655,25,2707),
       talk:frame('tallk',825,28,2701),
