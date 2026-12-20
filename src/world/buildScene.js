@@ -325,6 +325,7 @@ export function buildCastleScene(scene) {
   return {
     matLib,
     waterSupply,
+    mapLayers:counterweight.mapLayers,
     meshes,
     colliders,
     interactables,

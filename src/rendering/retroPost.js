@@ -1,3 +1,4 @@
+import { WORLD_AO_GLSL } from './worldAO.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess.js';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
@@ -19,6 +20,8 @@ function registerPostShader() {
     uniform float uBloom;
     uniform float uFxaa;
     uniform float uTime;
+
+    ${WORLD_AO_GLSL}
 
     // Classic 4x4 Sony/Bayer ordered dither matrix (0..15)
     float bayer2(vec2 p) {
@@ -100,6 +103,10 @@ function registerPostShader() {
         hdr += b * uBloom;
       }
 
+      // Preserve bright emissive cores and bloom; apply contact to shaded surfaces.
+      float contact = worldAO(suv);
+      hdr *= mix(contact, 1., smoothstep(.68, 1.65, max(max(hdr.r,hdr.g),hdr.b)));
+
       // Gentle exposure & ACES filmic tone map
       vec3 col = acesFilm(hdr * 1.18);
 
@@ -134,9 +141,10 @@ function registerPostShader() {
 }
 
 export class RetroPipeline {
-  constructor(camera, engine, matLib) {
+  constructor(camera, engine, matLib, worldAO) {
     registerPostShader();
     this.camera = camera;
+    this.worldAO = worldAO;
     this.engine = engine;
     this.matLib = matLib;
     this.post = null;
@@ -174,8 +182,8 @@ export class RetroPipeline {
     const pp = new PostProcess(
       'psxFinal',
       'psxFinal',
-      ['uVirtualRes', 'uColorSteps', 'uDither', 'uScanlines', 'uBloom', 'uFxaa', 'uTime'],
-      null,
+      ['uVirtualRes', 'uColorSteps', 'uDither', 'uScanlines', 'uBloom', 'uFxaa', 'uTime', 'uDepthTexel', 'uAOProjectionScale', 'uPackedDepth', 'uDepthRange', 'uAOEnabled'],
+      ['uSceneDepth'],
       ratio,
       this.camera,
       useFxaa ? Texture.BILINEAR_SAMPLINGMODE : Texture.NEAREST_SAMPLINGMODE,
@@ -190,6 +198,7 @@ export class RetroPipeline {
       effect.setFloat('uBloom', p.bloom);
       effect.setFloat('uFxaa', p.fxaa || 0.0);
       effect.setFloat('uTime', this.time);
+      this.worldAO?.bind(effect);
     };
     this.post = pp;
 

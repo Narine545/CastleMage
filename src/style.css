@@ -649,3 +649,5 @@ body.has-target .reticle {
 #world-map-legend { margin: 0; padding-left: 26px; }
 #world-map-legend li { margin-bottom: .4em; }
 @media (max-width: 640px) { .world-map-content { grid-template-columns: 1fr; } }
+.map-go { padding: 3px 7px; font-size: 10px; letter-spacing: .04em; }
+#world-map-status:empty { display: none; }

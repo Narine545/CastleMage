@@ -75,7 +75,7 @@
       <button id="preset-btn" class="btn-chip" type="button" title="Переключить режим графики (V)">◈ &nbsp; ЧЁТКИЙ HD</button>
       <div class="audio-wrap">
         <div id="graphics-panel" class="audio-panel" role="region" aria-label="Настройки графики" hidden>
-          <label class="graphics-option"><input id="opt-contact-ao" type="checkbox" /> Контактное затенение (AO)</label>
+          <label class="graphics-option"><input id="opt-contact-ao" type="checkbox" /> Объёмное затенение (AO)</label>
           <label class="graphics-option"><input id="opt-cloud-shadows" type="checkbox" /> Тени облаков</label>
           <label class="graphics-option"><input id="opt-fps" type="checkbox" /> Показывать FPS</label>
           <button id="world-map-open" class="btn-chip" type="button" aria-haspopup="dialog">КАРТА ЗАМКА</button>
@@ -122,6 +122,7 @@
     <header><h2 id="world-map-title">Карта замка</h2><form method="dialog"><button class="btn-chip" type="submit">Закрыть</button></form></header>
     <label>Уровень <select id="world-map-level" autofocus></select></label>
     <p>Север сверху · отметки пола в метрах · карта раскрывает скрытые зоны</p>
+    <p id="world-map-status" role="status"></p>
     <div class="world-map-content">
       <img id="world-map-plan" alt="" />
       <ol id="world-map-legend" aria-label="Обозначения на карте"></ol>

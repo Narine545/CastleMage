@@ -1,3 +1,4 @@
+import { makeWorldAO } from './rendering/worldAO.js';
 import { bindWorldMap } from './ui/worldMap.js';
 import { Color4 } from '@babylonjs/core/Maths/math.color.js';
 import { Engine } from '@babylonjs/core/Engines/engine.js';
@@ -57,7 +58,8 @@ function boot() {
 
   // Retro PSX post-processing pipeline (default: PSX 360p)
   let presetIndex = 0;
-  const retro = new RetroPipeline(camera, engine, world.matLib);
+  const worldAO = makeWorldAO(scene,camera);
+  const retro = new RetroPipeline(camera, engine, world.matLib, worldAO);
   retro.applyPreset(RETRO_PRESETS[presetIndex]);
 
   // Audio & smooth walking controller
@@ -92,6 +94,7 @@ function boot() {
   let nextFpsUpdate=0;
   function applyGraphicsOptions() {
     world.matLib.setGraphicsOptions(graphicsOptions);
+    worldAO.setEnabled(graphicsOptions.contactAO);
     fpsCounter.hidden=!graphicsOptions.fps;
     nextFpsUpdate=0;
   }
@@ -191,9 +194,15 @@ function boot() {
   } catch { /* ignore storage errors */ }
   syncAudioUI();
 
-  async function toggleAudio() {
+  let autoAudio = true;
+  try { autoAudio = localStorage.getItem('cm_audio_enabled') !== 'false'; } catch { /* storage unavailable */ }
+  async function toggleAudio(remember = true) {
     try {
-      await audio.toggle();
+      const enabled = await audio.toggle();
+      if (remember) {
+        autoAudio = enabled;
+        try { localStorage.setItem('cm_audio_enabled',String(enabled)); } catch { /* storage unavailable */ }
+      }
       syncAudioUI();
     } catch {
       showToast('АУДИО НЕДОСТУПНО');
@@ -237,6 +246,7 @@ function boot() {
 
   enterBtn.addEventListener('click', () => {
     playing = true;
+    if (autoAudio && !audio.getState().enabled) void toggleAudio(false);
     intro.classList.add('fade-out');
     setTimeout(() => { intro.hidden = true; }, 420);
     document.body.classList.add('playing');
@@ -270,7 +280,13 @@ function boot() {
     }
     controller.setEnabled(playing && !activeLore && !open);
   }
-  const worldMap = bindWorldMap();
+  const worldMap = bindWorldMap(([x,z,yaw,level])=>{
+    const layer = level ? world.mapLayers[level] : null;
+    if (!playing || activeLore || (level && !layer) || !controller.teleport(x,z,yaw,layer)) return false;
+    setGraphicsPanel(false);
+    canvas.focus();
+    return true;
+  });
   graphicsBtn.addEventListener('click',()=>setGraphicsPanel(graphicsPanel.hidden));
   graphicsPanel.addEventListener('pointerdown',e=>e.stopPropagation());
 

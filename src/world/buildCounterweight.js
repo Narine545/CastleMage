@@ -497,5 +497,5 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns,waterSupply={
     gap.enabled=!atTop||!!trip;
   }
   update(0);
-  return {action,actions:[action,board,call,serviceEntry,waterValve,...(grotto?.actions??[])],update,lightDefs,stats,grottoStats:grotto?.stats};
+  return {mapLayers:{service:lowerLayer,grotto:grotto?.lower},action,actions:[action,board,call,serviceEntry,waterValve,...(grotto?.actions??[])],update,lightDefs,stats,grottoStats:grotto?.stats};
 }

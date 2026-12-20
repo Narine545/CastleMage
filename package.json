@@ -10,7 +10,8 @@
     "preview": "vite preview --strictPort",
     "shots": "node tools/shots.mjs",
     "world:map": "node tools/world-map.mjs",
-    "world:check": "node tools/world-map.mjs --check"
+    "world:check": "node tools/world-map.mjs --check",
+    "check:ao": "node tools/check-world-ao.mjs"
   },
   "repository": {
     "type": "git",

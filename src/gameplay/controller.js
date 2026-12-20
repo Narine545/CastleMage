@@ -133,6 +133,22 @@ export class WalkController {
     }
   }
 
+  teleport(x, z, yaw, layer = null) {
+    if (this.movementLayer?.riding) return false;
+    const [px,pz] = layer ? layer.move(x,z,{posX:x,posZ:z}) : this._resolveCollisions(x,z);
+    const y = layer ? layer.floor(px,pz) : getFloorHeight(px,pz);
+    if (!Number.isFinite(y) || Math.hypot(px-x,pz-z) > .35) return false;
+    this.ladderClimb = null;
+    this.movementLayer = layer;
+    this.posX = px;
+    this.posZ = pz;
+    this.floorY = y;
+    this.velX = this.velZ = this.pitch = 0;
+    this.yaw = yaw;
+    this._applyCamera(0,0);
+    return true;
+  }
+
   _resolveCollisions(x, z) {
     const r = ARCH.PLAYER_R;
     const n = this.poly.length;
