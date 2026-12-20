@@ -6,12 +6,12 @@ import { GeoBuilder } from '../utils/geoBuilder.js';
 import { buildCounterweightTunnel } from './buildCounterweightTunnel.js';
 import { CW as C, counterweightPose } from './counterweightState.js';
 
-export function buildCounterweight(scene,b,mats,colliders,lanterns) {
+export function buildCounterweight(scene,b,mats,colliders,lanterns,waterSupply={enabled:true}) {
   const { X, HW, INNER, TOP, LANDING, END, THROAT_Z }=C;
   const guide=b.cwGuide,service=b.cwService;
   const {cwWall:wall,cwTreads:stone,cwOak:oak,cwIron:iron,cwBronze:bronze}=b;
   const startCollider=colliders.length, startLamp=lanterns.length;
-  const buckets=['waterJet','cwCisternStone','cwSumpWater','cwGrate','cwServiceMasonry','cwWorkTraces','cwGuide','cwService','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast','cwRibs'];
+  const buckets=['cwSumpJet','cwPipeBronze','cwPipeIron','cwCisternStone','cwSumpWater','cwGrate','cwServiceMasonry','cwWorkTraces','cwGuide','cwService','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast','cwRibs'];
   const starts=buckets.map(k=>b[k]?.positions.length??0);
   const movingRoom=new TransformNode('cw-chamber-origin',scene);
   movingRoom.position.set(0,C.Y_SHIFT,C.Z_SHIFT);
@@ -339,7 +339,11 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
       g.addStrut([1.52,1.025,s*.077],[1.60,1.025,s*.13],.024,.024,9,.46);
     }
   });
-  buildCounterweightService(b,box,wellDeck,addLight,lamp,lanterns);
+  const master=buildCounterweightService(b,box,wellDeck,addLight,lamp,lanterns);
+  const waterWheel=node('cw-water-main-wheel');
+  waterWheel.position.set(X+master.x,wellDeck+master.y,master.z);
+  moving(waterWheel,'cw-water-main-handwheel',mats.cwPipeBronze,master.emit);
+  let wheelAngle=0;
   for(const x of [-2.25,2.25]) {
     const z=END+.14,y=wellDeck+1.68;
     iron.addLathe(X+x,y-.18,z,[[.06,0],[.137,.09],[.122,.12]],8);
@@ -421,7 +425,14 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
   const serviceEntry={id:'counterweight_service_entry',x:X,z:END+C.Z_SHIFT-.17,
     y:wellDeck+C.Y_SHIFT+1.18,radius:1.75,maxDy:1.05,prompt:'ОТКРЫТЬ СЛУЖЕБНЫЙ ВХОД',
     isEnabled:()=>doorStart===null,activate:()=>{if(doorStart===null) doorStart=now;}};
+  const waterValve={id:'counterweight_water_main',x:X+master.x,z:master.z+C.Z_SHIFT,
+    y:wellDeck+C.Y_SHIFT+master.y,radius:1.60,maxDy:1.26,minDot3D:.66,
+    prompt:()=>waterSupply.enabled?'ПЕРЕКРЫТЬ ВОДУ':'ОТКРЫТЬ ПОДАЧУ ВОДЫ',
+    isEnabled:()=>doorStart!==null,activate:()=>{if(doorStart!==null) waterSupply.enabled=!waterSupply.enabled;}};
   function update(time) {
+    const dt=Math.max(0,Math.min(time-now,.1));
+    wheelAngle+=((waterSupply.enabled?0:Math.PI*1.5)-wheelAngle)*(1-Math.exp(-5*dt));
+    waterWheel.rotation.z=wheelAngle;
     now=time;
     if(doorStart!==null) {
       const t=clamp((now-doorStart)/.78,0,1);
@@ -461,5 +472,5 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns) {
     gap.enabled=!atTop||!!trip;
   }
   update(0);
-  return {action,actions:[action,board,call,serviceEntry],update,lightDefs,stats};
+  return {action,actions:[action,board,call,serviceEntry,waterValve],update,lightDefs,stats};
 }

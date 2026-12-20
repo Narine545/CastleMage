@@ -487,6 +487,8 @@ export function registerShaders() {
     uniform float uAffine;
     uniform float uAlphaCutoff;
     uniform float uThinFoliage;
+    uniform float uUtilityWater;
+    uniform float uUtilityFlow;
     uniform vec2 uUvScale;
 
     varying vec3 vWorldPos;
@@ -515,9 +517,30 @@ export function registerShaders() {
       float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
       float specMask = mix(1.0, smoothstep(0.18, 0.68, luma), uRoughMix);
       vec3 albedo = tex.rgb * uTint;
+      if(uUtilityWater>.5) {
+        if(uUtilityWater<1.5) {
+          vec2 q=vWorldPos.xz;
+          vec2 d=q-vec2(-33.93,-64.47);
+          float r=max(length(d),.02);
+          vec2 a=vec2(.82,.57), b=vec2(-.43,.90);
+          vec2 g=.032*a*cos(dot(q,a)*11.9-uTime*1.7)+.023*b*cos(dot(q,b)*18.7+uTime*2.1);
+          g+=uUtilityFlow*.12*(d/r)*cos(r*29.-uTime*7.2)*exp(-2.35*r);
+          N=normalize(vec3(-g.x,1.,-g.y));
+          float fres=pow(1.-max(dot(N,V),0.),4.);
+          albedo=mix(vec3(.062,.103,.095),vec3(.15,.21,.22),fres);
+        } else {
+          float band=.5+.5*sin(baseUV.y*61.-uTime*12.+sin(baseUV.x*18.8)*1.9);
+          albedo=mix(vec3(.095,.155,.151),vec3(.17,.24,.23),band);
+        }
+      }
       // The stone-style additive moon rim bleaches an entire needle card at
       // grazing angles (or from below), even with specular disabled.
-      vec3 col = shadeWorld(albedo, vColor, vWorldPos, N, V, specMask, 1.0 - uThinFoliage);
+      vec3 col = shadeWorld(albedo, vColor, vWorldPos, N, V, specMask, (1.0 - uThinFoliage)*(1.-step(.5,uUtilityWater)));
+      if(uUtilityWater>.5 && uUtilityWater<1.5) {
+        // Low reflected ceiling/lantern sheen, modulated by the moving normal.
+        float glancing=pow(clamp(1.-dot(N,V),0.,1.),3.);
+        col+=vec3(.018,.029,.028)+vec3(.078,.099,.107)*glancing;
+      }
       col = applyAtmosphere(col, vWorldPos, uCameraPos);
       gl_FragColor = vec4(col, 1.0);
     }
@@ -1316,6 +1339,10 @@ export function registerShaders() {
       vec3 base = mix(vec3(0.032, 0.048, 0.095), vec3(0.11, 0.17, 0.30), haze) * vColor.rgb;
       base += vec3(0.18, 0.27, 0.44) * rim * (1.0 - haze * 0.6);
       if(uTextured>1.5) {
+        // The exterior massif previously pierced the underground return bend.
+        if(vWorldPos.x > -49.0 && vWorldPos.x < -22.3 &&
+           vWorldPos.z > -74.0 && vWorldPos.z < -56.9 &&
+           vWorldPos.y > -13.1 && vWorldPos.y < -7.4) discard;
         vec3 n=normalize(vNormal);
         float grain=dot(texture2D(uSurface,vUV).rgb,vec3(.2126,.7152,.0722));
         float face=.68+.32*max(dot(n,normalize(uMoonSkyDir)),0.);

@@ -51,8 +51,9 @@ test('Tunnel landing and jamb are the sole exposed surfaces through the bulkhead
 test('Brake moves carriage and bridge in opposite directions, only opens crossing after seating',()=>{
   const e=new NullEngine(), scene=new Scene(e);
   try {
-    const b=Object.fromEntries(['waterJet','cwCisternStone','cwSumpWater','cwGrate','cwServiceMasonry','cwWorkTraces','cwGuide','cwService','cwTunnel','cwRibs','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast'].map(k=>[k,new GeoBuilder(k,null)]));
-    const colliders=[], device=buildCounterweight(scene,b,{},colliders,[]);
+    const b=Object.fromEntries(['cwSumpJet','cwPipeBronze','cwPipeIron','cwCisternStone','cwSumpWater','cwGrate','cwServiceMasonry','cwWorkTraces','cwGuide','cwService','cwTunnel','cwRibs','cwWall','cwTreads','cwOak','cwIron','cwBronze','cwBallast'].map(k=>[k,new GeoBuilder(k,null)]));
+    const supply={enabled:true};
+    const colliders=[], device=buildCounterweight(scene,b,{},colliders,[],supply);
     const decals=b.cwWorkTraces.positions;
     const deckY=CW.Y_SHIFT-CW.DROP;
     assert.equal(decals.length,48,'four static quads share the work-trace material');
@@ -139,8 +140,19 @@ test('Brake moves carriage and bridge in opposite directions, only opens crossin
     assert.ok(Math.abs(visitor.posZ-(CW.Z_SHIFT-48.80))<.01);
     const basinApproach={posX:CW.X+13,posZ:CW.Z_SHIFT-50.55};
     assert.deepEqual(layer.move(CW.X+13,CW.Z_SHIFT-51.06,basinApproach),[basinApproach.posX,basinApproach.posZ]);
-    assert.equal(b.cwGrate.indices.length,12);
+    assert.equal(b.cwGrate.indices.length,6);
     assert.equal(b.cwSumpWater.indices.length,6);
+    const valve=device.actions.find(a=>a.id==='counterweight_water_main');
+    assert.ok(valve.isEnabled());
+    valve.activate();
+    assert.equal(supply.enabled,false);
+    assert.equal(valve.prompt(),'ОТКРЫТЬ ПОДАЧУ ВОДЫ');
+    valve.activate();
+    assert.equal(supply.enabled,true);
+    // Press toward the floor-level drop pipe instead of ghosting through it.
+    const pipeX=CW.X+4.10, pipeZ=CW.Z_SHIFT-49.43;
+    const outside={posX:pipeX,posZ:pipeZ+.55};
+    assert.deepEqual(layer.move(pipeX,pipeZ,outside),[outside.posX,outside.posZ]);
     assert.equal(layer.zone(CW.X,CW.Z_SHIFT-48),'ТЕХНИЧЕСКИЕ ТОННЕЛИ');
 
     ride.activate({player,controller});

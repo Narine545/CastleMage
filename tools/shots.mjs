@@ -76,8 +76,10 @@ const VIEWPOINTS = [
   { slug: '82-service-tunnel-bend', pos: [-46.19,-9.46,-59.74], target: [-43.17,-9.41,-61.95], service: true, lower: true },
   { slug: '83-service-inspection-grate', pos: [-44.08,-9.92,-60.56], target: [-42.64,-10.96,-61.27], torch: true },
   { slug: '84-service-pressure-main', pos: [-40.85,-9.41,-60.31], target: [-30.0,-9.23,-62.15] },
-  { slug: '85-service-cistern', pos: [-34.16,-9.47,-62.40], target: [-31.28,-10.45,-64.83] },
+  { slug: '85-service-cistern', pos: [-32.40,-9.52,-62.65], target: [-33.93,-10.86,-64.36] },
   { slug: '86-service-return', pos: [-40.75,-9.42,-71.27], target: [-31.8,-9.56,-72.46] },
+  { slug: '88-service-return-corner', pos: [-44.52,-9.45,-70.80], target: [-47.34,-10.35,-72.88], torch: true },
+  { slug: '89-service-master-valve', pos: [-41.75,-9.41,-60.90], target: [-41.66,-9.34,-61.75], torch: true },
   { slug: '87-service-threshold', pos: [-46.13,-9.73,-57.69], target: [-46.16,-10.91,-55.98], torch: true },
   { slug: '55-counterweight-service-door', pos: [-44.52,-9.41,-54.12], target: [-46.28,-10.12,-56.1], lower: true },
   { slug: '67-counterweight-work-traces', pos: [-50.80,-5.18,-53.35], target: [-51.95,-6.10,-54.28], torch: true },
@@ -321,6 +323,22 @@ async function main() {
           if(Math.hypot(c.posX-origin[0],c.posZ-origin[1])>.08) throw new Error('Service loop cannot return to the valve bay');
         });
         console.log('Opened service door with E and completed the pressure / return gallery loop.');
+        await page.evaluate(()=>window.__CM_DEBUG__.pose([-41.75,-9.41,-60.90],[-41.66,-9.34,-61.75]));
+        await page.waitForFunction(()=>document.body.innerText.includes('ПЕРЕКРЫТЬ ВОДУ'),{timeout:25000});
+        await page.keyboard.press('e');
+        await page.waitForFunction(()=>{
+          const {world,camera}=window.__CM_DEBUG__;
+          return !world.waterSupply.enabled && !world.meshes.waterJet.isEnabled() &&
+            !world.meshes.cwSumpJet.isEnabled() && !camera.getScene().getMeshByName('cloisterWellWater').isEnabled();
+        },{timeout:25000});
+        await page.waitForFunction(()=>document.body.innerText.includes('ОТКРЫТЬ ПОДАЧУ ВОДЫ'),{timeout:25000});
+        await page.keyboard.press('e');
+        await page.waitForFunction(()=>{
+          const {world,camera}=window.__CM_DEBUG__;
+          return world.waterSupply.enabled && world.meshes.waterJet.isEnabled() &&
+            world.meshes.cwSumpJet.isEnabled() && camera.getScene().getMeshByName('cloisterWellWater').isEnabled();
+        },{timeout:25000});
+        console.log('The master valve shut off both streams and the well surface, then restored them with E.');
       }
       await page.evaluate((p, t) => window.__CM_DEBUG__.pose(p, t), vp.pos, vp.target);
       if(vp.wellCycle) {

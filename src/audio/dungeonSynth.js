@@ -54,6 +54,7 @@ export class DungeonSynthAudio {
     this.necroMix = 0.0;     // Lower Necropolis exterior stair & open grave court
     this.necroFireProx = 0.0; // Nearest warm cemetery brazier
     this.hearthProx = 0.55;  // Nearest hearth or cemetery brazier proximity
+    this.waterSupplyEnabled = true;
     this.fountainProx = 0.0; // Conservatory fountain proximity (0, -22.2)
     this._lastX = 0;
     this._lastZ = 0;
@@ -572,7 +573,8 @@ export class DungeonSynthAudio {
   /**
    * Smoothly crossfade music movement & spatial ambience based on player world (x, z).
    */
-  setEnvironment(x, z) {
+  setEnvironment(x, z, waterSupplyEnabled=this.waterSupplyEnabled) {
+    this.waterSupplyEnabled=waterSupplyEnabled;
     this._lastX = x;
     this._lastZ = z;
     const sm = (a, b, v) => { const u = Math.min(1, Math.max(0, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
@@ -618,7 +620,7 @@ export class DungeonSynthAudio {
 
     // Conservatory fountain (0, -22.2) — gently muffled when stepping into the Cloister
     const dFountain = Math.hypot(x, z + 22.2);
-    this.fountainProx = Math.max(0, 1 - dFountain / 13.5) * Math.max(this.consMix, sm(-14.2, -16.2, z) * (1 - westGate) * (1 - eastGate)) * (1 - this.cloisterMix * 0.82);
+    this.fountainProx = (waterSupplyEnabled ? 1 : 0) * Math.max(0, 1 - dFountain / 13.5) * Math.max(this.consMix, sm(-14.2, -16.2, z) * (1 - westGate) * (1 - eastGate)) * (1 - this.cloisterMix * 0.82);
 
     if (!this.ctx || !this.enabled) return;
     const now = this.ctx.currentTime;
@@ -639,7 +641,7 @@ export class DungeonSynthAudio {
       now, 0.75,
     );
     this.galeGain.gain.setTargetAtTime(0.0001 + this.viaMix * 0.095 + this.obsMix * 0.012, now, 0.65);
-    this.waterGain.gain.setTargetAtTime(0.0001 + this.fountainProx * 0.175, now, 0.55);
+    this.waterGain.gain.setTargetAtTime(this.fountainProx * 0.175, now, 0.55);
     this.hearthBedGain.gain.setTargetAtTime(0.0001 + this.hearthProx * 0.125, now, 0.55);
     this.cryptWindGain.gain.setTargetAtTime(0.0001 + this.cryptMix * 0.11, now, 0.75);
     this.scriptoriumAirGain.gain.setTargetAtTime(0.0001 + this.scriptoriumMix * 0.032 * (1 - recordedAmbience), now, 0.65);

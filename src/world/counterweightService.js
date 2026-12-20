@@ -1,4 +1,4 @@
-import { UTILITY, inRect, buildUtilityGallery } from './counterweightUtilityGallery.js';
+import { UTILITY, RETURN_PIPE, inRect, buildUtilityGallery } from './counterweightUtilityGallery.js';
 import { CW } from './counterweightState.js';
 
 // Local chamber coordinates. A right-angle return keeps the service area
@@ -8,12 +8,32 @@ export const SERVICE = Object.freeze({
   hatch: [2.74,4.10,-49.67,-48.46],
 });
 
+const LOWER_FEED=[[-.97,1.72,-44.96],[-.97,1.72,-48.42],[-.97,1.86,-48.72],
+  [-.97,2.52,-49.25],[-.86,2.64,-49.52],[-.63,2.64,-49.65],[1.72,2.64,-49.65],
+  [2.13,2.52,-49.72],[2.54,1.85,-49.84],[2.83,1.72,-49.89],[5.53,1.72,-49.89]];
+const LOW_WALL_MAIN=[...LOWER_FEED,[16.61,1.72,-49.89],[16.89,1.63,-50.12],
+  [16.89,1.27,-52.59],[16.89,1.05,-52.85]];
+const DROP_PIPE=[[4.50,1.72,-49.89],[4.50,.65,-49.89],[4.44,.39,-49.81],
+  [4.24,.24,-49.56],[4.10,.11,-49.43],[4.10,-.43,-49.43],[3.87,-.43,-49.39]];
+
 export function serviceWalkable(x,z,r=.28) {
   const S=SERVICE;
   const accessible=(px,pz)=> inRect(px,pz,[-S.throat,S.throat,CW.END-.96,CW.END+.65]) ||
     inRect(px,pz,[-S.half,S.half,S.south,CW.END-.96]) ||
     inRect(px,pz,[S.half,S.east,S.south,S.turn]) || UTILITY.rooms.some(q=>inRect(px,pz,q));
   if(!accessible(x,z)) return false;
+  // Cylinder footprints use the rendered centerlines and allow passage
+  // beneath high sections. Collision does not depend on the camera crouch.
+  for(const [path,pipeRadius] of [[RETURN_PIPE,.116],[DROP_PIPE,.071],[LOW_WALL_MAIN,.10]]) {
+    for(let i=1;i<path.length;i++) {
+      const [ax,ay,az]=path[i-1],[bx,by,bz]=path[i];
+      if(Math.min(ay,by)-pipeRadius>1.80 || Math.max(ay,by)+pipeRadius<0) continue;
+      const dx=bx-ax,dz=bz-az,den=dx*dx+dz*dz;
+      const t=den>1e-8?Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/den)):0;
+      if(ay+(by-ay)*t-pipeRadius>1.80 && den>1e-8) continue;
+      if((x-ax-dx*t)**2+(z-az-dz*t)**2<(r+pipeRadius)**2) return false;
+    }
+  }
   for(const [a,b,c,d] of [UTILITY.basin,UTILITY.pump]) {
     const dx=Math.max(a-x,0,x-b),dz=Math.max(c-z,0,z-d);
     if(dx*dx+dz*dz<(r+.10)**2) return false;
@@ -27,7 +47,7 @@ export function serviceWalkable(x,z,r=.28) {
 
 export function buildCounterweightService(b,box,floor,addLight,addLamp,lanterns) {
   const S=SERVICE, X=CW.X, roof=floor+3.12;
-  const {cwServiceMasonry:wall,cwRibs:trim,cwTreads:stone,cwIron:iron,cwBronze:bronze,cwGrate:grate}=b;
+  const {cwServiceMasonry:wall,cwTreads:stone,cwIron:iron,cwPipeBronze:bronze,cwPipeIron:fasteners,cwGrate:grate}=b;
   const slab=(mat,x0,x1,z0,z1,top,depth,uv=1.5)=>
     mat.addBox(X+(x0+x1)/2,top-depth/2,(z0+z1)/2,x1-x0,depth,z1-z0,0,uv,0);
   const [gx0,gx1,gz0,gz1]=S.hatch;
@@ -52,37 +72,61 @@ export function buildCounterweightService(b,box,floor,addLight,addLamp,lanterns)
   solid((S.half+S.east)/2,y,S.turn+.18,S.east-S.half,h,.36,1.65);
   slab(wall,-S.half,S.half,S.south,CW.END-.96,roof+.28,.28);
   slab(wall,S.half,S.east,S.south,S.turn,roof+.28,.28);
-  for(const z of [-45.54,-47.20,-49.14]) {
-    for(const s of [-1,1]) box(trim,s*(S.half-.065),y,z,.13,h,.20,1.18);
-    box(trim,0,roof-.095,z,2*S.half,.19,.20,1.18);
-  }
-  for(const x of [2.20,5.12]) box(trim,x,roof-.10,(S.south+S.turn)/2,.20,.20,S.turn-S.south,1.12);
+  // No freestanding square portal across the pipes. A low dressed
+  // head stays only at the actual service doorway in the chamber wall.
   const P=(x,y,z)=>[X+x,floor+y,z];
   // Twin bronze mains on the west wall, turning along the rear wall.
   for(const [py,r,shift] of [[2.27,.148,0],[1.72,.099,.15]]) {
     const x=-1.12+shift,z=-50.04+shift;
-    bronze.addSweptTube([P(x,py,-44.96),P(x,py,z+.27),P(x+.045,py,z+.116),
-      P(x+.132,py,z+.034),P(x+.27,py,z),P(5.53,py,z)],r,{sides:12,smooth:true});
+    const route=shift ? LOWER_FEED.map(p=>P(...p)) : [P(x,py,-44.96),P(x,py,z+.27),P(x+.045,py,z+.116),
+      P(x+.132,py,z+.034),P(x+.27,py,z),P(5.53,py,z)];
+    bronze.addSweptTube(route,r,{sides:12,smooth:true});
     for(const zz of [-45.24,-46.56,-48.30]) {
       bronze.addStrut(P(x,py,zz-.047),P(x,py,zz+.047),r+.045,r+.045,12,.66);
-      iron.addStrut(P(x,py,zz),P(-1.455,py,zz),.030,.030,6,.5);
+      fasteners.addStrut(P(x,py,zz),P(-1.455,py,zz),.030,.030,6,.5);
+      box(fasteners,-1.44,floor+py,zz,.059,.17,.17,.62,.008);
     }
-    for(const xx of [.20,2.12,4.64]) bronze.addStrut(P(xx-.048,py,z),P(xx+.048,py,z),r+.046,r+.046,12,.67);
+    for(const xx of (shift?[3.24,4.64]:[.20,2.12,4.64])) bronze.addStrut(P(xx-.048,py,z),P(xx+.048,py,z),r+.046,r+.046,12,.67);
   }
-  function valve(x,z,y,sign) {
-    const front=z+sign*.25;
+  for(const x of [-.35,1.55]) {
+    const z=-49.65;
+    bronze.addStrut(P(x-.044,2.64,z),P(x+.044,2.64,z),.142,.142,12,.55);
+    fasteners.addStrut(P(x,2.75,z),P(x,3.112,z),.025,.025,8);
+    box(fasteners,x,floor+3.09,z,.22,.067,.17,.64,.008);
+  }
+  function valve(x,z,y,interactive=false) {
+    const front=z+.25;
     bronze.addStrut(P(x,y,z),P(x,y,front),.142,.072,12,.70);
-    iron.addStrut(P(x,y,front),P(x,y,front+sign*.083),.041,.041,10,.43);
-    const wheel=(a,r)=>P(x+Math.cos(a)*r,y+Math.sin(a)*r,front+sign*.09);
-    bronze.addSweptTube(Array.from({length:25},(_,i)=>wheel(i*Math.PI/12,.224)),.026,{sides:8,smooth:true});
-    for(let i=0;i<4;i++) bronze.addStrut(wheel(i*Math.PI/2+.45,.033),wheel(i*Math.PI/2+.45,.221),.018,.022,7,.56);
+    fasteners.addStrut(P(x,y,front),P(x,y,front+.083),.041,.041,10,.43);
+    const emit=g=>{
+      const wheel=(a,r)=>[Math.cos(a)*r,Math.sin(a)*r,0];
+      g.addSweptTube(Array.from({length:25},(_,i)=>wheel(i*Math.PI/12,.224)),.026,{sides:8,smooth:true});
+      for(let i=0;i<4;i++) g.addStrut(wheel(i*Math.PI/2+.45,.033),wheel(i*Math.PI/2+.45,.221),.018,.022,7,.56);
+    };
+    if(interactive) return {x,y,z:front+.09,emit};
+    // Static wheel shares the exact profile, in the chamber batch.
+    const transform=p=>P(x+p[0],y+p[1],front+.09+p[2]);
+    emit({addSweptTube:(ps,...args)=>bronze.addSweptTube(ps.map(transform),...args),
+      addStrut:(a,b,...args)=>bronze.addStrut(transform(a),transform(b),...args)});
   }
-  valve(1.31,-50.04,2.27,1);
-  valve(4.50,-49.89,1.72,1);
-  // A smaller downpipe visibly feeds the inspection channel beside the grate.
-  bronze.addSweptTube([P(4.39,1.73,-49.89),P(4.39,.40,-49.89),P(4.36,-.30,-49.44),
-    P(4.22,-.42,-49.39),P(3.87,-.42,-49.39)],.071,{sides:10,smooth:true});
+  valve(1.31,-50.04,2.27);
+  const master=valve(4.50,-49.89,1.72,true);
+  bronze.addSweptTube(DROP_PIPE.map(p=>P(...p)),.071,{sides:10,smooth:true});
+  // The split deck collar is fixed to the hatch frame, not bare paving.
+  fasteners.addLathe(X+4.10,floor+.008,-49.43,[[.113,0],[.113,.033],[.091,.064]],12,{capTop:false});
+  for(const dx of [-.09,.09]) fasteners.addLathe(X+4.10+dx,floor+.038,-49.43,[[.024,0],[.019,.023]],6);
   addLamp(1,S.half,floor+2.39,-46.56);
   buildUtilityGallery(b,X,floor,addLight,lanterns);
-  addLight(3.42,floor-.58,-49.07,2.15,.42,.69,.71,.49,.008);
+  addLight(3.42,floor-.50,-49.07,2.25,.66,.63,.50,1.0,.008);
+  const lx=3.65,lz=-48.36;
+  fasteners.addStrut(P(lx,2.67,lz),P(lx,3.116,lz),.022,.022,7);
+  fasteners.addLathe(X+lx,floor+2.64,lz,[[.142,0],[.14,.022],[.045,.139]],8);
+  fasteners.addLathe(X+lx,floor+2.28,lz,[[.058,0],[.125,.042],[.14,.077]],8);
+  for(let j=0;j<6;j++) {
+    const a=j*Math.PI/3, x=lx+.111*Math.cos(a),z=lz+.111*Math.sin(a);
+    fasteners.addStrut(P(x,2.34,z),P(x,2.65,z),.011,.011,6);
+  }
+  lanterns.push(P(lx,2.37,lz));
+  addLight(lx,floor+2.44,lz,7.1,1,.72,.44,4.6,.024);
+  return master;
 }

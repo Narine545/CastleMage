@@ -28,7 +28,7 @@ import {
 
 const WORLD_UNIFORMS = [
   'world', 'viewProjection', 'uSnapRes', 'uSnapStrength', 'uTime', 'uSway',
-  'uTint', 'uAffine', 'uAlphaCutoff','uThinFoliage', 'uUvScale',
+  'uTint', 'uAffine', 'uAlphaCutoff','uThinFoliage','uUtilityWater','uUtilityFlow', 'uUvScale',
   'uCameraPos', 'uBumpStrength', 'uSpecStrength', 'uSpecPower', 'uRoughMix',
   'uEmissiveGain', 'uEmissiveTint', 'uClipY', 'uReceiveCookie',
   'uFogColor', 'uMistColor', 'uFogDensity', 'uAmbientSky', 'uAmbientGround',
@@ -98,7 +98,8 @@ export function createMaterialLibrary(scene) {
     obsBanner: loadTex(scene, './textures/obs_banner.png', { repeat: false }),
     obsStarchart: loadTex(scene, './textures/obs_starchart.png', { repeat: false, bilinear: true }),
     // Unique textures for the West Wing: Great Hall of Ash & Oaths + Sunken Crypt Stairwell
-    cwCisternWater: loadTex(scene, './textures/cw_cistern_water.png'),
+    cwPipeBronze: loadTex(scene, './textures/cw_pipe_bronze.jpg'),
+    cwPipeIron: loadTex(scene, './textures/cw_pipe_iron.jpg'),
     cwCisternStone: loadTex(scene, './textures/cw_cistern_stone.jpg'),
     cwServiceMasonry: loadTex(scene, './textures/cw_service_masonry.jpg'),
     cwGrate: loadTex(scene, './textures/cw_service_grate.png', { repeat: false }),
@@ -223,6 +224,8 @@ export function createMaterialLibrary(scene) {
     m.setFloat('uEmissiveGain', opts.emissiveGain ?? 0.0);
     m.setColor3('uEmissiveTint', Color3.FromHexString(opts.emissiveTint || '#ffffff'));
     m.setFloat('uAlphaCutoff', opts.alphaCutoff ?? 0.0);
+    m.setFloat('uUtilityWater',opts.utilityWater ?? 0);
+    m.setFloat('uUtilityFlow',1);
     m.setFloat('uThinFoliage',opts.thinFoliage ?? 0);
     m.setFloat('uSway', opts.sway ?? 0.0);
     m.setFloat('uReceiveCookie', opts.receiveCookie === false ? 0.0 : 1.0);
@@ -478,7 +481,10 @@ export function createMaterialLibrary(scene) {
     obsStarchart: makeWorldMat('mat_obsStarchart', tex.obsStarchart, { tint: '#fff2dc', bump: 0.10, spec: 0.16, specPower: 18, emissiveGain: 0.18, emissiveTint: '#d8be88', receiveCookie: false }),
     // Unique West Wing (Great Hall of Ash & Oaths + Sunken Crypt) materials
     cwCisternStone: makeWorldMat('mat_cwCisternStone', tex.cwCisternStone, { tint: '#989e89', bump: .54, spec: .18, receiveCookie: false }),
-    cwSumpWater: makeWorldMat('mat_cwSumpWater', tex.cwCisternWater, { tint: '#658378', bump: .14, spec: .70, specPower: 40, receiveCookie: false }),
+    cwPipeBronze: makeWorldMat('mat_cwPipeBronze', tex.cwPipeBronze, { tint:'#b8a58a', bump:.39, spec:.36, roughMix:.48, receiveCookie:false }),
+    cwPipeIron: makeWorldMat('mat_cwPipeIron', tex.cwPipeIron, { tint:'#938f88', bump:.38, spec:.23, receiveCookie:false }),
+    cwSumpWater: makeWorldMat('mat_cwSumpWater', tex.cwCisternStone, { utilityWater:1, bump:0, spec:.83, specPower:58, roughMix:0, receiveCookie:false }),
+    cwSumpJet: makeWorldMat('mat_cwSumpJet', tex.cwCisternStone, { utilityWater:2, bump:0, spec:.62, specPower:38, roughMix:0, doubleSided:true, receiveCookie:false }),
     cwServiceMasonry: makeWorldMat('mat_cwServiceMasonry', tex.cwServiceMasonry, { tint: '#a49d8f', bump: .53, spec: .11, receiveCookie: false }),
     cwGrate: makeWorldMat('mat_cwGrate', tex.cwGrate, { tint: '#a1978b', bump: 0, spec: .18, alphaCutoff: .46, doubleSided: true, receiveCookie: false }),
     cwWorkTraces: makeWorldMat('mat_cwWorkTraces', tex.cwWorkTraces, { tint: '#d5c9b7', bump: 0, spec: .05, alphaCutoff: .25, receiveCookie: false }),
@@ -678,7 +684,7 @@ export function createMaterialLibrary(scene) {
     tex.consGardeningDecals, tex.consMarble, tex.consTerracotta, tex.consSoil,
     tex.corrStone, tex.corrFloor, tex.corrRug,
     tex.viaductCobble, tex.obsStone, tex.obsFloor, tex.obsDome, tex.obsCopper, tex.obsBanner,
-    tex.cwCisternWater, tex.cwCisternStone, tex.cwServiceMasonry, tex.cwGrate, tex.cwWorkTraces, tex.cwGuide, tex.cwService, tex.cwTunnel, tex.cwRibs, tex.cwWall, tex.cwTreads, tex.cwOak, tex.cwIron, tex.cwBronze, tex.cwBallast,
+    tex.cwPipeBronze, tex.cwPipeIron, tex.cwCisternStone, tex.cwServiceMasonry, tex.cwGrate, tex.cwWorkTraces, tex.cwGuide, tex.cwService, tex.cwTunnel, tex.cwRibs, tex.cwWall, tex.cwTreads, tex.cwOak, tex.cwIron, tex.cwBronze, tex.cwBallast,
     tex.ghStone, tex.ghFloor, tex.ghTimber, tex.ghCarpet, tex.ghCryptStone, tex.ghRoofSlate,
     tex.cloisterIvyRunner, tex.cloisterDriedWhite, tex.cloisterDriedLavender, tex.cloisterDriedRose, tex.cloisterOfferingCoin,
     tex.cloisterFallenTwig, tex.cloisterWhiteCanopy, tex.cloisterLilacCanopy, tex.cloisterGrassCanopy,

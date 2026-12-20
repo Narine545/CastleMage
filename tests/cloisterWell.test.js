@@ -48,3 +48,22 @@ test('The well waits indefinitely at the bottom and only brings up a full bucket
     assert.equal(well.action.isEnabled(),true);
   } finally {scene.dispose();engine.dispose();}
 });
+
+test('A closed main leaves the bucket dry and emits no splash; reopening restores the next fill',()=>{
+  const engine=new NullEngine(),scene=new Scene(engine);
+  try {
+    const sounds=[], audio={playCloisterWell:kind=>sounds.push(kind)};
+    const well=buildCloisterWell(scene,{});
+    const water=scene.getMeshByName('well-bucket-water');
+    well.update(1,false); well.action.activate({audio});
+    well.update(1+WELL_SPLASH+.03,false); well.update(4,false);
+    well.action.activate({audio}); well.update(8,false);
+    assert.equal(water.isEnabled(),false);
+    assert.ok(!sounds.includes('splash'));
+    well.update(9,true); well.action.activate({audio});
+    well.update(9+WELL_SPLASH+.03,true); well.update(12,true);
+    well.action.activate({audio}); well.update(16,true);
+    assert.equal(water.isEnabled(),true);
+    assert.equal(sounds.filter(x=>x==='splash').length,1);
+  } finally {scene.dispose();engine.dispose();}
+});

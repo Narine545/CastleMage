@@ -86,7 +86,7 @@ export function buildCastleScene(scene) {
     'viaductCobble', 'obsStone', 'obsFloor', 'obsDome', 'obsCopper',
     'obsDarkWood', 'obsBanner', 'obsStarchart', 'obsClockRose',
     // West Wing: Great Hall of Ash & Oaths + Sunken Crypt
-    'cwCisternStone', 'cwSumpWater', 'cwGrate', 'cwServiceMasonry', 'cwWorkTraces', 'cwGuide', 'cwService', 'cwTunnel', 'cwRibs', 'cwWall', 'cwTreads', 'cwOak', 'cwIron', 'cwBronze', 'cwBallast',
+    'cwPipeBronze', 'cwPipeIron', 'cwSumpJet', 'cwCisternStone', 'cwSumpWater', 'cwGrate', 'cwServiceMasonry', 'cwWorkTraces', 'cwGuide', 'cwService', 'cwTunnel', 'cwRibs', 'cwWall', 'cwTreads', 'cwOak', 'cwIron', 'cwBronze', 'cwBallast',
     'ghStone', 'ghFloor', 'ghTimber', 'ghCarpet', 'ghBanner',
     'ghCryptStone', 'ghRoofSlate', 'ghGlass',
     // Open-Air Cloister (Открытый Клуатр — 12 bespoke austere textures, ZERO gold/brass)
@@ -148,7 +148,9 @@ export function buildCastleScene(scene) {
 
   // 2d. Build West Wing: Ascending Stairs, Upper Landing, «Великий Зал Пепла и Клятв» & Crypt Stairwell!
   const greatHall = buildGreatHall(builders, colliders, candleSpots, lanternAnchors, rng);
-  const counterweight = buildCounterweight(scene, builders, mats, colliders, lanternAnchors);
+  const waterSupply={enabled:true};
+  let lastWaterSupply=true;
+  const counterweight = buildCounterweight(scene, builders, mats, colliders, lanternAnchors, waterSupply);
 
   // 2e. Hidden western Scriptorium & Library. Its moving props own their colliders.
   // A separate RNG keeps this prototype from changing the established wings' random layout.
@@ -303,7 +305,16 @@ export function buildCastleScene(scene) {
     if (lighting.lightDefs[25]) lighting.lightDefs[25].intensity *= (1.0 + pulseBoost * 0.72);
 
     bell.update(time);
-    cloister.wellMechanism.update(time);
+    cloister.wellMechanism.update(time,waterSupply.enabled);
+    if(lastWaterSupply!==waterSupply.enabled) {
+      lastWaterSupply=waterSupply.enabled;
+      cloister.wellWaterMesh?.setEnabled(lastWaterSupply);
+      meshes.waterJet?.setEnabled(lastWaterSupply);
+      meshes.cwSumpJet?.setEnabled(lastWaterSupply);
+      mats.fountainWaterMain.setFloat('uSplashCount',lastWaterSupply?8:0);
+      mats.fountainWaterMid.setFloat('uSplashCount',lastWaterSupply?4:0);
+      mats.cwSumpWater.setFloat('uUtilityFlow',lastWaterSupply?1:0);
+    }
     counterweight.update(time);
     const scriptoriumEvents = scriptorium.update(dt);
     matLib.updateFrame(time, cameraPos, portableLight ? [portableLight,...lighting.lightDefs] : lighting.lightDefs, pulseBoost);
@@ -312,6 +323,7 @@ export function buildCastleScene(scene) {
 
   return {
     matLib,
+    waterSupply,
     meshes,
     colliders,
     interactables,

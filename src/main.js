@@ -386,7 +386,7 @@ function boot() {
 
     if (playing && !activeLore) {
       const px = controller.posX, pz = controller.posZ;
-      audio.setEnvironment(px, pz);
+      audio.setEnvironment(px, pz, world.waterSupply.enabled);
       const zone = controller.movementLayer?.zone?.(px,pz) ?? getZoneName(px, pz);
       if (zone !== lastZone) {
         lastZone = zone;

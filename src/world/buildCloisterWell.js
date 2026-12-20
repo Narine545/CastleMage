@@ -81,21 +81,27 @@ export function buildCloisterWell(scene,mats) {
     prompt:()=>phase==='lowered'?'ПОДНЯТЬ ВЕДРО':'ОПУСТИТЬ ВЕДРО',isEnabled:idle,
     activate({audio:sound}={}) {
       if(!idle()) return;
-      phase=phase==='raised'?'lowering':'raising';start=now;audio=sound;nextEvent=0;
+      phase=phase==='raised'?'lowering':'raising';
+      if(phase==='lowering') hasWater=false;
+      start=now;audio=sound;nextEvent=0;
     }};
-  function update(time) {
+  function update(time,supplied=true) {
     now=time;
     const t=time-start;
     if(!idle()) {
       const events=beats[phase];
       while(nextEvent<events.length&&t>=events[nextEvent][0]) {
         const [at,sound]=events[nextEvent++];
-        if(sound==='splash') splashAt=start+at;
+        if(sound==='splash') {
+          if(!supplied) continue;
+          splashAt=start+at;
+        }
         if(t-at<.28) audio?.playCloisterWell?.(sound);
       }
-      if(phase==='lowering'&&t>=WELL_LOWER_TIME) { phase='lowered';hasWater=true;audio=null; }
+      if(phase==='lowering'&&t>=WELL_LOWER_TIME) { phase='lowered';hasWater=supplied;audio=null; }
       else if(phase==='raising'&&t>=WELL_RAISE_TIME) { phase='raised';audio=null; }
     }
+    if(phase==='lowered') hasWater=supplied;
     const p=wellPose(phase,t);
     shaft.rotation.z=p.drumAngle;
     bucket.position.set(DRUM,p.bucketY,0);
