@@ -40,7 +40,7 @@ export function bindDialogue(panel) {
       speaker.textContent=data.speaker;
       panel.hidden=false;
       showLine();
-      return ()=>session===active&&performance.now()-active.start<(active.words.length-1)*WORD_INTERVAL+350;
+      return ()=>session===active&&performance.now()-active.start<(active.words.length-1)*WORD_INTERVAL+350?active.index+1:0;
     },
     close,advance,
     update(now,x,z,available) {

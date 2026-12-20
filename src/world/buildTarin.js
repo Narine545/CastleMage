@@ -1,0 +1,24 @@
+import { buildCharacter } from './buildMagePreview.js';
+
+export const TARIN = {x:2.85,z:-19.75,height:1.91};
+const frame=(name,...alignment)=>[`${import.meta.env?.BASE_URL??'./'}textures/tarin/${name}.webp`,...alignment];
+
+export function buildTarin(scene,colliders) {
+  return buildCharacter(scene,colliders,{
+    ...TARIN,id:'tarin',speaker:'Тарин',prompt:'ПОГОВОРИТЬ С ТАРИН',heading:Math.PI,
+    frames:{
+      idle:frame('idle_front',825,28,2701),
+      left:frame('idle_left_side',710,31,2650,1530,2720),
+      right:frame('idle_right_side',835,31,2698),
+      back:frame('idle_back',655,25,2707),
+      talk:frame('tallk',825,28,2701),
+      think:frame('tallk_think',825,29,2700),
+    },
+    gestures:['talk','think','talk'],
+    lines:[
+      'Я Тарин. Если увидишь, что листья повернулись к тебе, не пугайся. Им просто любопытно.',
+      'Странно… Сегодня розы распустились раньше, чем луна показалась над крышей.',
+      'Подойди к фонтану и прислушайся. За шумом воды слышно, как шуршит старое дерево.',
+    ],
+  });
+}

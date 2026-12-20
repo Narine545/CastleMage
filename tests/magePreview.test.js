@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import { buildMagePreview, mageView } from '../src/world/buildMagePreview.js';
+import { buildTarin, TARIN } from '../src/world/buildTarin.js';
 
 test('Mage billboard uses the four directions and only speaks in the front view',()=>{
   assert.deepEqual([[0,-2],[2,0],[-2,0],[0,2]].map(([x,z])=>mageView(x,z)),['idle','left','right','back']);
@@ -32,4 +33,27 @@ test('Mage billboard uses the four directions and only speaks in the front view'
     mage.update(14,front);
     assert.equal(sprite.material.name,'mage-preview-idle');
   } finally { scene.dispose();engine.dispose(); }
+});
+
+test('Tarin uses all six supplied poses and faces the conservatory entry',()=>{
+  const engine=new NullEngine(),scene=new Scene(engine),colliders=[];
+  try {
+    const npc=buildTarin(scene,colliders),mesh=scene.getMeshByName('tarin');
+    const {x,z}=TARIN;
+    assert.equal(colliders[0].tag,'tarin');
+    let line=0;
+    npc.action.activate({dialogue:data=>{
+      assert.equal(data.speaker,'Тарин');
+      return ()=>line;
+    }});
+    const front={x,z:z+2};
+    for(const [index,pose] of [[0,'idle'],[1,'talk'],[2,'think']]) {
+      line=index;npc.update(0,front);
+      assert.equal(mesh.material.name,`tarin-${pose}`);
+    }
+    for(const [dx,dz,pose] of [[0,-2,'back'],[-2,0,'left'],[2,0,'right']]) {
+      npc.update(0,{x:x+dx,z:z+dz});
+      assert.equal(mesh.material.name,`tarin-${pose}`);
+    }
+  } finally {scene.dispose();engine.dispose();}
 });

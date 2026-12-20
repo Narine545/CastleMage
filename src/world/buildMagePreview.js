@@ -20,15 +20,24 @@ export function mageView(dx,dz) {
 }
 
 export function buildMagePreview(scene, colliders) {
-  const x=1.45,z=-1.95,height=1.94;
-  const sprite=CreatePlane('mage-preview',{width:1536,height:2752},scene);
+  return buildCharacter(scene,colliders,{
+    id:'mage-preview',x:1.45,z:-1.95,height:1.94,frames,speaker:'Маг',prompt:'ПОГОВОРИТЬ С МАГОМ',
+    lines:[
+      'Тише. В этом зале даже камень умеет слушать.',
+      'Видишь свет за витражами? Здесь его называют памятью звёзд.',
+      'Если пойдёшь к озеру, задержись на мосту. Снизу звёзды видны не хуже, чем сверху.',
+    ],
+  });
+}
 
+export function buildCharacter(scene,colliders,{id,x,z,height,frames,speaker,prompt,lines,heading=0,gestures=[]}) {
+  const sprite=CreatePlane(id,{width:1536,height:2752},scene);
   sprite.isPickable=false;
-  const poses=Object.fromEntries(Object.entries(frames).map(([name,[url,anchor,top,feet]])=>{
+  const poses=Object.fromEntries(Object.entries(frames).map(([name,[url,anchor,top,feet,width=1536,canvasHeight=2752]])=>{
     const texture=new Texture(url,scene,false,true,Texture.TRILINEAR_SAMPLINGMODE);
     texture.hasAlpha=true;
     texture.wrapU=texture.wrapV=Texture.CLAMP_ADDRESSMODE;
-    const mat=new ShaderMaterial(`mage-preview-${name}`,scene,{
+    const mat=new ShaderMaterial(`${id}-${name}`,scene,{
       vertexSource:`precision highp float;
         attribute vec3 position; attribute vec2 uv;
         uniform mat4 worldViewProjection; varying vec2 texCoord;
@@ -40,30 +49,28 @@ export function buildMagePreview(scene, colliders) {
           gl_FragColor=vec4(texel.rgb*vec3(0.82,0.80,0.78),1.0); }`,
     },{attributes:['position','uv'],uniforms:['worldViewProjection'],samplers:['portrait']});
     mat.setTexture('portrait',texture);
-    return [name,{mat,anchor,top,feet}];
+    return [name,{mat,anchor,top,feet,width,canvasHeight}];
   }));
-  colliders.push({type:'circle',x,z,r:.36,tag:'mage-preview'});
+  colliders.push({type:'circle',x,z,r:.36,tag:id});
   let isSpeaking=()=>false;
-  const action={id:'mage-preview-talk',x,z,y:1.58,radius:2.65,maxDy:1.2,minDot:.65,
-    prompt:()=> 'ПОГОВОРИТЬ С МАГОМ',
+  const action={id:`${id}-talk`,x,z,y:height*.81,radius:2.65,maxDy:1.2,minDot:.65,
+    prompt:()=>prompt,
     activate(ctx) {
-      isSpeaking=ctx?.dialogue?.({speaker:'Маг',x,z,lines:[
-        'Тише. В этом зале даже камень умеет слушать.',
-        'Видишь свет за витражами? Здесь его называют памятью звёзд.',
-        'Если пойдёшь к озеру, задержись на мосту. Снизу звёзды видны не хуже, чем сверху.',
-      ]})??(()=>false);
+      isSpeaking=ctx?.dialogue?.({speaker,x,z,lines})??(()=>false);
     }};
   function update(_time,camera) {
     const dx=camera.x-x,dz=camera.z-z;
     const yaw=Math.atan2(-dx,-dz);
-    const view=mageView(dx,dz);
-    const {mat,anchor,top,feet}=poses[view==='idle'&&isSpeaking()?'talk':view];
-    const scale=height/(feet-top),offset=(768-anchor)*scale;
+    const c=Math.cos(heading),s=Math.sin(heading);
+    const view=mageView(dx*c-dz*s,dx*s+dz*c);
+    const line=view==='idle'?isSpeaking():false;
+    const {mat,anchor,top,feet,width,canvasHeight}=poses[line?(gestures[line-1]??'talk'):view];
+    const scale=height/(feet-top),offset=(width/2-anchor)*scale;
     sprite.rotation.y=yaw;
-    sprite.scaling.set(scale,scale,1);
-    sprite.position.set(x+Math.cos(yaw)*offset,(feet-1376)*scale,z-Math.sin(yaw)*offset);
+    sprite.scaling.set(scale*width/1536,scale*canvasHeight/2752,1);
+    sprite.position.set(x+Math.cos(yaw)*offset,(feet-canvasHeight/2)*scale,z-Math.sin(yaw)*offset);
     sprite.material=mat;
   }
-  update(0,{x,z:z-1});
+  update(0,{x:x-Math.sin(heading),z:z-Math.cos(heading)});
   return {action,update};
 }

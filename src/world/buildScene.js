@@ -1,3 +1,4 @@
+import { buildTarin } from './buildTarin.js';
 import { buildMagePreview } from './buildMagePreview.js';
 import { Frustum } from '@babylonjs/core/Maths/math.frustum.js';
 import { Plane } from '@babylonjs/core/Maths/math.plane.js';
@@ -141,6 +142,7 @@ export function buildCastleScene(scene) {
 
   // 2b. Build Hall 2: Moondew Conservatory & Cloister connected South of the corridor at z = -15.40!
   const conservatory = buildConservatory(scene, builders, mats, colliders, candleSpots, lanternAnchors, rng);
+  const tarin = buildTarin(scene,colliders);
 
   // 2c. Build East Wing: Open-Air Gothic Viaduct & «Башня Затмений» Observatory Rotunda (x = 15.42 .. 46.0)!
   const observatory = buildObservatory(scene, builders, mats, colliders, candleSpots, lanternAnchors);
@@ -265,6 +267,7 @@ export function buildCastleScene(scene) {
   // 7. Per-frame animation & flickering light update
   function update(time, dt, cameraPos, pulseBoost = 0, portableLight = null) {
     magePreview.update(time,cameraPos);
+    tarin.update(time,cameraPos);
     // Counter-rotating armillary sphere rings (accelerate gently when pulsing after inspecting lore!)
     const speedMul = 1.0 + pulseBoost * 2.4;
     for (const r of animated.armillaryRings) {
@@ -385,7 +388,7 @@ export function buildCastleScene(scene) {
     meshes,
     colliders,
     interactables,
-    actions: [magePreview.action,...scriptorium.actions,bell.action,cloister.wellMechanism.action, ...counterweight.actions],
+    actions: [magePreview.action,tarin.action,...scriptorium.actions,bell.action,cloister.wellMechanism.action, ...counterweight.actions],
     bell,
     scriptorium,
     update,
