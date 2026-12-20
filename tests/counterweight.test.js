@@ -210,7 +210,8 @@ test('Brake moves carriage and bridge in opposite directions, only opens crossin
     const step=(dx,dz,n)=>{
       for(let i=0;i<n;i++) [c.posX,c.posZ]=c.movementLayer.move(c.posX+dx,c.posZ+dz,c);
     };
-    const ctx=()=>({controller:c,player:{x:c.posX,z:c.posZ}});
+    const sounds=[];
+    const ctx=()=>({controller:c,player:{x:c.posX,z:c.posZ},audio:{playCounterweight:kind=>sounds.push(kind)}});
     step(.05,0,36);
     assert.ok(c.posX<G.originX);
     door.activate(ctx());device.update(time+=1);
@@ -238,6 +239,7 @@ test('Brake moves carriage and bridge in opposite directions, only opens crossin
     const idleCarX=carButton.position.x;
     const guide=scene.getTransformNodeByName('grotto-guide-roller');
     callTop.activate(ctx());device.update(time+=.12);
+    assert.deepEqual(sounds.slice(-2),['button','seat']);
     assert.ok(button.position.x<idleButtonX-.04,'top lens sinks into its mounting ring');
     assert.equal(button.getChildMeshes().filter(m=>m.isEnabled())[0].name,'grotto-call-lens-amber');
     device.update(time+=.6);

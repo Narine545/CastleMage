@@ -116,7 +116,10 @@ export class DungeonSynthAudio {
     // --- Independent Bus 2: Ambient & SFX (full crisp bandwidth, NO tapeLP muddying water/fire!) ---
     const sfxBus = ctx.createGain();
     sfxBus.gain.value = this.sfxVol;
-    sfxBus.connect(master);
+    const effectsBoost = 1.55;
+    const effectsOutput = ctx.createGain();
+    effectsOutput.gain.value = effectsBoost;
+    sfxBus.connect(effectsOutput).connect(master);
     this.sfxBus = sfxBus;
 
     const sfxRev = ctx.createConvolver();
@@ -258,8 +261,12 @@ export class DungeonSynthAudio {
       ws.connect(bp).connect(g).connect(waterGain);
       ws.start();
     }
-    waterGain.connect(sfxDry);
-    waterGain.connect(sfxRev);
+    // Preserve fountain loudness while lifting the other effects.
+    const fountainTrim = ctx.createGain();
+    fountainTrim.gain.value = 1 / effectsBoost;
+    waterGain.connect(fountainTrim);
+    fountainTrim.connect(sfxDry);
+    fountainTrim.connect(sfxRev);
 
     // 4. Warm roaring fireplace hearth bed (Hall 1 + twin Great Hall roaring hearths -> sfxBus!)
     const hearthBedGain = ctx.createGain();
@@ -973,7 +980,10 @@ export class DungeonSynthAudio {
   playCounterweight(kind) {
     if (!this.enabled || !this.ctx || this.sfxVol <= .001) return;
     const t=this.ctx.currentTime;
-    if (kind==='seat') {
+    if (kind==='button') {
+      this._noiseBurst(t,.061,.145,1750,'bandpass');
+      this._noiseBurst(t+.022,.108,.11,490,'lowpass');
+    } else if (kind==='seat') {
       this._noiseBurst(t,.24,.09,190,'lowpass');
       this._bell(69,t,.044,1.4,true);
     } else if(kind==='release') {

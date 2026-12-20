@@ -39,16 +39,30 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   for(const s of [-1,1]) {
     const z=s*(width-.29), first=7.65,last=15.43;
     const handY=x=>G.entryY+upperEnvelopeHeight(x)+1;
-    tube(iron,[first,G.rampStart,G.rampEnd,last].map(x=>[x,handY(x),z]),.029,8);
-    for(const [x,wall] of [[first,width],[8.1,width-.16],[11.4,width-.16],[14.6,width-.16]]) {
-      const y=handY(x);
+    const points=[[first,handY(first),s*(width+.005)],
+      ...[first,G.rampStart,G.rampEnd,last].map(x=>[x,handY(x),z]),
+      [last,LANDING_Y+.035,z]];
+    const rounded=[points[0]];
+    for(let i=1;i<points.length-1;i++) {
+      const v=points[i],near=p=>{
+        const d=Math.hypot(...p.map((x,k)=>x-v[k]));
+        return v.map((x,k)=>x+(p[k]-x)*Math.min(.105,d*.4)/d);
+      };
+      const a=near(points[i-1]),b=near(points[i+1]);
+      for(let j=0;j<=8;j++) {
+        const t=j/8,u=1-t;
+        rounded.push(v.map((x,k)=>u*u*a[k]+2*u*t*x+t*t*b[k]));
+      }
+    }
+    rounded.push(points.at(-1));
+    tube(iron,rounded,.029,12);
+    box(brass,first,handY(first),s*(width+.002),.10,.12,.025,.7,.006);
+    for(const x of [8.1,11.4,14.6]) {
+      const y=handY(x),wall=width-.16;
       box(brass,x,y-.09,s*(wall+.002),.10,.16,.025,.7,.006);
       iron.addStrut(P(x,y-.09,s*wall),P(x,y,z),.022,.022,8);
     }
-    // Beyond the last pier the landing flares out: use a floor-mounted newel.
     box(brass,last,LANDING_Y+.025,z,.16,.05,.16,.7,.009);
-    iron.addStrut(P(last,LANDING_Y+.035,z),P(last,handY(last),z),.034,.026,10);
-
   }
   for(const s of [-1,1]) {
     Q(stone,[15,LANDING_Y,s*width],[15,LANDING_Y,s*G.landingHalf],[15,LANDING_Y+4.3,s*G.landingHalf],[15,LANDING_Y+4.3,s*width],[1,0,0]);
@@ -110,12 +124,12 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   // bottom east landing, each with its own mechanically interlocked gate.
   const top=LANDING_Y,low=LAKE_FLOOR,ceiling=top+4.3;
   for(const s of [-1,1]) {
-    Q(rock,[20,low,s*1.55],[24,low,s*1.55],[24,ceiling,s*1.55],[20,ceiling,s*1.55],[0,0,-s]);
+    Q(rock,[20,low-.43,s*1.55],[24,low-.43,s*1.55],[24,ceiling,s*1.55],[20,ceiling,s*1.55],[0,0,-s]);
     Q(rock,[20,top,s*1.55],[20,top,s*G.landingHalf],[20,ceiling,s*G.landingHalf],[20,ceiling,s*1.55],[-1,0,0]);
     box(iron,21.96,(low-.23+ceiling)/2,s*1.522,.12,ceiling-low+.23,.078,1.15,.01);
     for(let k=0;k<7;k++) box(brass,21.96,low+1.1+k*2,s*1.551,.27,.096,.07,.52,.01);
   }
-  Q(rock,[20,low,-1.55],[20,low,1.55],[20,top,1.55],[20,top,-1.55],[1,0,0]);
+  Q(rock,[20,low-.43,-1.55],[20,low-.43,1.55],[20,top,1.55],[20,top,-1.55],[1,0,0]);
   // One chamfered pier per side. The rock shell meets its buried rear,
   // instead of crossing a stack of near-coplanar veneers at the reveal.
   const portalStone=batch('grottoLimestone');
@@ -123,7 +137,10 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   box(portalStone,24.18,low+3.28,0,.82,.44,5.09,1.48,.054);
   Q(rock,[24,low+3.30,-1.55],[24,low+3.30,1.55],[24,ceiling,1.55],[24,ceiling,-1.55],[-1,0,0]);
   Q(rock,[20,ceiling,-1.55],[24,ceiling,-1.55],[24,ceiling,1.55],[20,ceiling,1.55],[0,-1,0]);
-  ledge(rock,20,24,-1.55,1.55,low-.22);
+  // A solid pit under the deck, tied into the wall skirts and lake sill.
+  // Deck underside is low-.24; keep clearance for docking and guide rollers.
+  box(rock,22.02,low-.42,0,4.16,.28,3.21,.9,0);
+  box(stone,24.055,low-.226,0,.15,.40,3.12,.82,0);
   // Two bearing cheeks support a transverse shaft under (not through) the
   // ceiling. Twin drums wind onto lift lines falling from the same tangent.
   const drumX=21.98,drumY=ceiling-.72,drumR=.265,ropeX=drumX+drumR,ropeSeat=2.87;
@@ -571,7 +588,7 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
     id:'grotto-lift-travel',x:G.originX+23.10,z:G.originZ-1.04,getY:()=>carY+.94,radius:3.1,maxDy:.95,minDot:.59,
     prompt:()=>dockedLow?'ПОДНЯТЬСЯ К ТУННЕЛЮ':'СПУСТИТЬСЯ К ОЗЕРУ',
     isEnabled:p=>!ride&&p&&p.x>G.originX+20.32&&p.x<G.originX+23.67&&Math.abs(p.z-G.originZ)<1.17,
-    activate(ctx){if(this.isEnabled(ctx?.player)) { carButton.pressedAt=now;start(!dockedLow,ctx,true); }},
+    activate(ctx){if(this.isEnabled(ctx?.player)) { carButton.pressedAt=now;ctx?.audio?.playCounterweight?.('button');start(!dockedLow,ctx,true); }},
   }];
   stations.forEach((button,i)=>{
     const side=i===1;
@@ -583,6 +600,7 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
       activate(ctx){
         if(ride) return;
         button.pressedAt=now;
+        ctx?.audio?.playCounterweight?.('button');
         if(dockedLow===side) ctx?.audio?.playCounterweight?.('seat');
         else start(side,ctx,false,i);
       },
