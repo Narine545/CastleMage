@@ -37,12 +37,18 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
       [[0,i*.16],[2,i*.16],[2,i*.16+.12],[0,i*.16+.12]]);
   }
   for(const s of [-1,1]) {
-    const railX=[G.rampStart-.35,G.rampStart,G.rampEnd,G.rampEnd+.43];
-    tube(iron,railX.map(x=>[x,G.entryY+upperEnvelopeHeight(x)+1,s*(width-.14)]),.029,8);
-    for(const x of [7.72,9.3,11.2,13.15,15.3]) {
-      const y=G.entryY+upperEnvelopeHeight(x)+1;
-      iron.addStrut(P(x,y-.06,s*(width-.01)),P(x,y,s*(width-.14)),.022,.022,7);
+    const z=s*(width-.29), first=7.65,last=15.43;
+    const handY=x=>G.entryY+upperEnvelopeHeight(x)+1;
+    tube(iron,[first,G.rampStart,G.rampEnd,last].map(x=>[x,handY(x),z]),.029,8);
+    for(const [x,wall] of [[first,width],[8.1,width-.16],[11.4,width-.16],[14.6,width-.16]]) {
+      const y=handY(x);
+      box(brass,x,y-.09,s*(wall+.002),.10,.16,.025,.7,.006);
+      iron.addStrut(P(x,y-.09,s*wall),P(x,y,z),.022,.022,8);
     }
+    // Beyond the last pier the landing flares out: use a floor-mounted newel.
+    box(brass,last,LANDING_Y+.025,z,.16,.05,.16,.7,.009);
+    iron.addStrut(P(last,LANDING_Y+.035,z),P(last,handY(last),z),.034,.026,10);
+
   }
   for(const s of [-1,1]) {
     Q(stone,[15,LANDING_Y,s*width],[15,LANDING_Y,s*G.landingHalf],[15,LANDING_Y+4.3,s*G.landingHalf],[15,LANDING_Y+4.3,s*width],[1,0,0]);
@@ -106,8 +112,8 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   for(const s of [-1,1]) {
     Q(rock,[20,low,s*1.55],[24,low,s*1.55],[24,ceiling,s*1.55],[20,ceiling,s*1.55],[0,0,-s]);
     Q(rock,[20,top,s*1.55],[20,top,s*G.landingHalf],[20,ceiling,s*G.landingHalf],[20,ceiling,s*1.55],[-1,0,0]);
-    box(iron,21.96,(low+ceiling)/2,s*1.43,.16,ceiling-low,.14,1.15,.01);
-    for(let k=0;k<7;k++) box(brass,21.96,low+1.1+k*2,s*1.43,.27,.096,.24,.52,.01);
+    box(iron,21.96,(low-.23+ceiling)/2,s*1.522,.12,ceiling-low+.23,.078,1.15,.01);
+    for(let k=0;k<7;k++) box(brass,21.96,low+1.1+k*2,s*1.551,.27,.096,.07,.52,.01);
   }
   Q(rock,[20,low,-1.55],[20,low,1.55],[20,top,1.55],[20,top,-1.55],[1,0,0]);
   // One chamfered pier per side. The rock shell meets its buried rear,
@@ -120,7 +126,7 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   ledge(rock,20,24,-1.55,1.55,low-.22);
   // Two bearing cheeks support a transverse shaft under (not through) the
   // ceiling. Twin drums wind onto lift lines falling from the same tangent.
-  const drumX=21.98,drumY=ceiling-.72,drumR=.265,ropeX=drumX+drumR,ropeSeat=2.72;
+  const drumX=21.98,drumY=ceiling-.72,drumR=.265,ropeX=drumX+drumR,ropeSeat=2.87;
   for(const s of [-1,1]) {
     box(stone,drumX,ceiling-.16,s*1.21,.76,.32,.59,.74,.036);
     box(iron,drumX,ceiling-.36,s*1.10,.61,.14,.29,.7,.014);
@@ -153,27 +159,32 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   drums.toMesh(scene,mats.cwPipeBronze).parent=winch;
   winding.toMesh(scene,mats.cwPipeIron).parent=winch;
 
+  const guideRollers=[];
   const cage=new TransformNode('grotto-lift-cage',scene);
   const deck=new GeoBuilder('grotto-lift-deck',null),frame=new GeoBuilder('grotto-lift-frame',null);
-  deck.addBox(0,-.12,0,3.96,.24,2.94,0,.94,.005);
+  deck.addBox(0,-.12,0,3.96,.24,2.87,0,.94,.005);
   for(const s of [-1,1]) {
-    frame.addBox(0,.99,s*1.43,3.91,.095,.09,0,.8,.008);
-    for(const x of [-1.75,0,1.75]) frame.addBox(x,.53,s*1.43,.09,1.05,.09,0,.65,.008);
-    frame.addStrut([0,.16,s*1.36],[ropeX-22,2.62,s*.54],.036,.036,8);
-    frame.addStrut([ropeX-22,2.62,s*.53],[ropeX-22,ropeSeat+.026,s*.53],.072,.061,12);
+    frame.addBox(0,.99,s*1.39,3.91,.095,.09,0,.8,.008);
+    for(const x of [-1.75,0,1.75]) frame.addBox(x,.53,s*1.39,.09,1.05,.09,0,.65,.008);
+    // Uprights carry the overhead crosshead; nothing cuts diagonally through the cab.
+    frame.addBox(ropeX-22,1.27,s*1.36,.14,2.58,.13,0,.8,.012);
+    frame.addBox(-.04,-.14,s*1.36,.26,.14,.13,0,.8,.008);
+    const wheel=new TransformNode('grotto-guide-roller',scene);
+    wheel.parent=cage;wheel.position.set(-.04,-.14,s*1.425);
+    const rim=new GeoBuilder('grotto-guide-wheel',null);
+    rim.addStrut([-.047,0,0],[.047,0,0],.057,.057,14);
+    rim.addStrut([-.054,0,0],[.054,0,0],.022,.022,8);
+    rim.toMesh(scene,mats.cwPipeIron).parent=wheel;
+    guideRollers.push({wheel,s});
+    const x=ropeX-22,z=s*.53;
+    frame.addBox(x,2.60,z,.20,.20,.23,0,.75,.014);
+    for(const f of [-1,1]) frame.addBox(x,2.73,z+f*.052,.092,.19,.038,0,.7,.009);
+    frame.addStrut([x,2.755,z-.084],[x,2.755,z+.084],.032,.032,12);
+    frame.addStrut([x,2.785,z],[x,2.90,z],.045,.033,12);
   }
-  frame.addBox(ropeX-22,2.60,0,.27,.19,1.24,0,.75,.019);
-  frame.addBox(1.10,.49,-1.24,.25,.98,.27,0,.75,.02);
-  frame.addBox(1.10,1.00,-1.24,.36,.11,.31,0,.58,.016);
-  frame.addStrut([1.10,1.045,-1.405],[1.10,1.045,-1.075],.11,.11,12);
+  frame.addBox(ropeX-22,2.58,0,.22,.17,2.87,0,.75,.019);
+  frame.addBox(1.10,.57,-1.30,.29,1.14,.24,0,.75,.02);
   deck.toMesh(scene,mats.cwOak).parent=cage;frame.toMesh(scene,mats.cwPipeBronze).parent=cage;
-  const lever=new TransformNode('grotto-car-lever',scene);
-  lever.parent=cage;lever.position.set(1.10,1.045,-1.24);
-  const leverMetal=new GeoBuilder('grotto-car-lever-metal',null),leverGrip=new GeoBuilder('grotto-car-lever-grip',null);
-  leverMetal.addStrut([0,0,0],[0,.32,0],.041,.034,10);
-  leverGrip.addStrut([0,.34,-.095],[0,.34,.095],.059,.059,12);
-  leverMetal.toMesh(scene,mats.cwPipeIron).parent=lever;
-  leverGrip.toMesh(scene,mats.cwOak).parent=lever;
   const cableBuilder=new GeoBuilder('grotto-hoist-lines',null);
   for(const s of [-1,1]) cableBuilder.addStrut([0,0,s*.53],[0,-1,s*.53],.024,.024,8,.26);
   const cable=cableBuilder.toMesh(scene,mats.cwPipeIron);
@@ -199,23 +210,37 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
     return {pivot,x,z,s,facing:i?1:-1};
   }));
 
-  const stations=[[19.86,top+1.23,1.89,-1],[24.66,low+1.23,-1.90,1]].map(([x,y,z,f],i)=>{
-    box(iron,x-f*.025,y,z,.12,.47,.32,.65,.025);
-    box(brass,x+f*.041,y,z,.042,.33,.25,.55,.019);
-    const lensX=x+f*.065;
-    brass.addStrut(P(lensX,y,z),P(lensX+f*.065,y,z),.104,.104,18,.36);
-    for(const dy of [-.137,.137]) for(const dz of [-.091,.091]) {
-      iron.addStrut(P(lensX,y+dy,z+dz),P(lensX+f*.026,y+dy,z+dz),.015,.015,6);
+  function makeButton(name,position,yaw,parent=null) {
+    const mount=new TransformNode(`${name}-mount`,scene);
+    mount.parent=parent;mount.position.set(...position);mount.rotation.y=yaw;
+    const socket=new GeoBuilder(`${name}-socket`,null);
+    const panel=new GeoBuilder(`${name}-backplate`,null);
+    panel.addBox(.023,0,0,.07,.36,.29,0,.65,.014);
+    for(const y of [-.13,.13]) for(const z of [-.10,.10])
+      panel.addStrut([.05,y,z],[.068,y,z],.014,.014,8);
+    // Open annular collar with an inner bore, lip and recessed back plate.
+    const ring=(x,r,j)=>[x,r*Math.cos(j*Math.PI/10),r*Math.sin(j*Math.PI/10)];
+    for(let j=0;j<20;j++) {
+      const k=j+1,t=(j+.5)*Math.PI/10,c=Math.cos(t),s=Math.sin(t);
+      socket.addQuad(ring(.048,.108,j),ring(.134,.108,j),ring(.134,.108,k),ring(.048,.108,k),[0,c,s]);
+      socket.addQuad(ring(.134,.085,j),ring(.057,.085,j),ring(.057,.085,k),ring(.134,.085,k),[0,-c,-s]);
+      socket.addQuad(ring(.134,.108,j),ring(.134,.085,j),ring(.134,.085,k),ring(.134,.108,k),[1,0,0]);
     }
-    const cap=new TransformNode(`grotto-call-button-${i}`,scene);
+    panel.toMesh(scene,mats.cwPipeIron).parent=mount;
+    socket.toMesh(scene,mats.cwPipeBronze).parent=mount;
+    const cap=new TransformNode(name,scene);cap.parent=mount;
     const lens=new GeoBuilder('grotto-call-lens',null);
-    lens.addStrut([-f*.05,0,0],[f*.018,0,0],.079,.071,18,.26);
+    lens.addStrut([-.041,0,0],[.009,0,0],.078,.073,20,.26);
     const idle=lens.toMesh(scene,mats.grottoSignalIdle??mats.grottoOpal);
     const active=lens.toMesh(scene,mats.grottoSignalActive??mats.grottoCalcite);
     idle.name='grotto-call-lens-blue';active.name='grotto-call-lens-amber';
     idle.parent=active.parent=cap;
-    return {x:lensX+f*.082,y,z,f,cap,idle,active,pressedAt:-10};
-  });
+    return {cap,idle,active,pressedAt:-10};
+  }
+  const stations=[[20.004,top+1.23,1.89,-1],[24.578,low+1.23,-1.90,1]].map(([x,y,z,f],i)=>({
+    ...makeButton(`grotto-call-button-${i}`,P(x,y,z),f<0?Math.PI:0),x,y,z,f,
+  }));
+  const carButton=makeButton('grotto-car-button',[1.10,.94,-1.184],-Math.PI/2,cage);
   for(const [x,y,z,col] of [[18.8,top+2.7,-1.6,[.55,.72,1]],[22,top-5,0,[.44,.33,1]],[24.7,low+2.6,-.9,[.45,.67,1]]])
     light(x,y,z,7,col,3.8);
   // Shore, bathymetry and roof all share an uneven surveyed contour. The
@@ -470,11 +495,11 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
   if(dustMesh)dustMesh.alphaIndex=8;
   const staticMeshes=[...builders].map(([key,b])=>b.toMesh(scene,mats[key])).filter(Boolean);
   const moving=[...cage.getChildMeshes(),...doorNode.getChildMeshes(),...winch.getChildMeshes(),cable,
-    ...gates.flatMap(pair=>pair.flatMap(({pivot})=>pivot.getChildMeshes())),...stations.flatMap(({idle,active})=>[idle,active]),
+    ...gates.flatMap(pair=>pair.flatMap(({pivot})=>pivot.getChildMeshes())),...stations.flatMap(({cap})=>cap.parent.getChildMeshes()),
     ...(dustMesh?[dustMesh]:[])];
   const stats={drawCalls:staticMeshes.length,triangles:[...builders.values()].reduce((n,b)=>n+b.triangleCount,0),
     vertices:[...builders.values()].reduce((n,b)=>n+b.vertexCount,0),
-    dynamicDrawCalls:moving.length-2,dynamicTriangles:moving.reduce((n,m)=>n+m.getTotalIndices()/3,0)};
+    dynamicDrawCalls:moving.length-3,dynamicTriangles:moving.reduce((n,m)=>n+m.getTotalIndices()/3,0)};
 
   let now=0,door={open:false,start:-1},dockedLow=false,ride=null,rider=null;
   let carY=top;
@@ -543,15 +568,15 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
       door={open:!door.open,start:now};ctx?.audio?.playCounterweight?.('release');
     },
   },{
-    id:'grotto-lift-travel',x:G.originX+23.10,z:G.originZ-1.24,getY:()=>carY+1.28,radius:3.1,maxDy:.95,minDot:.59,
+    id:'grotto-lift-travel',x:G.originX+23.10,z:G.originZ-1.04,getY:()=>carY+.94,radius:3.1,maxDy:.95,minDot:.59,
     prompt:()=>dockedLow?'ПОДНЯТЬСЯ К ТУННЕЛЮ':'СПУСТИТЬСЯ К ОЗЕРУ',
     isEnabled:p=>!ride&&p&&p.x>G.originX+20.32&&p.x<G.originX+23.67&&Math.abs(p.z-G.originZ)<1.17,
-    activate(ctx){if(this.isEnabled(ctx?.player)) start(!dockedLow,ctx,true);},
+    activate(ctx){if(this.isEnabled(ctx?.player)) { carButton.pressedAt=now;start(!dockedLow,ctx,true); }},
   }];
   stations.forEach((button,i)=>{
     const side=i===1;
     actions.push({
-      id:`grotto-lift-call-${side?'lake':'tunnel'}`,x:G.originX+button.x+button.f*.082,z:G.originZ+button.z,
+      id:`grotto-lift-call-${side?'lake':'tunnel'}`,x:G.originX+button.x+button.f*.145,z:G.originZ+button.z,
       y:button.y,radius:1.90,maxDy:1.0,minDot:.61,
       prompt:()=>dockedLow===side?'ПРОВЕРИТЬ ВЫЗОВ · КАБИНА ЗДЕСЬ':'ВЫЗВАТЬ ПОДЪЁМНИК',
       isEnabled:()=>!ride,
@@ -586,20 +611,18 @@ export function buildCrystalGrotto(scene,mats,addLight,getServiceLayer) {
     for(let i=0;i<gates.length;i++) for(const {pivot,s,facing} of gates[i]) {
       pivot.rotation.y=-s*facing*gateAngle*shutters[i];
     }
-    for(const [i,button] of stations.entries()) {
+    for(const [i,button] of [...stations,carButton].entries()) {
       const since=time-button.pressedAt;
       const pressed=smooth(since/.09)*(1-smooth((since-.25)/.20));
-      const waiting=ride?.callIndex===i;
-      const active=since<.52||waiting;
-      button.cap.position.set(...P(button.x+button.f*(.082-.056*pressed),button.y,button.z));
+      const active=since<.52||(i===2?!!ride?.onboard:ride?.callIndex===i);
+      button.cap.position.x=.149-.046*pressed;
       button.idle.setEnabled(!active);
       button.active.setEnabled(active);
     }
     cage.position.set(...P(22,carY,0));
     cable.scaling.y=drumY-carY-ropeSeat;
     winch.rotation.z=(carY-top)/drumR;
-    const throwLever=ride?.onboard?smooth((time-ride.start)/.24)*(1-smooth((time-ride.start-G.rideTime-.60)/.49)):0;
-    lever.rotation.z=(ride?.toLow?1:-1)*.64*throwLever;
+    for(const {wheel,s} of guideRollers) wheel.rotation.x=s*(carY-top)/.057;
 
   }
   update(0);
