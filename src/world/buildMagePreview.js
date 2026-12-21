@@ -71,11 +71,7 @@ export function buildCharacter(scene,colliders,{id,x,z,height,frames,speaker,pro
     const dx=camera.x-x,dz=camera.z-z;
     const yaw=Math.atan2(-dx,-dz);
     const c=Math.cos(heading),s=Math.sin(heading);
-    const localX=dx*c-dz*s,localZ=dx*s+dz*c;
-    const angle=Math.atan2(localX,-localZ);
-    const view=poses.frontLeft&&angle>=Math.PI/8&&angle<3*Math.PI/8
-      ?'frontLeft':poses.frontRight&&angle<=-Math.PI*.19&&angle>-Math.PI*.42
-        ?'frontRight':mageView(localX,localZ);
+    const view=mageView(dx*c-dz*s,dx*s+dz*c);
     const talking=isSpeaking.isOpen?.()??false;
     const line=talking||view==='idle'?isSpeaking():false;
     const phase=time%34;
