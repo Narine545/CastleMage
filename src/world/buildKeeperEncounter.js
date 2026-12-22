@@ -61,6 +61,13 @@ export function buildKeeperEncounter(scene,camera,world,hud) {
     return {root,a,b,core};
   };
   const pedestal=rings(null,.84);pedestal.root.position.set(25.8,FLOOR+.94,-50.67);
+  // Freestanding fluted stone lectern column anchoring the armillary solidly to the crypt floor
+  mesh('armillary-pedestal-base',world.matLib.mats.necroSlate,g=>{
+    g.addLathe(0,-1.13,0,[[.24,0],[.22,.10],[.15,.18],[.13,.60],[.19,.66],[.20,.71]],8,{capBottom:false});
+  },pedestal.root);
+  mesh('armillary-pedestal-socket',world.matLib.mats.necroBell,g=>{
+    g.addLathe(0,-.43,0,[[.15,0],[.12,.045],[.075,.08],[.095,.105],[.07,.12]],10);
+  },pedestal.root);
   const hand=rings(camera,.56);hand.root.position.set(.31,-.235,.62);hand.root.setEnabled(false);
   const enemy=new TransformNode('keeper-spirit',scene); enemy.setEnabled(false);
   mesh('keeper-mantle',world.matLib.mats.necroBell,g=>{
@@ -143,7 +150,7 @@ export function buildKeeperEncounter(scene,camera,world,hud) {
           if(e==='spark'||e==='seal') shoot(e);
           if(e==='warning') {setNotice('КРУГ СМЫКАЕТСЯ · УЙДИ ИЛИ ПРЕРВИ ИСКРОЙ');audio?.playChime();}
           if(e==='ward') setNotice('ОДНА ПЕЧАТЬ ЗАЩИТЫ ПОГАСЛА');
-          if(e==='lost'||e==='retreated') setNotice('АРМИЛЛА ВЕРНУЛАСЬ К ЧАШЕ · МОЖНО ПОВТОРИТЬ');
+          if(e==='lost'||e==='retreated') setNotice('АРМИЛЛА ВЕРНУЛАСЬ К ВРАТАМ · МОЖНО ПОВТОРИТЬ');
         }
       }
       enemy.setEnabled(active(s));halo.setEnabled(s.phase!=='exposed');

@@ -30,7 +30,7 @@ import {
 
 const WORLD_UNIFORMS = [
   'world', 'viewProjection', 'uTime', 'uSway',
-  'uTint', 'uAlphaCutoff','uThinFoliage','uUtilityWater','uUtilityFlow', 'uCrystalGloss', 'uUvScale',
+  'uTint', 'uAlphaCutoff','uThinFoliage','uUtilityWater','uUtilityFlow', 'uCrystalGloss', 'uNecroWet', 'uUvScale',
   'uCameraPos', 'uBumpStrength', 'uSpecStrength', 'uSpecPower', 'uRoughMix',
   'uEmissiveGain', 'uEmissiveTint', 'uClipY', 'uReceiveCookie',
   'uFogColor', 'uMistColor', 'uFogDensity', 'uAmbientSky', 'uAmbientGround',
@@ -182,6 +182,23 @@ export function createMaterialLibrary(scene) {
     necroBell: loadTex(scene, './textures/necropolis_bell.jpg'),
     necroVotive: loadTex(scene, './textures/necropolis_votive.png', { repeat: false, hasAlpha: true }),
     necroRoots: loadTex(scene, './textures/necropolis_roots.png', { repeat: false, hasAlpha: true }),
+    necroBanner: loadTex(scene, './textures/necro_banner.jpg', { repeat: false }),
+    necroBannerTall: loadTex(scene, './textures/necro_banner_tall.jpg', { repeat: false }),
+    necroOculus: loadTex(scene, './textures/necro_stained_oculus.jpg', { repeat: false }),
+    necroMonumentStone: loadTex(scene, './textures/necro_monument_stone.jpg'),
+    necroCarvedLimestone: loadTex(scene, './textures/necro_carved_limestone.jpg'),
+    necroWroughtIron: loadTex(scene, './textures/necro_wrought_iron.jpg'),
+    necroPortalFrame: loadTex(scene, './textures/necro_portal_frame.jpg'),
+    necroPortalGlyphs: loadTex(scene, './textures/necro_portal_glyphs.jpg', { repeat: false }),
+    necroEpitaph: loadTex(scene, './textures/necro_epitaph.jpg', { repeat: false }),
+    necroLedger: loadTex(scene, './textures/necro_ledger.jpg', { repeat: false }),
+    necroBark: loadTex(scene, './textures/necro_bark.jpg'),
+    necroGraveMoss: loadTex(scene, './textures/necro_grave_moss.jpg'),
+    necroVerdigrisUrn: loadTex(scene, './textures/necro_verdigris_urn.jpg'),
+    necroNightFlowers: loadTex(scene, './textures/necro_night_flowers.png', { repeat: false, hasAlpha: true }),
+    necroFern: loadTex(scene, './textures/necro_fern.png', { repeat: false, hasAlpha: true }),
+    necroWitheredShrub: loadTex(scene, './textures/necro_withered_shrub.png', { repeat: false, hasAlpha: true }),
+    necroDeadIvy: loadTex(scene, './textures/necro_dead_ivy.png', { repeat: false, hasAlpha: true }),
     // Procedural companion textures
     brass: createBrassTexture(scene),
     iron: createIronTexture(scene),
@@ -240,6 +257,7 @@ export function createMaterialLibrary(scene) {
     m.setFloat('uUtilityWater',opts.utilityWater ?? 0);
     m.setFloat('uUtilityFlow',1);
     m.setFloat('uCrystalGloss',opts.crystalGloss??0);
+    m.setFloat('uNecroWet', opts.necroWet ?? 0.0);
     m.setFloat('uThinFoliage',opts.thinFoliage ?? 0);
     m.setFloat('uSway', opts.sway ?? 0.0);
     m.setFloat('uReceiveCookie', opts.receiveCookie === false ? 0.0 : 1.0);
@@ -406,6 +424,7 @@ export function createMaterialLibrary(scene) {
     attributes: ['position'],
     uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos', 'uStarVisibility'],
   });
+  necroWater.backFaceCulling = false;
   necroWater.setFloat('uStarVisibility',1);
 
   function skylineMat(name, texture, mode=1) {
@@ -563,16 +582,33 @@ export function createMaterialLibrary(scene) {
     cloisterHerb: makeWorldMat('mat_cloisterHerb', tex.cloisterHerb, { tint: '#c4cec2', bump: 0.0, spec: 0.08, specPower: 10, alphaCutoff: 0.44, sway: -0.36, doubleSided: true, receiveCookie: false }),
     cloisterEpitaph: makeWorldMat('mat_cloisterEpitaph', tex.cloisterEpitaph, { tint: '#ccd4de', bump: 0.55, spec: 0.14, specPower: 18, roughMix: 0.74, receiveCookie: false }), // Pass 17: relief cross baked in texture — stronger bump
     cloisterLedger: makeWorldMat('mat_cloisterLedger', tex.cloisterLedger, { tint: '#c6d0da', bump: 0.40, spec: 0.20, specPower: 20, roughMix: 0.70, receiveCookie: false }),
-    necroStone: makeWorldMat('mat_necroStone', tex.necroStone, { tint: '#c4c4bf', bump: 0.48, spec: 0.18, roughMix: 0.75, receiveCookie: false }),
-    necroPortal: makeWorldMat('mat_necroPortal', tex.necroPortal, { tint: '#bdb8b0', bump: .36, spec: .12, receiveCookie: false }),
-    necroCopper: makeWorldMat('mat_necroCopper', tex.necroCopper, { tint: '#b8cbc8', bump: .38, spec: .32, roughMix: .72, receiveCookie: false }),
-    necroFrieze: makeWorldMat('mat_necroFrieze', tex.necroFrieze, { tint: '#d0c7b8', bump: .53, spec: .10, receiveCookie: false }),
-    necroSlate: makeWorldMat('mat_necroSlate', tex.necroSlate, { tint: '#babecb', bump: 0.34, spec: 0.41, roughMix: 0.46, receiveCookie: false }),
-    necroRelief: makeWorldMat('mat_necroRelief', tex.necroRelief, { tint: '#dbd0be', bump: 0.52, spec: 0.12, receiveCookie: false }),
-    bellOak: makeWorldMat('mat_bellOak', tex.bellOak, { tint: '#d1b895', bump: .48, spec: .10, roughMix: .85, receiveCookie: false }),
-    necroBell: makeWorldMat('mat_necroBell', tex.necroBell, { tint: '#d5b083', bump: .49, spec: .38, specPower: 25, roughMix: .55, receiveCookie: false }),
-    necroVotive: makeWorldMat('mat_necroVotive', tex.necroVotive, { tint: '#e1ccb1', alphaCutoff: 0.39, spec: 0.32, doubleSided: true, receiveCookie: false }),
-    necroRoots: makeWorldMat('mat_necroRoots', tex.necroRoots, { tint: '#a59b91', alphaCutoff: 0.42, doubleSided: true, receiveCookie: false }),
+    necroStone: makeWorldMat('mat_necroStone', tex.necroStone, { tint: '#c4c4bf', bump: 0.68, spec: 0.16, roughMix: 0.78, receiveCookie: false }),
+    necroPortal: makeWorldMat('mat_necroPortal', tex.necroPortal, { tint: '#bdb8b0', bump: 0.56, spec: 0.12, receiveCookie: false }),
+    necroCopper: makeWorldMat('mat_necroCopper', tex.necroCopper, { tint: '#b8cbc8', bump: 0.58, spec: 0.30, roughMix: 0.74, receiveCookie: false }),
+    necroFrieze: makeWorldMat('mat_necroFrieze', tex.necroFrieze, { tint: '#d0c7b8', bump: 0.72, spec: 0.10, receiveCookie: false }),
+    necroSlate: makeWorldMat('mat_necroSlate', tex.necroSlate, { tint: '#b0b6c4', bump: 0.68, spec: 0.08, specPower: 12, roughMix: 0.92, necroWet: 1.0, receiveCookie: false }),
+    necroRelief: makeWorldMat('mat_necroRelief', tex.necroRelief, { tint: '#dbd0be', bump: 0.76, spec: 0.12, receiveCookie: false }),
+    necroBanner: makeWorldMat('mat_necroBanner', tex.necroBanner, { tint: '#dedae2', bump: 0.42, spec: 0.16, specPower: 14, roughMix: 0.80, emissiveGain: 0.09, emissiveTint: '#94a2be', doubleSided: true, sway: 0.58, receiveCookie: false }),
+    necroBannerTall: makeWorldMat('mat_necroBannerTall', tex.necroBannerTall, { tint: '#dedae2', bump: 0.44, spec: 0.16, specPower: 14, roughMix: 0.80, emissiveGain: 0.09, emissiveTint: '#94a2be', doubleSided: true, sway: 0.58, receiveCookie: false }),
+    necroOculus: makeGlassMat('mat_necroOculus', tex.necroOculus, true),
+    necroMonumentStone: makeWorldMat('mat_necroMonumentStone', tex.necroMonumentStone, { tint: '#d4d6da', bump: 0.74, spec: 0.12, specPower: 14, roughMix: 0.86, receiveCookie: false }),
+    necroCarvedLimestone: makeWorldMat('mat_necroCarvedLimestone', tex.necroCarvedLimestone, { tint: '#c8ccd2', bump: 0.78, spec: 0.10, specPower: 14, roughMix: 0.90, receiveCookie: false }),
+    necroWroughtIron: makeWorldMat('mat_necroWroughtIron', tex.necroWroughtIron, { tint: '#949aa6', bump: 0.70, spec: 0.34, specPower: 22, roughMix: 0.72, receiveCookie: false }),
+    necroPortalFrame: makeWorldMat('mat_necroPortalFrame', tex.necroPortalFrame, { tint: '#c2c0bc', bump: 0.80, spec: 0.20, specPower: 22, roughMix: 0.78, receiveCookie: false }),
+    necroPortalGlyphs: makeWorldMat('mat_necroPortalGlyphs', tex.necroPortalGlyphs, { tint: '#c6c9cf', bump: 0.80, spec: 0.16, specPower: 18, roughMix: 0.82, receiveCookie: false }),
+    necroEpitaph: makeWorldMat('mat_necroEpitaph', tex.necroEpitaph, { tint: '#d8dade', bump: 0.78, spec: 0.10, specPower: 12, roughMix: 0.88, receiveCookie: false }),
+    necroLedger: makeWorldMat('mat_necroLedger', tex.necroLedger, { tint: '#d2d6dc', bump: 0.76, spec: 0.12, specPower: 14, roughMix: 0.86, receiveCookie: false }),
+    necroBark: makeWorldMat('mat_necroBark', tex.necroBark, { tint: '#c0bec0', bump: 0.80, spec: 0.05, specPower: 8, roughMix: 0.95, receiveCookie: false }),
+    necroGraveMoss: makeWorldMat('mat_necroGraveMoss', tex.necroGraveMoss, { tint: '#b8c4b4', bump: 0.66, spec: 0.04, specPower: 8, roughMix: 0.96, receiveCookie: false }),
+    necroVerdigrisUrn: makeWorldMat('mat_necroVerdigrisUrn', tex.necroVerdigrisUrn, { tint: '#c8d2ce', bump: 0.62, spec: 0.26, specPower: 22, roughMix: 0.64, receiveCookie: false }),
+    necroNightFlowers: makeWorldMat('mat_necroNightFlowers', tex.necroNightFlowers, { tint: '#d8d6dc', bump: 0.20, spec: 0.06, specPower: 8, roughMix: 0.92, alphaCutoff: 0.42, doubleSided: true, thinFoliage: 0.85, sway: -0.22, receiveCookie: false }),
+    necroFern: makeWorldMat('mat_necroFern', tex.necroFern, { tint: '#bcc8c4', bump: 0.22, spec: 0.06, specPower: 8, roughMix: 0.92, alphaCutoff: 0.42, doubleSided: true, thinFoliage: 0.80, sway: -0.20, receiveCookie: false }),
+    necroWitheredShrub: makeWorldMat('mat_necroWitheredShrub', tex.necroWitheredShrub, { tint: '#d2cfd6', bump: 0.22, spec: 0.05, specPower: 8, roughMix: 0.94, alphaCutoff: 0.42, doubleSided: true, thinFoliage: 0.80, sway: -0.18, receiveCookie: false }),
+    necroDeadIvy: makeWorldMat('mat_necroDeadIvy', tex.necroDeadIvy, { tint: '#b6bfb6', bump: 0.26, spec: 0.06, specPower: 8, roughMix: 0.92, alphaCutoff: 0.40, doubleSided: true, thinFoliage: 0.80, sway: 0.32, receiveCookie: false }),
+    bellOak: makeWorldMat('mat_bellOak', tex.bellOak, { tint: '#d1b895', bump: 0.68, spec: 0.10, roughMix: 0.85, receiveCookie: false }),
+    necroBell: makeWorldMat('mat_necroBell', tex.necroBell, { tint: '#d5b083', bump: 0.68, spec: 0.38, specPower: 25, roughMix: 0.55, receiveCookie: false }),
+    necroVotive: makeWorldMat('mat_necroVotive', tex.necroVotive, { tint: '#e1ccb1', bump: 0.46, alphaCutoff: 0.39, spec: 0.32, doubleSided: true, receiveCookie: false }),
+    necroRoots: makeWorldMat('mat_necroRoots', tex.necroRoots, { tint: '#a59b91', bump: 0.52, alphaCutoff: 0.42, doubleSided: true, receiveCookie: false }),
     necroWater,
     // Special FX materials
     sky: skyMat,
@@ -664,6 +700,55 @@ export function createMaterialLibrary(scene) {
   obsGodRayMat.alphaMode = Constants.ALPHA_ADD;
   mats.obsGodRay = obsGodRayMat;
 
+  // Cool silver-indigo volumetric moonlight shaft slanting across the sunken Lower Necropolis
+  const necroGodRayMat = new ShaderMaterial('mat_necroGodRay', scene, { vertex: 'godRay', fragment: 'godRay' }, {
+    attributes: ['position', 'normal', 'uv'],
+    uniforms: ['world', 'viewProjection', 'uCameraPos', 'uTime', 'uColor', 'uIntensity'],
+    needAlphaBlending: true,
+  });
+  necroGodRayMat.setColor3('uColor', Color3.FromHexString('#7ea4d8'));
+  necroGodRayMat.setFloat('uIntensity', 0.088);
+  necroGodRayMat.backFaceCulling = false;
+  necroGodRayMat.disableDepthWrite = true;
+  necroGodRayMat.alphaMode = Constants.ALPHA_ADD;
+  mats.necroGodRay = necroGodRayMat;
+
+  // Ethereal sapphire-cyan astral column hovering over the Star Basin inside the Crypt
+  const necroStarBeamMat = new ShaderMaterial('mat_necroStarBeam', scene, { vertex: 'godRay', fragment: 'godRay' }, {
+    attributes: ['position', 'normal', 'uv'],
+    uniforms: ['world', 'viewProjection', 'uCameraPos', 'uTime', 'uColor', 'uIntensity'],
+    needAlphaBlending: true,
+  });
+  necroStarBeamMat.setColor3('uColor', Color3.FromHexString('#4a92ff'));
+  necroStarBeamMat.setFloat('uIntensity', 0.14);
+  necroStarBeamMat.backFaceCulling = false;
+  necroStarBeamMat.disableDepthWrite = true;
+  necroStarBeamMat.alphaMode = Constants.ALPHA_ADD;
+  mats.necroStarBeam = necroStarBeamMat;
+
+  // Soft animated creeping ground mist drifting low across the sunken Necropolis court
+  const necroMistMat = new ShaderMaterial('mat_necroMist', scene, { vertex: 'necroMist', fragment: 'necroMist' }, {
+    attributes: ['position', 'uv'],
+    uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos', 'uColor', 'uOpacity'],
+    needAlphaBlending: true,
+  });
+  necroMistMat.setColor3('uColor', Color3.FromHexString('#253654'));
+  necroMistMat.setFloat('uOpacity', 0.13);
+  necroMistMat.backFaceCulling = false;
+  necroMistMat.disableDepthWrite = true;
+  mats.necroMist = necroMistMat;
+
+  // Soft curling vertical incense wisps rising from swinging bronze crypt censers
+  const necroIncenseMat = new ShaderMaterial('mat_necroIncense', scene, { vertex: 'necroIncense', fragment: 'necroIncense' }, {
+    attributes: ['position', 'uv', 'color'],
+    uniforms: ['world', 'viewProjection', 'uTime', 'uColor'],
+    needAlphaBlending: true,
+  });
+  necroIncenseMat.setColor3('uColor', Color3.FromHexString('#cdd8e8'));
+  necroIncenseMat.backFaceCulling = false;
+  necroIncenseMat.disableDepthWrite = true;
+  mats.necroIncense = necroIncenseMat;
+
   let grid,gridTexture,lightTexture,lightData,stationary=[];
   function setWorldLights(lights) {
     stationary=lights;
@@ -737,6 +822,8 @@ export function createMaterialLibrary(scene) {
     tex.cloisterEpitaph, tex.cloisterLedger,
     tex.skylineCrag,tex.skylineStone,tex.skylineSlate,tex.necroCeramic,
     tex.necroStone, tex.necroSlate, tex.necroPortal, tex.necroCopper, tex.necroFrieze, tex.necroRelief, tex.necroRoots, tex.necroVotive, tex.necroBell, tex.bellOak,
+    tex.necroBanner, tex.necroBannerTall, tex.necroOculus, tex.necroMonumentStone, tex.necroCarvedLimestone, tex.necroWroughtIron, tex.necroPortalFrame, tex.necroPortalGlyphs, tex.necroEpitaph, tex.necroLedger, tex.necroBark, tex.necroGraveMoss, tex.necroVerdigrisUrn,
+    tex.necroNightFlowers, tex.necroFern, tex.necroWitheredShrub, tex.necroDeadIvy,
   ];
   // Procedural DynamicTextures without mipmaps use bilinear sampling.
   const flatTextures = [tex.brass, tex.iron, tex.velvet, tex.leather, tex.pages, tex.wax, tex.consLilyPad];
@@ -762,9 +849,27 @@ export function createMaterialLibrary(scene) {
     [mats.cloisterSlate, 0.56],
     [mats.cloisterTimber, 0.56],
     [mats.cloisterIron, 0.52],
-    [mats.necroStone, 0.48],
-    [mats.necroSlate, 0.34],
-    [mats.necroRelief, 0.52],
+    [mats.necroStone, 0.68],
+    [mats.necroPortal, 0.56],
+    [mats.necroCopper, 0.58],
+    [mats.necroFrieze, 0.72],
+    [mats.necroSlate, 0.66],
+    [mats.necroRelief, 0.76],
+    [mats.necroBanner, 0.42],
+    [mats.necroBannerTall, 0.44],
+    [mats.necroMonumentStone, 0.74],
+    [mats.necroCarvedLimestone, 0.78],
+    [mats.necroWroughtIron, 0.70],
+    [mats.necroPortalFrame, 0.80],
+    [mats.necroPortalGlyphs, 0.80],
+    [mats.necroEpitaph, 0.78],
+    [mats.necroLedger, 0.76],
+    [mats.necroBark, 0.80],
+    [mats.necroGraveMoss, 0.66],
+    [mats.necroVerdigrisUrn, 0.62],
+    [mats.necroBell, 0.68],
+    [mats.bellOak, 0.68],
+    [mats.necroCeramic, 0.50],
   ]);
 
   function applyRetroParams(smoothHD = false) {
@@ -772,9 +877,9 @@ export function createMaterialLibrary(scene) {
       t.anisotropicFilteringLevel = smoothHD ? 4 : 2;
     }
     for (const t of flatTextures) t.updateSamplingMode(Texture.BILINEAR_SAMPLINGMODE);
-    // Low-resolution shading amplifies fine derivative noise on floors and trim.
+    // Preserve crisp authored bump relief in HD mode; soften gently in retro mode to avoid aliasing.
     for (const [m, bVal] of baseBumps) {
-      m.setFloat('uBumpStrength', bVal * (smoothHD ? .72 : .56));
+      m.setFloat('uBumpStrength', bVal * (smoothHD ? 0.96 : 0.62));
     }
   }
 
@@ -822,6 +927,15 @@ export function createMaterialLibrary(scene) {
     consGodRayMat.setFloat('uTime', time);
     obsGodRayMat.setVector3('uCameraPos', cameraPos);
     obsGodRayMat.setFloat('uTime', time);
+    necroGodRayMat.setVector3('uCameraPos', cameraPos);
+    necroGodRayMat.setFloat('uTime', time);
+    necroStarBeamMat.setVector3('uCameraPos', cameraPos);
+    necroStarBeamMat.setFloat('uTime', time);
+    necroMistMat.setVector3('uCameraPos', cameraPos);
+    necroMistMat.setFloat('uTime', time);
+    necroIncenseMat.setFloat('uTime', time);
+    mats.necroOculus.setVector3('uCameraPos', cameraPos);
+    mats.necroOculus.setFloat('uTime', time);
     mats.flameCandle.setFloat('uTime', time);
     mats.flameHearth.setFloat('uTime', time);
     emberMat.setFloat('uTime', time);

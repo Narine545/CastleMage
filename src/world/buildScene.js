@@ -22,6 +22,7 @@ import { buildHall } from './buildHall.js';
 import { buildLightingProps } from './buildLightingProps.js';
 import { buildObservatory } from './buildObservatory.js';
 import { buildNecropolis } from './buildNecropolis.js';
+import { buildNecropolisDetails } from './buildNecropolisDetails.js';
 import {
   NECROPOLIS,
   isPointInNecropolis,
@@ -61,7 +62,7 @@ export const LORE_ANCHORS = {
   cloister_epitaph: { x: CLOISTER.X_W + 0.38, y: 1.45, z: CLOISTER.CZ, radius: 2.35 },
   cloister_prayer: { ...CLOISTER_PRAYER, radius: 1.85, maxDy:.85 },
   necro_tomb: { x: 8.14, y: NECROPOLIS.COURT_FLOOR_Y + 1.6, z: -40.2, radius: 3.3 },
-  necro_basin: { x: 24, y: NECROPOLIS.COURT_FLOOR_Y + .44, z: -51, radius: 2.6 },
+  necro_basin: { x: 24, y: NECROPOLIS.COURT_FLOOR_Y + 1.85, z: -52.55, radius: 3.4 },
 };
 
 /**
@@ -101,7 +102,7 @@ export function buildCastleScene(scene) {
     'cloisterSlate', 'cloisterBark', 'cloisterTimber', 'cloisterIron', 'cloisterYew', 'cloisterHerb',
     'cloisterEpitaph', 'cloisterLedger',
     // Lower Necropolis: turning stair, burial galleries, crypt and star basin
-    'necroStone', 'necroSlate', 'necroCeramic', 'necroPortal', 'necroCopper', 'necroFrieze', 'necroRelief', 'necroBell', 'necroVotive', 'necroRoots', 'necroWater',
+    'necroStone', 'necroSlate', 'necroCeramic', 'necroPortal', 'necroCopper', 'necroFrieze', 'necroRelief', 'necroBell', 'necroVotive', 'necroRoots', 'necroWater', 'necroWroughtIron', 'necroPortalFrame', 'necroPortalGlyphs',
     // Shared specialty transparent static buckets
     'clearGlass', 'clocheGlass', 'waterJet',
   ];
@@ -150,6 +151,7 @@ export function buildCastleScene(scene) {
   // 2c-1. Lower Necropolis: a real exterior stair and open grave court beyond
   // the Viaduct's south parapet opening.
   const necropolis = buildNecropolis(builders, colliders, lanternAnchors, candleSpots);
+  const necroDetails = buildNecropolisDetails(scene, mats, colliders);
   const bell = buildBell(scene,mats);
 
   // 2d. Build West Wing: Ascending Stairs, Upper Landing, «Великий Зал Пепла и Клятв» & Crypt Stairwell!
@@ -172,7 +174,7 @@ export function buildCastleScene(scene) {
   const lighting = buildLightingProps(scene, builders, mats, windows, candleSpots, lanternAnchors, rng, [
     ...observatory.brazierSpots, ...greatHall.brazierSpots, ...necropolis.brazierSpots,
   ]);
-  lighting.lightDefs.push(...scriptorium.lightDefs, ...cloister.lightDefs, ...necropolis.lightDefs, ...counterweight.lightDefs);
+  lighting.lightDefs.push(...scriptorium.lightDefs, ...cloister.lightDefs, ...necropolis.lightDefs, ...necroDetails.lightDefs, ...counterweight.lightDefs);
   matLib.setWorldLights(lighting.lightDefs);
 
   // 5. Compile batched meshes and populate the planar floor MirrorTexture renderList!

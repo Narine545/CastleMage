@@ -126,7 +126,7 @@ function panel(b,x,z,y,w,h) {
   b.addQuad([x-w/2,y,z],[x+w/2,y,z],[x+w/2,y+h,z],[x-w/2,y+h,z],[0,0,1],[[0,0],[1,0],[1,1],[0,1]]);
 }
 function lamp(lightDefs,x,y,z,base,blue=false) {
-  lightDefs.push({x,y,z,range:blue?14:10,r:blue?0.34:0.96,g:blue?0.58:0.52,b:blue?1:0.23,base,intensity:base,fl:0.06,sp:2.1,phase:x});
+  lightDefs.push({x,y,z,range:blue?15:11.5,r:blue?0.34:0.98,g:blue?0.60:0.56,b:blue?1:0.24,base,intensity:base,fl:0.06,sp:2.1,phase:x});
 }
 function lantern(b, anchors, x, y, z, wallZ) {
   b.iron.addSweptTube([[x, y+.34, wallZ], [x, y+.42, (wallZ+z)/2], [x, y+.38, z], [x, y+.24, z]], .021, {sides:6});
@@ -235,6 +235,29 @@ function arcade(b,c,x,z1,side) {
   // Raise the gallery-side perimeter to the exact roof termination.
   const ox=outer+side*.52;
   masonry(b.necroStone,Math.min(outer,ox),Math.max(outer,ox),start,end,FLOOR,roof,0);
+
+  // Gothic exterior pilasters, plinths, capitals & court-facing proud arch keystones
+  const pf=front-side*.065;
+  for(let i=0;i<=4;i++) {
+    const pz=z0+i*bay;
+    b.necroSlate.addBox(pf-side*.015,FLOOR+.14,pz,.13,.28,.56,0,TILE,.02);
+    b.necroStone.addBox(pf,FLOOR+1.18,pz,.095,1.88,.34,0,TILE,.02);
+    b.necroSlate.addBox(pf-side*.015,spring+.04,pz,.14,.16,.50,0,TILE,.02);
+    // Subtle forged wall iron ring below each capital
+    b.iron.addBox(pf-side*.04,spring-.36,pz,.04,.06,.38,0,TILE,.008);
+  }
+  // Proud carved keystones crowning each arcade opening
+  for(const [bz,br,bh] of openings) {
+    b.necroSlate.addBox(pf-side*.012,spring+bh+.19,bz,.11,.36,.22,0,TILE,.018);
+  }
+  // Verdigris copper ridge cresting & iron finial spears along each gallery roof
+  const ridgeX=(front+outer)/2, ridgeY=roof+1.55;
+  b.iron.addStrut([ridgeX,ridgeY+.06,start+.18],[ridgeX,ridgeY+.06,end-.18],.032,.032,6);
+  for(let z=start+.65;z<=end-.35;z+=1.35) {
+    b.iron.addLathe(ridgeX,ridgeY+.04,z,[[.045,0],[.025,.24],[.06,.30],[.012,.48]],6);
+  }
+  b.iron.addLathe(ridgeX,ridgeY+.02,end-.08,[[.11,0],[.06,.18],[.03,.76],[.12,.92],[.016,1.38]],8);
+  b.iron.addStrut([ridgeX-.26,ridgeY+.90,end-.08],[ridgeX+.26,ridgeY+.90,end-.08],.022,.022,6);
 }
 
 // A processional compass set in the pavement. Wide tapered tesserae survive
@@ -268,10 +291,28 @@ function courtGateway(b,z,lights,anchors) {
   }
   // A single coping closes the crown, with no overlay on the arch faces.
   b.necroSlate.addBox(cx,top+.079,(front+z)/2,right-left+.20,.158,LOWER_WALL+.14,0,TILE,.023);
+  // Proud Gothic archivolts, keystones & soaring flanking obelisk finials
+  for(const [az,sgn] of [[z-.055,-1],[front+.055,1]]) {
+    const pts=Array.from({length:17},(_,i)=>{
+      const t=PI*i/16;
+      return [cx-Math.cos(t)*((x1-x0)/2+.09),spring+Math.sin(t)*1.10,az];
+    });
+    b.necroSlate.addSweptTube(pts,.058,{sides:6});
+    for(const side of [-1,1]) {
+      const ix=cx+side*((x1-x0)/2+.09);
+      b.necroSlate.addBox(ix,spring-.06,az,.22,.16,.18,0,TILE,.015);
+      b.necroStone.addBox(ix,spring-.20,az,.16,.14,.14,0,TILE,.012);
+    }
+    b.necroPortal.addBox(cx,spring+1.16,az+sgn*.02,.28,.38,.12,0,TILE,.02);
+  }
+  for(const ox of [left+.22,right-.22]) {
+    b.necroStone.addLathe(ox,top+.158,(front+z)/2,[[.28,0],[.26,.22],[.19,.32],[.16,1.15],[.21,1.24],[.12,1.88],[.03,2.10]],4,{capBottom:false});
+    b.necroCopper.addLathe(ox,top+2.20,(front+z)/2,[[.08,0],[.05,.18],[.015,.46]],6);
+  }
   for(const x of [x0-.38,x1+.38]) {
     const y=FLOOR+2.22;
     lantern(b,anchors,x,y,z-.23,z);
-    lamp(lights,x,y+.05,z-.39,2.45);
+    lamp(lights,x,y+.05,z-.39,3.2);
   }
 }
 
@@ -348,6 +389,19 @@ function keeperTomb(b,c) {
   masonry(b.necroStone,x,10.35,z-1.54,z+1.54,FLOOR,FLOOR+.22);
   b.necroSlate.addLathe(9.34,FLOOR+.22,z,[[.73,0],[.78,.07],[.68,.14],[.65,.48],
     [.73,.52],[.76,.62],[.58,.75]],8,{scaleZ:1.6,capBottom:false});
+  // Carved lid ridge rib & corner iron funerary finials
+  b.necroPortal.addBox(9.34,FLOOR+1.01,z,.14,.11,1.62,0,TILE,.02);
+  for(const sz of [-1,1]) {
+    const pz=z+sz*1.32;
+    b.necroStone.addLathe(10.12,FLOOR+.22,pz,[[.16,0],[.14,.18],[.10,.26],[.08,.96],[.12,1.04],[.06,1.38],[.015,1.52]],4,{capBottom:false});
+    b.iron.addLathe(10.12,FLOOR+1.70,pz,[[.06,0],[.08,.06],[.02,.18]],6);
+  }
+  // Low forged iron mourning rail along the outer plinth lip
+  for(let k=-2;k<=2;k++) {
+    const rz=z+k*.52;
+    b.iron.addStrut([10.22,FLOOR+.22,rz],[10.22,FLOOR+.64,rz],.018,.018,6);
+  }
+  b.iron.addStrut([10.22,FLOOR+.62,z-1.15],[10.22,FLOOR+.62,z+1.15],.020,.020,6);
   archedWall(b,(u,v,d)=>[x+d,v,z+u],-1.55,1.55,[[0,1.24,.93]],.42,0,FLOOR+1.71,FLOOR+3.03,FLOOR+.22);
   masonry(b.necroSlate,x,x+.46,z-1.55,z+1.55,FLOOR+3.03,FLOOR+3.16,.019);
   mountedRelief(b,(u,v,d)=>[x+d,v,z+u],FLOOR+1.03,1.48,1.28);
@@ -361,32 +415,65 @@ function ossuaryScreen(b,c) {
     .54,0,FLOOR+1.44,FLOOR+2.4,FLOOR+.32);
   masonry(b.necroSlate,x-half,x+half,z,z+.56,FLOOR,FLOOR+.32,.025);
   masonry(b.necroSlate,x-half,x+half,z,z+.58,FLOOR+2.4,FLOOR+2.53,.021);
-  for(const u of [-1.25,0,1.25]) panel(b.necroVotive,x+u*scale,z+.042,FLOOR+.71,.79*scale,.79*scale);
+  // Wrought-iron reliquary grille bars & top cornice spear finials
+  for(const [u,r] of [[-1.25,.46],[0,.54],[1.25,.46]]) {
+    panel(b.necroVotive,x+u*scale,z+.042,FLOOR+.71,.79*scale,.79*scale);
+    for(const ox of [-.22,0,.22]) {
+      b.iron.addStrut([x+(u+ox)*scale,FLOOR+.32,z+.46],[x+(u+ox)*scale,FLOOR+1.44+(Math.abs(ox)<.01?r*.9:r*.72),z+.46],.014,.014,5);
+    }
+    b.iron.addStrut([x+(u-r)*scale,FLOOR+.94,z+.46],[x+(u+r)*scale,FLOOR+.94,z+.46],.014,.014,5);
+  }
+  for(const ox of [-1.85,-.95,0,.95,1.85]) {
+    b.iron.addLathe(x+ox*scale,FLOOR+2.53,z+.34,[[.048,0],[.025,.24],[.065,.31],[.01,.52]],6);
+  }
   collision(c,x-half,x+half,z,z+.58,'reliquary-screen');
 }
 
 function bellShrine(b,c) {
   const x=30.8,z=-37.8, base=FLOOR+.28, head=FLOOR+3.38;
-  // Two monolithic piers carry a lintel and a pitched stone canopy. The
-  // funerary bell hangs off-axis, leaving the processional compass walkable.
+  // Stepped Gothic Funerary Bell-Cote with clustered-shaft piers, steep
+  // verdigris copper pitched gable, pierced oculus, cresting & tall spire!
   masonry(b.necroStone,x-1.52,x+1.52,z-.82,z+.82,FLOOR,base,.07);
+  masonry(b.necroSlate,x-1.42,x+1.42,z-.74,z+.74,base-.03,base+.06,.03);
   for(const s of [-1,1]) {
-    b.necroStone.addLathe(x+s*1.19,base,z,[[.35,0],[.32,.15],[.26,.25],[.24,2.83],[.32,3.03],[.34,3.10]],8,{capBottom:false});
+    const px=x+s*1.19;
+    b.necroStone.addLathe(px,base,z,[[.35,0],[.32,.15],[.26,.25],[.23,2.83],[.32,3.03],[.34,3.10]],8,{capBottom:false});
+    // Shaft collar rings & flared slate abacus capital
+    b.necroSlate.addLathe(px,base+1.15,z,[[.28,0],[.29,.06],[.26,.11]],8);
+    b.necroSlate.addLathe(px,base+2.20,z,[[.27,0],[.29,.06],[.25,.11]],8);
+    b.necroSlate.addBox(px,head-.06,z,.68,.12,.68,0,TILE,.02);
   }
-  const e=head+.27,r=e+.64, x0=x-1.66,x1=x+1.66, z0=z-.70,z1=z+.70;
-  // Closed triangular prism. The wall plate is integrated into the bottom
-  // edge; the fascia, soffit and gables all share the exact same arrises.
+  // Steep soaring Gothic gable roof (eave -> tall ridge + spire finial)
+  const e=head+.29, r=e+1.48, x0=x-1.74, x1=x+1.74, z0=z-.78, z1=z+.78;
   for(const sx of [-1,1]) {
     const xx=sx<0?x0:x1;
-    b.necroStone.addTri([xx,e,z0],[xx,e,z1],[xx,r,z],[sx,0,0],[[0,0],[1,0],[.5,.55]]);
-    quad(b.necroStone,[[xx,head,z0],[xx,head,z1],[xx,e,z1],[xx,e,z0]],[sx,0,0],[[0,0],[1.4,0],[1.4,e-head],[0,e-head]]);
+    b.necroStone.addTri([xx,e,z0],[xx,e,z1],[xx,r,z],[sx,0,0],[[0,0],[1,0],[.5,1.1]]);
+    quad(b.necroStone,[[xx,head,z0],[xx,head,z1],[xx,e,z1],[xx,e,z0]],[sx,0,0],[[0,0],[1.56,0],[1.56,e-head],[0,e-head]]);
+    // Carved limestone gable coping rakes & small recessed oculus ring
+    b.necroSlate.addStrut([xx+sx*.04,e-.02,z0-.04],[xx+sx*.04,r+.04,z],.065,.065,6);
+    b.necroSlate.addStrut([xx+sx*.04,e-.02,z1+.04],[xx+sx*.04,r+.04,z],.065,.065,6);
+    const oc=Array.from({length:16},(_,i)=>{
+      const t=i*2*PI/16;
+      return [xx+sx*.05,e+.52+Math.sin(t)*.24,z+Math.cos(t)*.24];
+    });
+    b.necroSlate.addSweptTube(oc,.032,{sides:6,closed:true});
   }
   for(const s of [-1,1]) {
-    const zz=z+s*.70;
-    quad(b.necroCopper,[[x0,e,zz],[x1,e,zz],[x1,r,z],[x0,r,z]],[0,1,0],[[0,0],[3.32,0],[3.32,.95],[0,.95]]);
-    quad(b.necroStone,[[x0,head,zz],[x1,head,zz],[x1,e,zz],[x0,e,zz]],[0,0,s],[[0,0],[3.32,0],[3.32,e-head],[0,e-head]]);
+    const zz=z+s*.78;
+    quad(b.necroCopper,[[x0,e,zz],[x1,e,zz],[x1,r,z],[x0,r,z]],[0,.65,s*.76],[[0,0],[3.48/2.8,0],[3.48/2.8,1.72/2.8],[0,1.72/2.8]]);
+    quad(b.necroStone,[[x0,head,zz],[x1,head,zz],[x1,e,zz],[x0,e,zz]],[0,0,s],[[0,0],[3.48,0],[3.48,e-head],[0,e-head]]);
+    // Eave moulding drip band
+    b.necroSlate.addBox(x,e-.02,zz+s*.03,3.56,.09,.08,0,TILE,.015);
   }
-  quad(b.necroStone,[[x0,head,z0],[x1,head,z0],[x1,head,z1],[x0,head,z1]],[0,-1,0],[[0,0],[3.32,0],[3.32,1.4],[0,1.4]]);
+  quad(b.necroStone,[[x0,head,z0],[x1,head,z0],[x1,head,z1],[x0,head,z1]],[0,-1,0],[[0,0],[3.48,0],[3.48,1.56],[0,1.56]]);
+  // Ridge cresting & tall copper-and-iron spire finial rising high over the court
+  b.iron.addStrut([x0+.15,r+.04,z],[x1-.15,r+.04,z],.030,.030,6);
+  for(const dx of [-1.25,-.62,.62,1.25]) {
+    b.iron.addLathe(x+dx,r+.02,z,[[.042,0],[.022,.22],[.055,.28],[.010,.44]],6);
+  }
+  b.necroCopper.addLathe(x,r-.04,z,[[.24,0],[.20,.26],[.12,.92],[.04,1.38]],8);
+  b.iron.addLathe(x,r+1.30,z,[[.065,0],[.03,.32],[.09,.40],[.014,.88]],6);
+  b.iron.addStrut([x-.22,r+1.68,z],[x+.22,r+1.68,z],.020,.020,6);
   collision(c,x-1.52,x+1.52,z-.87,z+.87,'funerary-bell');
 }
 
@@ -409,21 +496,109 @@ function crypt(b,c,lights) {
   }
   masonry(b.necroStone,last,N.COURT_MAX_X,N.COURT_MIN_Z,back,FLOOR,top,0);
   collision(c,last,N.COURT_MAX_X,N.COURT_MIN_Z,front,'crypt-pier');
+  // Proud carved archivolts, grounded jamb shafts & keystones framing all 5 crypt arch openings
+  for(const [bx,br,bh] of bays) {
+    const pts=Array.from({length:21},(_,i)=>{
+      const t=PI*i/20;
+      return [bx-Math.cos(t)*(br+.10),spring+Math.sin(t)*(bh+.10),front+.068];
+    });
+    b.necroSlate.addSweptTube(pts,.068,{sides:6});
+    b.necroPortal.addBox(bx,spring+bh+.17,front+.092,.30,.40,.14,0,TILE,.02);
+    // Grounded jamb colonnette shafts under every archivolt spring so zero arches float!
+    for(const s of [-1,1]) {
+      const jx=bx+s*(br+.10);
+      b.necroSlate.addLathe(jx,FLOOR,front+.068,[[.11,0],[.10,.14],[.068,.20],[.068,spring-FLOOR-.10],[.11,spring-FLOOR]],8,{capBottom:false});
+    }
+  }
+  // Stepped Gothic Buttresses rising past the cornice into tall pinnacles!
+  for(const bx of [13.70,20.38,27.62,34.30]) {
+    const main=(bx>19 && bx<29);
+    const w=main?.66:.54, d0=main?.62:.42;
+    b.necroSlate.addBox(bx,FLOOR+.24,front+d0/2,w+.14,.48,d0+.12,0,TILE,.03);
+    b.necroStone.addBox(bx,FLOOR+1.95,front+d0/2,w,2.98,d0,0,TILE,.03);
+    b.necroSlate.addBox(bx,FLOOR+3.52,front+d0/2+.02,w+.12,.18,d0+.10,0,TILE,.02);
+    b.necroStone.addBox(bx,FLOOR+4.80,front+(d0*.74)/2,w*.84,2.42,d0*.74,0,TILE,.03);
+    // Tall octagonal pinnacle rising above cornice
+    const pTop=top+.22, ph=main?2.85:1.95;
+    b.necroStone.addLathe(bx,pTop,front+.18,[[main?.34:.27,0],[main?.31:.25,.28],[main?.23:.19,.38],[main?.21:.17,ph*.62],[main?.25:.20,ph*.68],[main?.09:.08,ph]],8,{capBottom:false});
+    b.necroCopper.addLathe(bx,pTop+ph-.05,front+.18,[[main?.15:.12,0],[main?.07:.06,.38],[.015,main?.92:.68]],6);
+    if(main) {
+      b.iron.addStrut([bx-.18,pTop+ph+.62,front+.18],[bx+.18,pTop+ph+.62,front+.18],.018,.018,6);
+    }
+  }
+  // Inside Central Crypt Bay 3: Gothic vault ribs anchored on floor-to-spring shafts, keystone star boss & colonnettes
+  const [cx,cr,ch]=bays[2];
+  for(const rz of [-48.2,-52.9,-55.8]) {
+    const ribPts=Array.from({length:21},(_,i)=>{
+      const t=PI*i/20;
+      return [cx-Math.cos(t)*(cr-.04),spring+Math.sin(t)*(ch-.04),rz];
+    });
+    b.necroSlate.addSweptTube(ribPts,.095,{sides:6});
+    for(const s of [-1,1]) {
+      b.necroSlate.addLathe(cx+s*(cr-.04),FLOOR,rz,[[.15,0],[.13,.16],[.09,.24],[.088,spring-FLOOR-.14],[.15,spring-FLOOR+.02]],8,{capBottom:false});
+    }
+  }
+  // Quadripartite diagonal crossing vault ribs anchored straight onto the transverse bays
+  for(const s of [-1,1]) {
+    const diag=Array.from({length:17},(_,i)=>{
+      const u=i/16, t=PI*u;
+      return [cx-Math.cos(t)*(cr-.05)*s,spring+Math.sin(t)*(ch-.045),-48.2-u*7.6];
+    });
+    b.necroSlate.addSweptTube(diag,.072,{sides:6});
+  }
+  b.necroPortal.addLathe(cx,spring+ch-.26,-52.9,[[.26,0],[.30,.08],[.16,.24]],8);
+  // Engaged limestone colonnettes framing the rear sanctuary wall
+  for(const s of [-1,1]) {
+    b.necroSlate.addLathe(cx+s*3.05,FLOOR,N.COURT_MIN_Z+.18,[[.22,0],[.20,.26],[.13,.38],[.12,spring+.2-FLOOR],[.19,spring+.42-FLOOR],[.22,spring+.55-FLOOR]],8,{capBottom:false});
+  }
+  // Pointed Gothic arch frame moulding around the carved owl-and-star relief
+  const rPts=Array.from({length:17},(_,i)=>{
+    const t=PI*i/16;
+    return [cx-Math.cos(t)*1.08,FLOOR+2.85+Math.sin(t)*.78,N.COURT_MIN_Z+.11];
+  });
+  b.necroSlate.addSweptTube(rPts,.068,{sides:6});
+  b.necroSlate.addBox(cx,FLOOR+.96,N.COURT_MIN_Z+.13,2.30,.22,.26,0,TILE,.025);
+  for(const s of [-1,1]) {
+    b.necroSlate.addBox(cx+s*1.04,FLOOR+1.96,N.COURT_MIN_Z+.10,.16,1.88,.18,0,TILE,.02);
+  }
+
   // One continuous cornice, not individual roof blocks that leave seams.
   masonry(b.necroSlate,N.COURT_MIN_X,N.COURT_MAX_X,N.COURT_MIN_Z,front+.05,top,top+.22,0);
-  // The central pediment now terminates a real pitched roof all the way
-  // to the rear. Low crenellated wings step back from the processional axis.
-  const seat=top+.22;
-  pitchedRoof(b,20.04,27.96,N.COURT_MIN_Z,front+.05,seat,top+2.75);
+  // Central pitched roof + moulded gable rakes + SOARING Gothic Lantern Fleche!
+  const seat=top+.22, ridgeY=top+2.75;
+  pitchedRoof(b,20.04,27.96,N.COURT_MIN_Z,front+.05,seat,ridgeY);
+  b.necroSlate.addStrut([20.02,seat-.02,front+.09],[24,ridgeY+.06,front+.09],.12,.12,6);
+  b.necroSlate.addStrut([27.98,seat-.02,front+.09],[24,ridgeY+.06,front+.09],.12,.12,6);
+  // Soaring octagonal Gothic Lantern Fleche rising above the central roof ridge
+  const fz=front-1.35, fy=ridgeY-.75;
+  b.necroStone.addLathe(24,fy,fz,[[1.22,0],[1.18,1.05],[1.06,1.35],[.98,1.75]],8,{capBottom:false});
+  b.necroSlate.addLathe(24,fy+1.70,fz,[[1.12,0],[1.16,.14],[1.02,.24]],8);
+  for(let i=0;i<8;i++) {
+    const t=i*PI/4;
+    b.necroStone.addStrut([24+Math.cos(t)*.82,fy+1.88,fz+Math.sin(t)*.82],[24+Math.cos(t)*.80,fy+3.72,fz+Math.sin(t)*.80],.10,.09,6);
+  }
+  b.necroSlate.addLathe(24,fy+3.68,fz,[[1.04,0],[1.08,.14],[.92,.28]],8);
+  b.necroCopper.addLathe(24,fy+3.92,fz,[[.90,0],[.72,.78],[.46,1.88],[.24,3.10],[.09,4.08],[.02,4.55]],8);
+  // Iron astral spire cross atop the fleche
+  b.iron.addLathe(24,fy+8.38,fz,[[.09,0],[.035,.68],[.11,.82],[.015,1.58]],6);
+  b.iron.addStrut([24-.42,fy+9.16,fz],[24+.42,fy+9.16,fz],.024,.024,6);
+  b.iron.addStrut([24,fy+9.16,fz-.42],[24,fy+9.16,fz+.42],.024,.024,6);
+
+  // Pierced Gothic wing parapets with alternating stepped pinnacles
   for(const [lo,hi] of [[N.COURT_MIN_X,20.04],[27.96,N.COURT_MAX_X]]) {
     const zz=front+.05;
     b.necroStone.addBox((lo+hi)/2,seat+.155,zz-.23,hi-lo,.31,.46,0,TILE,0,62);
     frieze(b,[[lo,seat,zz],[hi,seat,zz],[hi,seat+.31,zz],[lo,seat+.31,zz]],[0,0,1],hi-lo);
     const count=6, step=(hi-lo)/count;
     for(let i=0;i<count;i++) {
-      const cx=lo+(i+.5)*step, h=i===0||i===count-1?.82:.64;
-      masonry(b.necroStone,cx-.42,cx+.42,zz-.46,zz,seat+.31,seat+.31+h,.046);
-      masonry(b.necroCopper,cx-.46,cx+.46,zz-.50,zz+.04,seat+.31+h,seat+.39+h,.02);
+      const mx=lo+(i+.5)*step, tall=(i===0||i===count-1);
+      const h=tall?1.08:.72;
+      masonry(b.necroStone,mx-.36,mx+.36,zz-.44,zz,seat+.31,seat+.31+h,.042);
+      b.necroCopper.addLathe(mx,seat+.31+h,zz-.22,[[.26,0],[.21,.16],[.08,.48],[.015,tall?.92:.56]],4);
+      if(i<count-1) {
+        // Low stone balustrade connecting standards
+        masonry(b.necroSlate,mx+.36,mx+step-.36,zz-.32,zz-.14,seat+.31,seat+.54,.018);
+      }
     }
   }
 
@@ -438,35 +613,117 @@ function crypt(b,c,lights) {
     const joint=[24+Math.cos(t+.19)*.24,top+.98+Math.sin(t+.19)*.24,z+.71];
     b.necroSlate.addSweptTube([tip,joint,[24,top+.98,front+.125]],.036,{sides:6});
   }
-  // Basin and stepped rim. The water shader shows a quivering sky only when
-  // looking into the basin; neither the crypt ceiling nor courtyard is tinted.
-  const x=24, cz=-52.9, y=FLOOR;
-  masonry(b.necroStone,x-1.79,x+1.79,cz-2.23,cz+2.23,y,y+.29,.12);
-  for(const s of [-1,1]) {
-    masonry(b.necroSlate,x+s*1.6-.18,x+s*1.6+.18,cz-2.23,cz+2.23,y+.27,y+.49,.07);
-    masonry(b.necroSlate,x-1.42,x+1.42,cz+s*2.05-.18,cz+s*2.05+.18,y+.27,y+.49,.07);
+  // Upright Astral Portal monolith replacing the floor basin (still exactly 2 necroWater triangles!)
+  const wIron = b.necroWroughtIron || b.iron;
+  const pFrame = b.necroPortalFrame || b.necroSlate;
+  const pGlyph = b.necroPortalGlyphs || b.necroStone;
+  const pBronze = b.necroBell || b.necroCopper;
+  const x=24, cz=-52.9, y=FLOOR, pZ=-52.66, hw=1.25, y0=y+.56, y1=y+3.42;
+
+  // Two-stepped dark basalt ritual dais leading up toward the upright portal threshold
+  masonry(b.necroSlate, x-2.02, x+2.02, cz-.66, cz+.88, y, y+.16, .04);
+  masonry(b.necroSlate, x-1.78, x+1.78, cz-.46, cz+.62, y+.16, y+.34, .03);
+  masonry(pFrame, x-1.68, x+1.68, cz-.34, cz+.42, y+.34, y0, .02);
+
+  // Massive carved obsidian backing stele closing the rear side so the monument reads solidly from 360°
+  pFrame.addBox(x, (y0+y1)*.5, cz-.10, 2.74, y1-y0+.06, .28, 0, 2.2, .02);
+
+  // Flanking carved pillar monoliths adorned with 3 proportioned yew-root & astrolabe glyph panels + forged iron bands
+  for (const s of [-1, 1]) {
+    const px = x + s * 1.48;
+    // Core structural pillar block in carved obsidian basalt (no bare grey flanks)
+    pFrame.addBox(px, (y+.34+y1+.04)*.5, cz+.03, .46, y1-y+.04-.34, .58, 0, 2.2, .025);
+    // Three proportioned coffered 1:1.95 relief panels facing both court (+Z) and crypt rear (-Z)
+    for (const [ya, yb] of [[y+.54, y+1.32], [y+1.48, y+2.28], [y+2.44, y+3.24]]) {
+      quad(pGlyph,
+        [[px-.20, ya, cz+.325], [px+.20, ya, cz+.325], [px+.20, yb, cz+.325], [px-.20, yb, cz+.325]],
+        [0,0,1], [[0,0],[1,0],[1,1],[0,1]]);
+      quad(pGlyph,
+        [[px+.20, ya, cz-.265], [px-.20, ya, cz-.265], [px-.20, yb, cz-.265], [px+.20, yb, cz-.265]],
+        [0,0,-1], [[0,0],[1,0],[1,1],[0,1]]);
+    }
+    // Forged wrought-iron strap collars framing each coffered panel rhythmically
+    for (const cy of [y+.46, y+1.40, y+2.36, y+3.32]) {
+      wIron.addBox(px, cy, cz+.03, .50, .075, .62, 0, 1.5, .008);
+    }
+    // Moulded pillar capital cornice & carved obsidian gothic pinnacle + bronze finial (clears vaultY≈5.10)
+    pFrame.addBox(px, y1+.14, cz+.03, .60, .20, .70, 0, 1.8, .02);
+    wIron.addBox(px, y1+.66, cz+.03, .54, .055, .54, 0, 1.4, .008);
+    pFrame.addLathe(px, y1+.68, cz+.03, [[.25,0],[.21,.15],[.14,.25],[.075,.54],[.025,.66]], 4);
+    pBronze.addLathe(px, y1+1.32, cz+.03, [[.046,0],[.058,.038],[.042,.072],[.010,.22]], 8);
+    // Flanking miniature ritual pedestal & cold sapphire-lit votive bowl on front dais corners
+    const bx = x + s * 1.88, bz = cz + .64;
+    b.necroSlate.addLathe(bx, y+.16, bz, [[.17,0],[.15,.10],[.11,.16],[.10,.62],[.16,.70]], 8);
+    wIron.addLathe(bx, y+.86, bz, [[.12,0],[.16,.07],[.14,.12]], 8);
+    lamp(lights, bx, y + 1.06, bz, 1.9, true);
   }
-  paving(b.necroWater,x-1.50,x+1.50,cz-1.95,cz+1.95,y+.365);
-  collision(c,x-1.8,x+1.8,cz-2.23,cz+2.23,'star-basin');
+
+  // Heavy carved basalt lintel crown bridging the pillars + bronze 8-point keystone star
+  pFrame.addBox(x, y1+.30, cz+.03, 3.66, .52, .62, 0, 2.2, .025);
+  b.necroSlate.addBox(x, y1+.60, cz+.03, 3.88, .12, .74, 0, 2.0, .02);
+  // Recessed bronze eight-point astral medallion above the portal veil
+  const ky = y1 + .30, kz = cz + .36;
+  pBronze.addLathe(x, ky, kz, [[.03,0],[.14,.025],[.14,.04]], 8);
+  for (let i = 0; i < 8; i++) {
+    const a = (i * PI) / 4;
+    const len = i % 2 === 0 ? .32 : .21;
+    pBronze.addStrut([x, ky, kz + .02], [x + Math.cos(a) * len, ky + Math.sin(a) * len, kz + .02], .028, .006, 4);
+  }
+
+  // Inner forged wrought-iron retaining frame + bronze corner clasps holding the star-water rectangle
+  wIron.addBox(x - hw - .03, (y0+y1)*.5, pZ+.02, .06, y1-y0+.08, .09, 0, 1.5, .006);
+  wIron.addBox(x + hw + .03, (y0+y1)*.5, pZ+.02, .06, y1-y0+.08, .09, 0, 1.5, .006);
+  wIron.addBox(x, y0 - .03, pZ+.02, hw*2+.12, .06, .09, 0, 1.5, .006);
+  wIron.addBox(x, y1 + .03, pZ+.02, hw*2+.12, .06, .09, 0, 1.5, .006);
+  for (const sx of [-1, 1]) for (const py of [y0, y1]) {
+    pBronze.addBox(x + sx * hw, py, pZ + .04, .16, .16, .06, 0, 1.0, .008);
+  }
+
+  // Exactly 2 vertical necroWater triangles forming the shimmering upright astral doorway veil!
+  b.necroWater.addQuad(
+    [x - hw, y0, pZ], [x + hw, y0, pZ], [x + hw, y1, pZ], [x - hw, y1, pZ],
+    [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]
+  );
+  collision(c, x - 1.80, x + 1.80, cz - 0.56, cz + 0.56, 'star-basin');
   mountedRelief(b,(u,v,d)=>[x+u,v,N.COURT_MIN_Z+d],FLOOR+1.07,1.82,1.82);
   ossuaryScreen(b,c);
-  lamp(lights,x,FLOOR+1.02,cz,4.6,true);
+  lamp(lights, x, FLOOR + 1.95, pZ + 0.72, 4.4, true);
 }
 
 function addBrazier(b, colliders, brazierSpots, lightDefs, x, z, phase) {
-  const scale=.98, baseY=FLOOR+.97, rBowl=.40, rBase=.43;
-  // Matching stone standards mark the vestibule, leaving the centre open.
-  b.necroStone.addLathe(x,FLOOR,z,[[rBase,0],[rBase,.12],[.34,.22],[.26,.31],
-    [.23,.69],[.29,.77],[.37,.86],[.37,.97]],8,{capBottom:false,capTop:false});
-  b.iron.addLathe(x,baseY,z,[[.37,0],[.35,.055],[.24,.11],[.23,.16],
-    [.33,.25],[rBowl,.34],[rBowl+.026,.38],[rBowl-.012,.41],[.33,.34],[.27,.25]],20,
-  {capBottom:false,capTop:false});
-  b.ember.addLathe(x,baseY+.25,z,[[.27,0],[.26,.055],[.16,.086],[.015,.105]],16,{capBottom:false});
+  const wIron = b.necroWroughtIron || b.iron;
+  const scale=1.08, baseY=FLOOR+.97, rBowl=.42, rBase=.46;
+  // Monumental fluted Gothic stone pedestal (16-sided top cap matches iron bowl cleanly — zero corner ears!)
+  b.necroStone.addLathe(x,FLOOR,z,[[rBase,0],[rBase,.13],[.36,.24],[.27,.34],
+    [.24,.69],[.30,.79],[.365,.88],[.365,.97]],16,{capBottom:false,capTop:true});
+  // Forged base flange ring seating the hammered wrought-iron bowl solidly onto the pedestal
+  wIron.addLathe(x,baseY-.015,z,[[.39,0],[.39,.036],[.355,.046]],16,{capBottom:true,capTop:false});
+  // Thick hammered wrought-iron bowl with rolled outer rim collar (clear of prongs!)
+  wIron.addLathe(x,baseY,z,[
+    [.36,0],[.34,.045],[.23,.10],[.23,.155],
+    [.34,.25],[rBowl,.33],[rBowl+.036,.355],[rBowl+.036,.405],[rBowl-.022,.418],
+    [.35,.35],[.28,.27],[0,.24],
+  ],16,{capBottom:false,capTop:false});
+  // 6 forged spear prongs bolted cleanly to the OUTER vertical face of the bowl rim (zero clipping!)
+  for(let i=0;i<6;i++) {
+    const a=i*PI/3;
+    const dx=Math.cos(a), dz=Math.sin(a);
+    // Forged mounting shoe bracket seated flush on outside of rim collar
+    wIron.addBox(x+dx*(rBowl+.042), baseY+.38, z+dz*(rBowl+.042), .055, .072, .055, -a, 1.0, .006);
+    wIron.addSweptTube([
+      [x+dx*(rBowl+.048), baseY+.38, z+dz*(rBowl+.048)],
+      [x+dx*(rBowl+.082), baseY+.54, z+dz*(rBowl+.082)],
+      [x+dx*(rBowl+.035), baseY+.77, z+dz*(rBowl+.035)],
+    ],.017,{sides:6,smooth:true});
+    wIron.addLathe(x+dx*(rBowl+.035), baseY+.76, z+dz*(rBowl+.035), [[.032,0],[.010,.11]], 6);
+  }
+  b.ember.addLathe(x,baseY+.27,z,[[.305,0],[.30,.055],[.21,.095],[.015,.118]],16,{capBottom:false});
   const flameY = baseY+.38;
   brazierSpots.push({ x, y: flameY, z, scale });
+  // Grounded nocturnal firelight (no bleached/glowing flagstones beneath the pedestals!)
   lightDefs.push({
-    x, y: flameY + 0.18, z, range: 12.0, r: 1.0, g: 0.36, b: 0.12,
-    base: 8.5, fl: 0.17, sp: 7.4, phase, intensity: 8.5,
+    x, y: flameY + 0.24, z, range: 11.2, r: 0.98, g: 0.44, b: 0.14,
+    base: 5.8, fl: 0.16, sp: 7.4, phase, intensity: 5.8,
   });
   colliders.push({ type: 'circle', x, z, r: rBase + 0.06, tag: 'necro-brazier' });
 }

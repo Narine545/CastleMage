@@ -170,11 +170,11 @@ vec3 sampleMoonCookie(vec3 wp, vec3 N) {
   return total;
 }
 
-// Cover the entire lower court, not just the central aisle. Fade onto the
-// stair and keep neighboring wing palettes out of the covered galleries.
+// Cover the entire lower court and outer masonry shell, not just the central
+// aisle. Keep neighboring Conservatory/Observatory palettes out of the arcades.
 float necropolisMask(vec3 p) {
-  return smoothstep(6.8,8.0,p.x)*(1.0-smoothstep(40.1,42.0,p.x))
-    *smoothstep(-59.0,-57.0,p.z)*(1.0-smoothstep(-29.8,-22.0,p.z));
+  return smoothstep(6.2,7.45,p.x)*(1.0-smoothstep(40.6,42.2,p.x))
+    *smoothstep(-59.5,-57.5,p.z)*(1.0-smoothstep(-30.0,-21.8,p.z));
 }
 
 // These bounds follow the solid masonry rather than surface height at the
@@ -185,6 +185,25 @@ float necropolisShelter(vec3 p) {
   float gallery=(1.-smoothstep(-2.46,-2.27,p.y))*galleryX*galleryZ;
   float vault=(1.-smoothstep(-1.78,-1.29,p.y))*(1.-smoothstep(-47.38,-46.40,p.z));
   return max(gallery,vault);
+}
+
+// Upward shimmering sapphire-cyan water caustics projected from the Star Basin
+// onto the central Crypt vault, piers, rear relief tablet, and wet stone curb.
+vec3 necroBasinCaustics(vec3 wp, vec3 N, float time) {
+  if (wp.z > -46.1 || wp.z < -57.3 || wp.x < 20.1 || wp.x > 27.9 || wp.y > -0.6 || wp.y < -7.35) return vec3(0.0);
+  vec2 c = wp.xz - vec2(24.0, -51.6);
+  float horiz = 1.0 - smoothstep(1.35, 4.1, length(c));
+  float vert = 1.0 - smoothstep(0.4, 5.9, wp.y + 6.9);
+  float edgeZ = smoothstep(-46.1, -47.2, wp.z);
+  float face = clamp(-N.y * 0.85 + abs(N.z) * 0.55 + abs(N.x) * 0.42 + 0.16, 0.0, 1.0);
+  vec2 p = wp.xz * 0.92 + wp.y * vec2(0.37, -0.31);
+  vec2 a = p * 2.75 + vec2(time * 0.48, -time * 0.34);
+  vec2 b = p * 3.65 + vec2(-time * 0.41, time * 0.52);
+  float w1 = sin(a.x + sin(a.y * 1.4 + time * 0.72));
+  float w2 = sin(b.y + cos(b.x * 1.25 - time * 0.86));
+  float net = pow(clamp(1.0 - abs(w1 + w2) * 0.5, 0.0, 1.0), 4.2);
+  float shimmer = 0.78 + 0.22 * sin(time * 1.9 + wp.x * 1.4 - wp.z * 1.1);
+  return vec3(0.24, 0.56, 1.0) * net * horiz * vert * edgeZ * face * shimmer * 0.92;
 }
 
 // The nearest planter footprint, not a projected circular stain. Using the
@@ -212,21 +231,86 @@ float conservatoryContact(vec3 p) {
   return max(beds,floorJoin);
 }
 
-// Analytic contact AO in the burial bays and along the gallery walls.
-// This supplements baked vertex AO without a third render pass or depth halo.
+float boxGap2D(vec2 q, vec2 c, vec2 h) {
+  vec2 d = abs(q - c) - h;
+  return length(max(d, vec2(0.0)));
+}
+
+// Analytic contact AO in the burial bays, courtyard props, grave beds & gallery walls.
+// Supplements baked vertex AO with zero extra render passes or depth halos.
 float burialContact(vec3 p, vec3 n) {
-  float floorJoin=(1.-smoothstep(.02,.67,p.y+7.2))*(1.-smoothstep(.28,.84,n.y));
-  float wall=1.;
-  if(p.z < -46.24) {
-    float gap=8.;
-    ${NECROPOLIS_CRYPT_BAYS.map(([x,r])=>`gap=min(gap,abs(abs(p.x-${x.toFixed(2)})-${r.toFixed(2)}));`).join('\n    ')}
-    wall=min(gap,abs(p.z+57.));
+  float hFloor = p.y + 7.20;
+  float floorJoin = (1. - smoothstep(.02, .62, hFloor)) * (1. - smoothstep(.28, .84, n.y));
+  vec2 q = p.xz;
+  float wall = 1.;
+  if (p.z < -46.24) {
+    float gap = 8.;
+    ${NECROPOLIS_CRYPT_BAYS.map(([x, r]) => `gap=min(gap,abs(abs(p.x-${x.toFixed(2)})-${r.toFixed(2)}));`).join('\n    ')}
+    wall = min(gap, abs(p.z + 57.));
   } else {
-    wall=min(abs(p.x-8.),abs(p.x-40.));
+    wall = min(abs(p.x - 8.), abs(p.x - 40.));
   }
-  float floorEdge=(1.-smoothstep(.04,.78,wall))*smoothstep(.55,.90,n.y);
-  float rearJoint=(1.-smoothstep(.03,.45,abs(p.z+57.)))*(1.-smoothstep(.04,.86,n.z));
-  return max(floorJoin,max(floorEdge,rearJoint));
+  float floorEdge = (1. - smoothstep(.04, .78, wall)) * smoothstep(.55, .90, n.y);
+  float rearJoint = (1. - smoothstep(.03, .45, abs(p.z + 57.))) * (1. - smoothstep(.04, .86, n.z));
+
+  // Footprint contact shadows on courtyard & crypt paving (y ≈ -7.20)
+  float floorMask = (1. - smoothstep(.02, .26, hFloor)) * smoothstep(.55, .90, n.y);
+  float propGap = 99.;
+  // 4 memorial grave-bed kerbs
+  propGap = min(propGap, boxGap2D(q, vec2(16.90, -31.95), vec2(2.75, 1.10)));
+  propGap = min(propGap, boxGap2D(q, vec2(32.075, -31.95), vec2(1.825, 1.10)));
+  propGap = min(propGap, boxGap2D(q, vec2(15.15, -44.55), vec2(1.10, 1.20)));
+  propGap = min(propGap, boxGap2D(q, vec2(32.825, -44.725), vec2(1.125, 1.025)));
+  // Keeper tomb, bell shrine, star basin, bay 2/4 sarcophagi, ossuary shelves, benches & votive shelves
+  propGap = min(propGap, boxGap2D(q, vec2(9.175, -40.20), vec2(1.175, 1.54)));
+  propGap = min(propGap, boxGap2D(q, vec2(30.80, -37.80), vec2(1.52, 0.82)));
+  propGap = min(propGap, boxGap2D(q, vec2(24.00, -52.78), vec2(2.02, 0.78)));
+  propGap = min(propGap, boxGap2D(q, vec2(17.10, -56.05), vec2(1.12, 0.53)));
+  propGap = min(propGap, boxGap2D(q, vec2(30.90, -56.05), vec2(1.12, 0.53)));
+  propGap = min(propGap, boxGap2D(q, vec2(10.85, -56.45), vec2(1.60, 0.34)));
+  propGap = min(propGap, boxGap2D(q, vec2(9.20, -54.85), vec2(0.47, 0.31)));
+  propGap = min(propGap, boxGap2D(q, vec2(37.10, -56.71), vec2(1.85, 0.29)));
+  propGap = min(propGap, boxGap2D(q, vec2(9.25, -35.75), vec2(0.42, 0.62)));
+  propGap = min(propGap, boxGap2D(q, vec2(38.72, -41.90), vec2(0.42, 0.77)));
+  propGap = min(propGap, boxGap2D(q, vec2(8.75, -32.45), vec2(0.28, 0.66)));
+  propGap = min(propGap, boxGap2D(q, vec2(39.15, -32.65), vec2(0.28, 0.66)));
+  propGap = min(propGap, boxGap2D(q, vec2(39.20, -45.10), vec2(0.44, 0.48)));
+  // Braziers, stone corner lanterns, ossuary urn plinths & gallery corner urns
+  propGap = min(propGap, length(q - vec2(20.05, -44.45)) - 0.46);
+  propGap = min(propGap, length(q - vec2(27.95, -44.45)) - 0.46);
+  propGap = min(propGap, length(q - vec2(20.15, -32.70)) - 0.33);
+  propGap = min(propGap, length(q - vec2(16.75, -43.20)) - 0.33);
+  propGap = min(propGap, length(q - vec2(35.45, -52.95)) - 0.24);
+  propGap = min(propGap, length(q - vec2(38.75, -52.95)) - 0.24);
+  propGap = min(propGap, length(q - vec2(8.65, -45.05)) - 0.14);
+  // Subtle tight foot shadow under all 7 wrought-iron candelabras
+  float candGap = 99.;
+  candGap = min(candGap, length(q - vec2(12.15, -55.10)) - 0.19);
+  candGap = min(candGap, length(q - vec2(15.55, -54.85)) - 0.19);
+  candGap = min(candGap, length(q - vec2(21.75, -55.95)) - 0.19);
+  candGap = min(candGap, length(q - vec2(26.25, -55.95)) - 0.19);
+  candGap = min(candGap, length(q - vec2(32.45, -54.85)) - 0.19);
+  candGap = min(candGap, length(q - vec2(35.66, -54.78)) - 0.19);
+  candGap = min(candGap, length(q - vec2(38.54, -54.78)) - 0.19);
+  float propAO = max(1. - smoothstep(.0, .42, propGap), (1. - smoothstep(.0, .24, candGap)) * 0.72) * floorMask;
+
+  // Raised mossy grave-bed interiors (nwY≈-6.88, ne/sw/seY≈-6.90): ground monuments on the turf!
+  float bedMask = smoothstep(.24, .30, hFloor) * (1. - smoothstep(.35, .48, hFloor)) * smoothstep(.55, .90, n.y);
+  float bedGap = 99.;
+  bedGap = min(bedGap, boxGap2D(q, vec2(18.90, -31.75), vec2(0.35, 0.30))); // NW cross
+  bedGap = min(bedGap, boxGap2D(q, vec2(17.55, -31.95), vec2(0.43, 0.72))); // NW ledger slab
+  bedGap = min(bedGap, boxGap2D(q, vec2(14.70, -32.25), vec2(0.37, 0.15))); // NW headstone
+  bedGap = min(bedGap, length(q - vec2(15.65, -31.85)) - 0.30);             // NW yew trunk
+  bedGap = min(bedGap, length(q - vec2(30.85, -31.80)) - 0.34);             // NE obelisk
+  bedGap = min(bedGap, length(q - vec2(32.55, -31.85)) - 0.27);             // NE yew trunk
+  bedGap = min(bedGap, boxGap2D(q, vec2(33.40, -32.45), vec2(0.35, 0.14))); // NE headstone
+  bedGap = min(bedGap, length(q - vec2(14.80, -45.05)) - 0.24);             // SW yew trunk
+  bedGap = min(bedGap, boxGap2D(q, vec2(15.45, -43.90), vec2(0.34, 0.14))); // SW headstone
+  bedGap = min(bedGap, boxGap2D(q, vec2(32.36, -44.82), vec2(0.29, 0.25))); // SE cross
+  bedGap = min(bedGap, length(q - vec2(33.30, -44.85)) - 0.29);             // SE urn plinth
+  float bedAO = (1. - smoothstep(.0, .28, bedGap)) * bedMask;
+
+  return max(max(floorJoin, max(floorEdge, rearJoint)), max(propAO, bedAO));
 }
 
 ${SKY_CLOUD_GLSL}
@@ -322,23 +406,23 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   float westT = 1.0 - smoothstep(-24.2, -15.6, wp.x);
   float cryptT = westT * smoothstep(-3.8, 0.4, wp.z) * smoothstep(-57.0, -53.2, wp.x) * (1.0 - smoothstep(-39.0, -36.0, wp.x));
   float greatT = westT * (1.0 - cryptT);
-  float consT = smoothstep(-13.8, -15.8, wp.z) * (1.0 - smoothstep(8.0, 12.0, wp.x)) * (1.0 - westT);
   float necroT = necropolisMask(wp);
+  float consT = smoothstep(-13.8, -15.8, wp.z) * (1.0 - smoothstep(8.0, 12.0, wp.x)) * (1.0 - westT) * (1.0 - necroT);
   float viaT = smoothstep(14.8, 17.5, wp.x) * (1.0 - smoothstep(32.0, 34.5, wp.x)) * (1.0 - necroT);
   float obsT = smoothstep(32.0, 34.8, wp.x) * (1.0-necroT);
-  float corrT = (1.0 - consT) * (1.0 - viaT) * (1.0 - obsT) * (1.0 - westT) * smoothstep(-8.8, -10.6, wp.z);
+  float corrT = (1.0 - consT) * (1.0 - viaT) * (1.0 - obsT) * (1.0 - westT) * (1.0 - necroT) * smoothstep(-8.8, -10.6, wp.z);
   ambient = mix(ambient, ambient * vec3(1.02, 0.96, 0.90), corrT * 0.45);
   ambient = mix(ambient, ambient * vec3(0.76, 1.24, 1.12), consT);
   ambient = mix(ambient, ambient * vec3(0.86, 0.96, 1.24), viaT * 0.85);
   ambient = mix(ambient, ambient * vec3(0.92, 0.82, 1.22), obsT * 0.78);
   ambient = mix(ambient, ambient * vec3(1.24, 0.98, 0.76), greatT * 0.78);
   ambient = mix(ambient, ambient * vec3(0.68, 0.80, 0.74), cryptT * 0.88);
-  ambient = mix(ambient, ambient * vec3(0.72, 0.77, 0.87), necroT * 0.88);
+  ambient = mix(ambient, ambient * vec3(0.76, 0.82, 0.96), necroT * 0.88);
   ambient=mix(ambient,mix(vec3(.113,.111,.103),vec3(.204,.216,.240),hemi)*ao,cloisterSky*.88);
-  vec3 Lmoon = normalize(mix(-uMoonDir, vec3(0.08, 0.92, -0.38), clamp(consT * 0.65 + viaT * 0.45 + obsT * 0.35, 0.0, 0.8)));
+  vec3 Lmoon = normalize(mix(-uMoonDir, vec3(0.08, 0.92, -0.38), clamp(consT * 0.65 + viaT * 0.45 + obsT * 0.35 + necroT * 0.25, 0.0, 0.8)));
   float ndlM = dot(N, Lmoon);
   float wrapM = clamp(ndlM * 0.65 + 0.35, 0.0, 1.0);
-  wrapM=mix(wrapM,max(ndlM,0.),necroT*.70);
+  wrapM=mix(wrapM,max(ndlM,0.),necroT*.58);
   // Attenuate moonlight slightly in deep West shadows & under gallery (Hall 1 only)
   float hallMoonVis = smoothstep(-5.8, 3.8, wp.x) * 0.55 + 0.45;
   if (wp.z > -8.15 && wp.x < -3.35 && wp.y < 4.35) hallMoonVis *= 0.42;
@@ -347,11 +431,14 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   float moonVis = mix(mix(hallMoonVis, corrMoonVis, corrT), 0.88 + 0.16 * clamp(wp.y / 6.0, 0.0, 1.0), consT);
   moonVis = mix(moonVis, 1.08 + 0.14 * clamp(wp.y / 5.0, 0.0, 1.0), viaT);
   float shelter=necropolisShelter(wp)*necroT;
-  moonVis=mix(moonVis,.82,necroT);
-  moonVis=mix(moonVis,.045,shelter);
-  ambient=mix(ambient,vec3(.080,.096,.126)*ao,shelter);
-  if(uContactAO>.5 && contactReceiver>.5 && necroT>.01 && wp.y < -2.45)
-    ambient*=1.-.34*necroT*burialContact(wp,N);
+  moonVis=mix(moonVis,.92,necroT);
+  moonVis=mix(moonVis,.095,shelter);
+  ambient=mix(ambient,vec3(.132,.156,.214)*ao,shelter);
+  if(uContactAO>.5 && contactReceiver>.5 && necroT>.01 && wp.y < -2.45) {
+    float nContact = burialContact(wp, N);
+    ambient *= 1. - .52 * necroT * nContact;
+    moonVis *= 1. - .24 * necroT * nContact;
+  }
   if(uContactAO>.5 && contactReceiver>.5 && abs(wp.x)<=7.40 && wp.z<=-15.40 && wp.z>=-29.0 && wp.y>=0.0 && wp.y<.25) {
     float contact=conservatoryContact(wp);
     ambient*=1.-.57*contact;
@@ -432,6 +519,9 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   vec3 rim = mix(vec3(0.11,0.17,0.28),vec3(.126,.148,.181),cloisterSky) * fres * (0.25 + 0.75 * moonVis) * ao * (1.0-.82*shelter)*(1.0-.91*utilityShelter);
 
   vec3 col = albedo * (ambient + diffuse) + spec * uSpecStrength * specMask + rim * rimStrength * (0.4 + 0.6 * specMask);
+  if (necroT > 0.05) {
+    col += albedo * necroBasinCaustics(wp, N, uTime) * ao;
+  }
   col += albedo * uEmissiveTint * uEmissiveGain;
   return col;
 }
@@ -569,6 +659,7 @@ export function registerShaders() {
     uniform float uThinFoliage;
     uniform float uUtilityWater;
     uniform float uUtilityFlow;
+    uniform float uNecroWet;
     uniform vec2 uUvScale;
 
     varying vec3 vWorldPos;
@@ -596,6 +687,25 @@ export function registerShaders() {
       float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
       float specMask = mix(1.0, smoothstep(0.18, 0.68, luma), uRoughMix);
       vec3 albedo = tex.rgb * uTint;
+      float necroPuddle = 0.0;
+      if (uNecroWet > 0.5 && vNormal.y > 0.85 && vWorldPos.y < -3.0 && necropolisMask(vWorldPos) > 0.35) {
+        float shelterHere = necropolisShelter(vWorldPos);
+        // Sparse rainwater puddles pooling strictly in low slab depressions (majority of stone stays dry & matte)
+        float n1 = skyFbm(vWorldPos.xz * 0.32 + vec2(3.7, -8.1));
+        float n2 = skyFbm(vWorldPos.xz * 0.72 + vec2(-11.3, 4.9));
+        float basinDamp = (1.0 - smoothstep(1.35, 2.75, length(vWorldPos.xz - vec2(24.0, -52.0)))) * 0.38;
+        float openCourt = 1.0 - shelterHere * 0.78;
+        float puddleRaw = smoothstep(0.63, 0.72, n1 * 0.70 + n2 * 0.30);
+        necroPuddle = clamp(puddleRaw * openCourt + basinDamp, 0.0, 0.82);
+        // Restrained wind ripple only inside true standing rainwater pockets
+        vec2 rip = vec2(
+          sin(vWorldPos.x * 7.8 + vWorldPos.z * 3.1 + uTime * 2.1),
+          cos(vWorldPos.z * 6.9 - vWorldPos.x * 2.4 - uTime * 1.7)
+        ) * 0.010 * necroPuddle * (1.0 - shelterHere * 0.7);
+        N = normalize(mix(N, normalize(vec3(rip.x, 1.0, rip.y)), necroPuddle * 0.58));
+        albedo *= mix(1.0, 0.74, necroPuddle);
+        specMask = mix(specMask, 0.52, necroPuddle * 0.62);
+      }
       if(uUtilityWater>.5) {
         if(uUtilityWater<1.5) {
           vec2 q=vWorldPos.xz;
@@ -658,6 +768,26 @@ export function registerShaders() {
           float breakup=.80+.20*sin(q.x*12.3+q.y*17.5+uTime*2.4+1.5*sin(q.x*1.8-q.y*2.4));
           col+=tone*fan*breakup*(.12+.17*f);
         }
+      }
+      if(necroPuddle > 0.01) {
+        // Zero-extra-pass analytic puddle reflections: moonlit cloud sky + twin amber braziers + sapphire crypt glow
+        vec3 ray = reflect(-V, N);
+        float ndv = clamp(dot(N, V), 0.0, 1.0);
+        float fWet = 0.06 + 0.94 * pow(1.0 - ndv, 3.6);
+        vec2 skyUv = ray.xz / max(0.28 + max(ray.y, 0.0), 0.25);
+        float cl = skyFbm(skyUv * 0.85 + vec2(uTime * 0.012, -uTime * 0.008));
+        vec3 skyRefl = mix(vec3(0.024, 0.038, 0.080), vec3(0.11, 0.16, 0.27), smoothstep(0.35, 0.80, cl));
+        vec3 fireRefl = vec3(0.0);
+        float flicker = 0.88 + 0.12 * sin(uTime * 6.4 + sin(uTime * 11.7) * 0.8);
+        vec3 bL = normalize(vec3(20.05, -5.65, -44.45) - vWorldPos);
+        vec3 bR = normalize(vec3(27.95, -5.65, -44.45) - vWorldPos);
+        vec3 cArc = normalize(vec3(24.0, -5.2, -52.4) - vWorldPos);
+        float dBL = 1.0 - smoothstep(2.0, 14.5, length(vWorldPos.xz - vec2(20.05, -44.45)));
+        float dBR = 1.0 - smoothstep(2.0, 14.5, length(vWorldPos.xz - vec2(27.95, -44.45)));
+        float dArc = 1.0 - smoothstep(1.8, 12.0, length(vWorldPos.xz - vec2(24.0, -49.5)));
+        fireRefl += vec3(1.0, 0.56, 0.20) * (pow(max(dot(ray, bL), 0.0), 38.0) * dBL + pow(max(dot(ray, bR), 0.0), 38.0) * dBR) * flicker * 0.42;
+        fireRefl += vec3(0.28, 0.56, 1.0) * pow(max(dot(ray, cArc), 0.0), 26.0) * dArc * 0.36;
+        col += (skyRefl * fWet * 0.20 + fireRefl * (0.28 + 0.72 * fWet)) * necroPuddle * vColor;
       }
       col = applyAtmosphere(col, vWorldPos, uCameraPos);
       gl_FragColor = vec4(col, 1.0);
@@ -1124,14 +1254,14 @@ export function registerShaders() {
     varying float vPhase;
     void main() {
       vec3 p = position;
-      float fh = max(normal.y, 0.12);
-      float ph = color.r * 62.83 + floor(p.x * 2.0) * 1.7 + floor(p.z * 2.0) * 2.3;
+      float fh = max(normal.y, 0.06);
+      float ph = color.r * 62.83;
       vPhase = ph;
       float h = clamp(uv.y, 0.0, 1.0);
       float swayScale = (fh / 0.22) * uFlutter;
-      float swayX = (sin(uTime * 7.8 + ph) + 0.5 * sin(uTime * 15.3 + ph * 1.7)) * 0.024 * h * h * swayScale;
-      float swayZ = (cos(uTime * 6.9 + ph * 1.3) + 0.4 * sin(uTime * 13.7 + ph)) * 0.020 * h * h * swayScale;
-      float stretch = (sin(uTime * 10.5 + ph * 2.1) * 0.15 + sin(uTime * 21.0 + ph) * 0.07) * uFlutter;
+      float swayX = (sin(uTime * 6.8 + ph) + 0.4 * sin(uTime * 13.1 + ph * 1.7)) * 0.020 * h * h * swayScale;
+      float swayZ = (cos(uTime * 6.1 + ph * 1.3) + 0.35 * sin(uTime * 11.7 + ph)) * 0.017 * h * h * swayScale;
+      float stretch = (sin(uTime * 9.5 + ph * 2.1) * 0.11 + sin(uTime * 18.0 + ph) * 0.05) * uFlutter;
       p.x += swayX;
       p.z += swayZ;
       p.y += h * fh * stretch;
@@ -1704,29 +1834,225 @@ export function registerShaders() {
     float hash(vec2 p) {
       return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
     }
-    float stars(vec2 p) {
+    float nwNoise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+        f.y
+      );
+    }
+    float nwFbm(vec2 p) {
+      float v = 0.0, a = 0.5;
+      mat2 m = mat2(0.8, 0.6, -0.6, 0.8);
+      for (int i = 0; i < 4; i++) {
+        v += a * nwNoise(p);
+        p = m * p * 2.04 + vec2(1.7, -2.3);
+        a *= 0.5;
+      }
+      return v;
+    }
+    float starLayer(vec2 p, float thr, float tMul) {
       vec2 cell = floor(p);
       float h = hash(cell);
       vec2 offset = vec2(hash(cell + 3.1), hash(cell - 19.7)) * 0.6 + 0.2;
       float d = length(fract(p) - offset);
-      float pixel = max(fwidth(p.x), fwidth(p.y));
-      float radius = mix(0.025, 0.081, h);
-      return (1.0 - smoothstep(radius, radius + min(pixel * 0.60, 0.12), d))
-        * step(0.82, h) * mix(0.72, 1.0, sin(uTime * 0.65 + h * 67.0) * 0.5 + 0.5);
+      float radius = mix(0.032, 0.115, h);
+      float glow = exp(-d * d / max(radius * radius * 0.9, 0.0004));
+      float core = 1.0 - smoothstep(radius * 0.25, radius * 0.72, d);
+      float twinkle = mix(0.62, 1.0, 0.5 + 0.5 * sin(uTime * tMul + h * 73.0));
+      return (core * 1.15 + glow * 0.55) * step(thr, h) * twinkle;
     }
     void main() {
       vec3 v = normalize(uCameraPos - vWorld);
-      vec2 wave = vec2(sin(vWorld.z * 6.2 + uTime * 1.65), cos(vWorld.x * 5.4 - uTime * 1.42));
-      vec3 n = normalize(vec3(wave.x * 0.019, 1.0, wave.y * 0.024));
-      vec3 r = reflect(-v, n);
-      vec2 sky = r.xz / (0.52 + max(0.0, r.y));
-      float band = exp(-8.0 * abs(sky.x * 0.52 + sky.y * 0.68 + 0.14));
-      float f = pow(1.0 - max(0.0, dot(n, v)), 3.0);
-      float lights = stars(sky * 33.0) + 0.45 * stars(sky * 57.0 + 44.0);
-      vec3 col = vec3(0.007, 0.014, 0.037) * (0.63 + band * 1.4)
-        + vec3(0.33, 0.58, 0.96) * lights * uStarVisibility * (0.44 + f * 0.31);
-      col += vec3(0.025, 0.04, 0.066) * f;
+      // Upright astral portal mirror in the XY plane facing south (+Z) toward entering players
+      vec2 pCenter = vec2(24.0, -5.21);
+      vec2 rel = vWorld.xy - pCenter;
+      float distC = length(rel);
+      // Concentric slow astral ripples expanding softly across the vertical water veil
+      float rip = sin(distC * 6.8 - uTime * 1.35) * exp(-distC * 0.45) * 0.022;
+      vec2 wave = vec2(
+        sin(vWorld.y * 5.2 + uTime * 1.15) + sin(vWorld.x * 9.8 - uTime * 1.65) * 0.32,
+        cos(vWorld.x * 4.6 - uTime * 1.05) + cos(vWorld.y * 8.9 + uTime * 1.55) * 0.32
+      ) * 0.015;
+      vec2 dirC = rel / max(distC, 0.05);
+      vec3 n = normalize(vec3(wave.x + dirC.x * rip, wave.y + dirC.y * rip, 1.0));
+      // 3-depth parallax looking straight through the standing portal into an endless starry forest night
+      vec2 viewShift = v.xy / max(abs(v.z), 0.35);
+      vec2 p1 = rel * 1.05 - viewShift * 0.34 + wave * 1.8;
+      vec2 p2 = rel * 1.25 - viewShift * 0.68 + wave * 1.1;
+      vec2 p3 = rel * 1.45 - viewShift * 1.05;
+      float rift = exp(-4.2 * abs(p3.x * 0.56 + p3.y * 0.52 + 0.08));
+      float neb1 = nwFbm(p3 * 1.85 + vec2(uTime * 0.018, -uTime * 0.012));
+      float neb2 = nwFbm(p3 * 3.4 + vec2(-uTime * 0.014, uTime * 0.020));
+      vec3 abyss = vec3(0.005, 0.010, 0.030);
+      vec3 nebula = mix(vec3(0.012, 0.032, 0.095), vec3(0.095, 0.195, 0.44), smoothstep(0.32, 0.82, neb1 * 0.62 + neb2 * 0.38));
+      nebula += vec3(0.18, 0.42, 0.78) * rift * neb2 * 0.42;
+      // Subtle swirling astral depth pulling gently toward the dark center threshold
+      float coreVortex = exp(-distC * distC * 0.72);
+      nebula += vec3(0.08, 0.24, 0.55) * coreVortex * (0.28 + 0.18 * sin(uTime * 1.1 - distC * 4.0));
+      float sFar = starLayer(p3 * 11.5 + 11.3, 0.82, 0.75);
+      float sMid = starLayer(p2 * 6.4 + 41.7, 0.80, 1.35);
+      float sNear = starLayer(p1 * 3.9 - 17.2, 0.84, 2.05);
+      vec3 starCol = vec3(0.48, 0.76, 1.0) * sFar * 0.95
+                   + vec3(0.76, 0.90, 1.0) * sMid * 1.12
+                   + vec3(1.0, 0.91, 0.74) * sNear * 1.32;
+      float f = pow(1.0 - abs(dot(n, v)), 2.6);
+      // Soft sapphire meniscus hugging all 4 carved frame edges (x=22.75..25.25, y=-6.64..-3.78)
+      float edgeX = min(vWorld.x - 22.75, 25.25 - vWorld.x);
+      float edgeY = min(vWorld.y - (-6.64), (-3.78) - vWorld.y);
+      float rimDist = max(min(edgeX, edgeY), 0.0);
+      float meniscus = exp(-rimDist * 5.2);
+      float causticRim = pow(max(0.0, sin(vWorld.x * 5.8 + vWorld.y * 5.1 + uTime * 1.8) * 0.5 + 0.5), 3.0);
+      vec3 col = mix(abyss, nebula, 0.68 * (0.45 + 0.55 * uStarVisibility));
+      col += starCol * uStarVisibility * (0.76 + 0.40 * f);
+      col += vec3(0.14, 0.34, 0.74) * meniscus * (0.48 + 0.34 * causticRim);
+      col += vec3(0.05, 0.11, 0.22) * f;
       gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  // ---------------------------------------------------------------------------
+  // 14. NECROPOLIS CREEPING GROUND MIST (soft animated FBM drift sheet)
+  // ---------------------------------------------------------------------------
+  Effect.ShadersStore.necroMistVertexShader = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec2 uv;
+    uniform mat4 world;
+    uniform mat4 viewProjection;
+    varying vec3 vWorldPos;
+    varying vec2 vUV;
+    void main() {
+      vec4 wp = world * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      vUV = uv;
+      gl_Position = viewProjection * wp;
+    }
+  `;
+  Effect.ShadersStore.necroMistFragmentShader = `
+    precision highp float;
+    uniform float uTime;
+    uniform vec3 uCameraPos;
+    uniform vec3 uColor;
+    uniform float uOpacity;
+    varying vec3 vWorldPos;
+    varying vec2 vUV;
+    float nmHash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+    float nmNoise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(nmHash(i), nmHash(i + vec2(1.0, 0.0)), f.x),
+        mix(nmHash(i + vec2(0.0, 1.0)), nmHash(i + vec2(1.0, 1.0)), f.x),
+        f.y
+      );
+    }
+    float nmFbm(vec2 p) {
+      float v = 0.0, a = 0.5;
+      for (int i = 0; i < 4; i++) {
+        v += a * nmNoise(p);
+        p = p * 2.02 + vec2(3.1, -1.9);
+        a *= 0.5;
+      }
+      return v;
+    }
+    void main() {
+      vec2 e = vUV * 2.0 - 1.0;
+      float edgeFade = smoothstep(1.0, 0.28, length(e));
+      float rectFade = smoothstep(0.0, 0.20, vUV.x) * smoothstep(1.0, 0.80, vUV.x)
+                     * smoothstep(0.0, 0.20, vUV.y) * smoothstep(1.0, 0.80, vUV.y);
+      float n1 = nmFbm(vWorldPos.xz * 0.26 + vec2(uTime * 0.055, -uTime * 0.028));
+      float n2 = nmFbm(vWorldPos.xz * 0.52 + vec2(-uTime * 0.042, uTime * 0.036));
+      float wisp = smoothstep(0.30, 0.80, n1 * 0.62 + n2 * 0.38);
+      float camDist = length(uCameraPos - vWorldPos);
+      float camFade = smoothstep(0.8, 3.4, camDist);
+      // Warm amber tint near the twin braziers & sapphire tint near the crypt arch
+      float dBL = exp(-dot(vWorldPos.xz - vec2(20.05, -44.45), vWorldPos.xz - vec2(20.05, -44.45)) * 0.065);
+      float dBR = exp(-dot(vWorldPos.xz - vec2(27.95, -44.45), vWorldPos.xz - vec2(27.95, -44.45)) * 0.065);
+      float dCry = exp(-dot(vWorldPos.xz - vec2(24.0, -50.2), vWorldPos.xz - vec2(24.0, -50.2)) * 0.045);
+      vec3 col = uColor + vec3(0.46, 0.24, 0.09) * (dBL + dBR) * 0.65 + vec3(0.10, 0.24, 0.52) * dCry * 0.85;
+      float alpha = wisp * edgeFade * rectFade * camFade * uOpacity;
+      if (alpha < 0.004) discard;
+      gl_FragColor = vec4(col, alpha);
+    }
+  `;
+
+  // ---------------------------------------------------------------------------
+  // Rising curling wisps of incense smoke drifting from the crypt censers
+  // ---------------------------------------------------------------------------
+  Effect.ShadersStore.necroIncenseVertexShader = `
+    precision highp float;
+    attribute vec3 position;
+    attribute vec2 uv;
+    attribute vec4 color; // color.r = phase seed
+    uniform mat4 world;
+    uniform mat4 viewProjection;
+    uniform float uTime;
+    varying vec2 vUV;
+    varying float vPhase;
+    void main() {
+      vec3 p = position;
+      float h = clamp(uv.y, 0.0, 1.0);
+      float ph = color.r * 6.28318;
+      // Gentle curling drift widening upward as the warm plume cools in the crypt draft
+      p.x += (sin(uTime * 1.15 + h * 4.2 + ph) * 0.045 + sin(uTime * 0.65 + ph) * 0.025) * h * h;
+      p.z += (cos(uTime * 0.92 + h * 3.8 + ph * 1.3) * 0.036) * h * h;
+      vUV = uv;
+      vPhase = ph;
+      gl_Position = viewProjection * world * vec4(p, 1.0);
+    }
+  `;
+  Effect.ShadersStore.necroIncenseFragmentShader = `
+    precision highp float;
+    uniform float uTime;
+    uniform vec3 uColor;
+    varying vec2 vUV;
+    varying float vPhase;
+    float incHash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+    float incNoise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(incHash(i), incHash(i + vec2(1.0, 0.0)), f.x),
+        mix(incHash(i + vec2(0.0, 1.0)), incHash(i + vec2(1.0, 1.0)), f.x),
+        f.y
+      );
+    }
+    float incFbm(vec2 p) {
+      float v = 0.0, a = 0.5;
+      for (int i = 0; i < 3; i++) {
+        v += a * incNoise(p);
+        p = p * 2.05 + vec2(2.3, -1.7);
+        a *= 0.5;
+      }
+      return v;
+    }
+    void main() {
+      float h = clamp(vUV.y, 0.0, 1.0);
+      float x = vUV.x - 0.5;
+      // Visible curling incense ribbon rising from the bronze lid and dissipating softly upward
+      float halfW = mix(0.22, 0.50, pow(h, 0.55));
+      float curl = sin(h * 5.6 - uTime * 1.45 + vPhase) * 0.085 * h;
+      float radial = smoothstep(halfW, halfW * 0.12, abs(x - curl));
+      float vFade = smoothstep(0.0, 0.08, h) * smoothstep(1.0, 0.14, h);
+      float flow1 = incFbm(vec2(vUV.x * 3.2 + vPhase, h * 3.4 - uTime * 0.58));
+      float flow2 = incFbm(vec2(vUV.x * 4.6 - vPhase * 0.5, h * 5.4 - uTime * 0.85));
+      float wisp = smoothstep(0.14, 0.58, flow1 * 0.62 + flow2 * 0.38);
+      float alpha = radial * vFade * (0.28 + 0.72 * wisp) * 0.72;
+      if (alpha < 0.008) discard;
+      // Warm ember-lit incense cream near the bronze lid cooling into misty moonlit silver aloft
+      vec3 warmCol = vec3(0.92, 0.84, 0.72);
+      vec3 col = mix(warmCol, uColor, smoothstep(0.0, 0.68, h));
+      gl_FragColor = vec4(col, alpha);
     }
   `;
 }
