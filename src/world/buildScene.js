@@ -25,6 +25,7 @@ import { buildNecropolis } from './buildNecropolis.js';
 import { buildNecropolisDetails } from './buildNecropolisDetails.js';
 import { buildAstralSea } from './buildAstralSea.js';
 import { ASTRAL, astralMovementLayer, getAstralZoneName, isPointInAstralSea } from './astralSeaState.js';
+import { createPortalWindow } from './portalWindow.js';
 import {
   NECROPOLIS,
   isPointInNecropolis,
@@ -161,6 +162,11 @@ export function buildCastleScene(scene) {
   for (const m of astralSea.meshes) m.setEnabled(false);
   let lastInAstral = false;
   let portalBusy = false;
+  let portalCooldown = 0;
+  let warpPhase = null; // null | 'in' | 'out'
+  let warpT = 0;
+  let warpPending = null;
+  const BASE_FOV = 1.06;
   const bell = buildBell(scene,mats);
 
   // 2d. Build West Wing: Ascending Stairs, Upper Landing, «Великий Зал Пепла и Клятв» & Crypt Stairwell!
@@ -388,61 +394,88 @@ export function buildCastleScene(scene) {
     return scriptoriumEvents;
   }
 
-  function travelThroughPortal(ctx, target, layer, toastText) {
-    if (portalBusy || !ctx?.controller) return;
+  // Build live RenderTargetTexture portal window between Lower Necropolis & Astral Sea (extensible registry).
+  const cryptMeshes = Object.entries(meshes)
+    .filter(([k]) => !k.startsWith('floor') && k !== 'necroWater' && k !== 'waterJet')
+    .map(([, m]) => m);
+  if (exterior.skyDome) cryptMeshes.push(exterior.skyDome, exterior.stars);
+  if (lighting.flameHearthMesh) cryptMeshes.push(lighting.flameHearthMesh);
+  if (lighting.flameCandleMesh) cryptMeshes.push(lighting.flameCandleMesh);
+  const portalWindow = createPortalWindow(scene, {
+    necroWaterMesh: meshes.necroWater,
+    necroWaterMat: mats.necroWater,
+    astralSea,
+    setAstralVisibility,
+    cryptMeshes,
+  });
+
+  function beginPortalWarp(controller, audio, toast, target, layer, toastText) {
+    if (portalBusy || !controller) return;
     portalBusy = true;
+    portalCooldown = 1.8;
+    warpPhase = 'in';
+    warpT = 0;
+    warpPending = { controller, toast, target, layer, toastText };
     const veil = typeof document !== 'undefined' ? document.getElementById('portal-veil') : null;
     if (veil) veil.classList.add('active');
-    ctx.audio?.playBell?.();
-    const finish = () => {
-      ctx.controller.teleport(target.x, target.z, target.yaw, layer);
-      if (toastText) ctx.toast?.(toastText);
-      const enterAstral = isPointInAstralSea(target.x, target.z);
-      if (enterAstral !== lastInAstral) {
-        lastInAstral = enterAstral;
-        setAstralVisibility(enterAstral);
-      }
-      if (veil) setTimeout(() => veil.classList.remove('active'), 180);
-      setTimeout(() => { portalBusy = false; }, 550);
-    };
-    if (veil) setTimeout(finish, 360);
-    else finish();
+    audio?.playBell?.();
   }
 
-  const portalActions = [
-    {
-      id: 'necro-portal-enter',
-      x: 24.0,
-      y: NECROPOLIS.COURT_FLOOR_Y + 1.85,
-      z: -51.45,
-      radius: 3.15,
-      maxDy: 1.5,
-      aimX: 24.0,
-      aimY: NECROPOLIS.COURT_FLOOR_Y + 1.95,
-      aimZ: -52.55,
-      minDot: 0.70,
-      priority: 0.25,
-      isEnabled: () => !portalBusy,
-      prompt: () => 'ШАГНУТЬ В РАЗЛОМ ТИШИНЫ',
-      activate: (ctx) => travelThroughPortal(ctx, ASTRAL.SPAWN, astralMovementLayer, 'РАЗЛОМ ТИШИНЫ · МОРЕ БЕЗ БЕРЕГОВ'),
-    },
-    {
-      id: 'astral-portal-return',
-      x: ASTRAL.RETURN_PORTAL.x,
-      y: ASTRAL.RETURN_PORTAL.y + 1.85,
-      z: ASTRAL.RETURN_PORTAL.z - 0.55,
-      radius: 3.25,
-      maxDy: 1.8,
-      aimX: ASTRAL.RETURN_PORTAL.x,
-      aimY: ASTRAL.RETURN_PORTAL.y + 1.95,
-      aimZ: ASTRAL.RETURN_PORTAL.z,
-      minDot: 0.68,
-      priority: 0.30,
-      isEnabled: () => !portalBusy,
-      prompt: () => 'ВЕРНУТЬСЯ В НЕКРОПОЛЬ',
-      activate: (ctx) => travelThroughPortal(ctx, ASTRAL.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА'),
-    },
-  ];
+  function stepPortalCrossing(dt, controller, camera, audio, toast) {
+    if (portalCooldown > 0) portalCooldown = Math.max(0, portalCooldown - dt);
+    if (warpPhase === 'in') {
+      warpT = Math.min(1, warpT + dt / 0.24);
+      const e = warpT * warpT;
+      if (camera) camera.fov = BASE_FOV + e * 0.44;
+      if (warpT >= 1 && warpPending) {
+        const { controller: ctrl, toast: tst, target, layer, toastText } = warpPending;
+        warpPending = null;
+        ctrl.teleport(target.x, target.z, target.yaw, layer);
+        if (tst && toastText) tst(toastText);
+        const enterAstral = isPointInAstralSea(target.x, target.z);
+        if (enterAstral !== lastInAstral) {
+          lastInAstral = enterAstral;
+          setAstralVisibility(enterAstral);
+        }
+        warpPhase = 'out';
+        warpT = 0;
+        const veil = typeof document !== 'undefined' ? document.getElementById('portal-veil') : null;
+        if (veil) setTimeout(() => veil.classList.remove('active'), 110);
+      }
+      return;
+    }
+    if (warpPhase === 'out') {
+      warpT = Math.min(1, warpT + dt / 0.42);
+      const e = 1 - Math.pow(1 - warpT, 3);
+      if (camera) camera.fov = BASE_FOV + (1 - e) * 0.34;
+      if (warpT >= 1) {
+        if (camera) camera.fov = BASE_FOV;
+        warpPhase = null;
+        portalBusy = false;
+      }
+      return;
+    }
+    if (!controller || portalCooldown > 0) return;
+    const px = controller.posX;
+    const pz = controller.posZ;
+    const py = controller.floorY;
+    const dest = portalWindow.getActiveDestination();
+    // Physical walk-through triggers (no E button press needed!)
+    if (!isPointInAstralSea(px, pz)) {
+      if (Math.abs(px - 24.0) < 1.15 && py < NECROPOLIS.COURT_FLOOR_Y + 2.2 && pz <= -52.18 && pz >= -53.20) {
+        beginPortalWarp(controller, audio, toast, dest.spawn, dest.isAstral ? astralMovementLayer : null, dest.label);
+      }
+    } else {
+      const rp = ASTRAL.RETURN_PORTAL;
+      if (Math.abs(px - rp.x) < 1.15 && py < rp.y + 2.2 && pz >= rp.z - 0.90 && pz <= rp.z + 0.35) {
+        beginPortalWarp(controller, audio, toast, ASTRAL.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА');
+      }
+    }
+  }
+
+  function syncPortalWindow(time, camera) {
+    if (!portalBusy) portalWindow.update(time, camera);
+  }
 
   // The planar target has one receiver batch. If its bounds are outside the
   // current frustum, no visible pixel can sample the target this frame.
@@ -468,14 +501,19 @@ export function buildCastleScene(scene) {
     waterSupply,
     mapLayers:counterweight.mapLayers,
     syncFloorReflection,
+    syncPortalWindow,
+    stepPortalCrossing,
+    portalWindow,
     meshes,
     colliders,
     interactables,
-    actions: [magePreview.action,tarin.action,...scriptorium.actions,bell.action,cloister.wellMechanism.action, ...counterweight.actions, ...portalActions],
+    actions: [magePreview.action,tarin.action,...scriptorium.actions,bell.action,cloister.wellMechanism.action, ...counterweight.actions],
     bell,
     scriptorium,
     astralSea,
     astralMovementLayer,
+    enterPortal: (controller, audio, toast) => beginPortalWarp(controller, audio, toast, portalWindow.getActiveDestination().spawn, astralMovementLayer, portalWindow.getActiveDestination().label),
+    returnPortal: (controller, audio, toast) => beginPortalWarp(controller, audio, toast, ASTRAL.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА'),
     update,
     stats: {
       drawCalls: (grottoStats?.drawCalls??0) + (grottoStats?.dynamicDrawCalls??0) + Object.keys(meshes).length + lighting.chandeliers.length * 6 + 12 + scriptorium.stats.dynamicDrawCalls + counterweight.stats.dynamicDrawCalls,

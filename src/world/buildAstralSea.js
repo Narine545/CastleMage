@@ -9,6 +9,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 import { createRng } from '../utils/rng.js';
 import { ASTRAL } from './astralSeaState.js';
+import { emitStarPortalArch } from './buildNecropolis.js';
 
 const PI = Math.PI;
 
@@ -732,58 +733,63 @@ export function buildAstralSea(scene, necroMats) {
 
   for (const br of BRIDGES) addBridgeSteppingStones(stoneBuf, crystalBuf, br, rng);
 
-  // 4. Freestanding return portal monolith on Entry Island (same gothic silhouette, NO rear wall!)
-  const pFrameBuf = new GeoBuilder('astral_retFrame', null);
-  const pGlyphBuf = new GeoBuilder('astral_retGlyph', null);
-  const pIronBuf = new GeoBuilder('astral_retIron', null);
-  const pBronzeBuf = new GeoBuilder('astral_retBronze', null);
-  {
-    const x = RP.x, cz = RP.z, y = RP.y, pZ = cz - 0.24, hw = 1.25, y0 = y + 0.56, y1 = y + 3.42;
-    pFrameBuf.addBox(x, y + 0.14, cz, 4.10, 0.28, 1.38, 0, 2.2, 0.0);
-    pFrameBuf.addBox(x, y + 0.42, cz, 3.60, 0.28, 0.96, 0, 2.2, 0.0);
-    pFrameBuf.addBox(x, (y0 + y1) * 0.5, cz + 0.14, 2.66, y1 - y0 + 0.06, 0.24, 0, 2.2, 0.0);
-    for (const s of [-1, 1]) {
-      const px = x + s * 1.56;
-      pFrameBuf.addBox(px, (y + 0.34 + y1 + 0.04) * 0.5, cz, 0.46, y1 - y + 0.04 - 0.34, 0.58, 0, 2.2, 0.0);
-      for (const [ya, yb] of [[y + 0.54, y + 1.32], [y + 1.48, y + 2.28], [y + 2.44, y + 3.24]]) {
-        pGlyphBuf.addQuad(
-          [px - 0.20, ya, cz - 0.295], [px + 0.20, ya, cz - 0.295],
-          [px + 0.20, yb, cz - 0.295], [px - 0.20, yb, cz - 0.295],
-          [0, 0, -1], [[0, 0], [1, 0], [1, 1], [0, 1]],
-        );
-      }
-      for (const cy of [y + 0.46, y + 1.40, y + 2.36, y + 3.32]) {
-        pIronBuf.addBox(px, cy, cz, 0.49, 0.075, 0.62, 0, 1.5, 0.0);
-      }
-      pFrameBuf.addBox(px, y1 + 0.14, cz, 0.60, 0.20, 0.70, 0, 1.8, 0.0);
-      pFrameBuf.addLathe(px, y1 + 0.66, cz, [[0.25, 0], [0.21, 0.15], [0.14, 0.25], [0.075, 0.54], [0.025, 0.66]], 4);
-      pBronzeBuf.addLathe(px, y1 + 1.32, cz, [[0.046, 0], [0.058, 0.038], [0.042, 0.072], [0.010, 0.22]], 8);
-      // Flanking glowing crystal beacons
-      const bx = x + s * 1.96, bz = cz - 0.64;
-      stoneBuf.addLathe(bx, y, bz, [[0.18, 0], [0.12, 0.16], [0.10, 0.68], [0.16, 0.76]], 8);
-      crystalBuf.addLathe(bx, y + 0.78, bz, [[0.02, 0], [0.085, 0.08], [0.09, 0.16], [0.01, 0.34]], 6, { capBottom: true, capTop: true });
-    }
-    pFrameBuf.addBox(x, y1 + 0.30, cz, 3.82, 0.52, 0.62, 0, 2.2, 0.0);
-    pIronBuf.addBox(x - hw - 0.03, (y0 + y1) * 0.5, pZ - 0.02, 0.06, y1 - y0 + 0.08, 0.10, 0, 1.5, 0.0);
-    pIronBuf.addBox(x + hw + 0.03, (y0 + y1) * 0.5, pZ - 0.02, 0.06, y1 - y0 + 0.08, 0.10, 0, 1.5, 0.0);
-    pIronBuf.addBox(x, y0 - 0.03, pZ - 0.02, hw * 2 + 0.12, 0.06, 0.10, 0, 1.5, 0.0);
-    pIronBuf.addBox(x, y1 + 0.03, pZ - 0.02, hw * 2 + 0.12, 0.06, 0.10, 0, 1.5, 0.0);
-    // Return portal luminous starry veil (reuses necroWater so both sides of the rift match!)
-    const rMirror = new Mesh('astral_returnVeil', scene);
-    const vd = new VertexData();
-    const pad = 0.005;
-    vd.positions = [
-      x - hw + pad, y0 + pad, pZ, x + hw - pad, y0 + pad, pZ,
-      x + hw - pad, y1 - pad, pZ, x - hw + pad, y1 - pad, pZ,
-    ];
-    vd.normals = [0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1];
-    vd.uvs = [0, 0, 1, 0, 1, 1, 0, 1];
-    vd.indices = [0, 2, 1, 0, 3, 2];
-    vd.applyToMesh(rMirror);
-    rMirror.material = necroMats.necroWater || crystalMat;
-    rMirror.isPickable = false;
-    rMirror.freezeWorldMatrix();
-    meshes.push(rMirror);
+  // 4. Exact twin of the Lower Necropolis Star Portal (same carved frame, glyphs, wrought iron,
+  // bronze keystone & dais — open back so the endless horizon & sea show right behind it!).
+  const makeTwinMat = (name, url, repeat, tintHex, glowHex, glowAmt) => {
+    const t = new Texture(url, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
+    t.wrapU = t.wrapV = repeat ? Texture.WRAP_ADDRESSMODE : Texture.CLAMP_ADDRESSMODE;
+    const m = new ShaderMaterial(name, scene, { vertex: 'astralSolid', fragment: 'astralSolid' }, {
+      attributes: ['position', 'normal', 'uv'],
+      uniforms: ['world', 'viewProjection', 'uTint', 'uGlowTint', 'uGlowAmt', 'uTime', 'uCameraPos'],
+      samplers: ['uTex'],
+    });
+    m.setTexture('uTex', t);
+    m.setColor3('uTint', Color3.FromHexString(tintHex));
+    m.setColor3('uGlowTint', Color3.FromHexString(glowHex));
+    m.setFloat('uGlowAmt', glowAmt);
+    m.backFaceCulling = false;
+    return m;
+  };
+  const twinMats = {
+    necroPortalFrame: makeTwinMat('mat_astralTwinFrame', './textures/necro_portal_frame.jpg', true, '#c2cdd8', '#42b8cc', 0.25),
+    necroPortalGlyphs: makeTwinMat('mat_astralTwinGlyphs', './textures/necro_portal_glyphs.jpg', false, '#cbd6e2', '#52d6e4', 0.35),
+    necroWroughtIron: makeTwinMat('mat_astralTwinIron', './textures/necro_wrought_iron.jpg', true, '#8c96a4', '#4690a8', 0.14),
+    necroBell: makeTwinMat('mat_astralTwinBronze', './textures/necropolis_bell.jpg', true, '#e8c48c', '#c89a56', 0.18),
+    necroSlate: makeTwinMat('mat_astralTwinSlate', './textures/necropolis_paving.jpg', true, '#aeb8c6', '#3ca0b8', 0.18),
+  };
+  const returnVeilMat = new ShaderMaterial('mat_astralReturnVeil', scene, 'necroWater', {
+    attributes: ['position', 'uv'],
+    uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos', 'uStarVisibility', 'uPortalLive'],
+    samplers: ['uPortalTex'],
+  });
+  returnVeilMat.backFaceCulling = false;
+  returnVeilMat.setFloat('uStarVisibility', 1);
+  returnVeilMat.setFloat('uPortalLive', 0);
+  returnVeilMat.setTexture('uPortalTex', basaltTex);
+
+  const pBufs = {
+    necroPortalFrame: new GeoBuilder('astral_twinFrame', null),
+    necroPortalGlyphs: new GeoBuilder('astral_twinGlyphs', null),
+    necroWroughtIron: new GeoBuilder('astral_twinIron', null),
+    necroBell: new GeoBuilder('astral_twinBronze', null),
+    necroSlate: new GeoBuilder('astral_twinSlate', null),
+    necroWater: new GeoBuilder('astral_returnVeil', null),
+  };
+  emitStarPortalArch(pBufs, RP.x, RP.y, RP.z, -1, { backStele: false, withWater: true });
+  for (const k of ['necroPortalFrame', 'necroPortalGlyphs', 'necroWroughtIron', 'necroBell', 'necroSlate']) {
+    const pm = pBufs[k].toMesh(scene, twinMats[k], { freezeWorldMatrix: true });
+    if (pm) { pm.isPickable = false; meshes.push(pm); }
+  }
+  // Identical cold crystal votive orbs seated inside the twin pedestal bowls (matches Necropolis!)
+  for (const s of [-1, 1]) {
+    crystalBuf.addLathe(RP.x + s * 1.96, RP.y + 0.96, RP.z - 0.64, [
+      [0.02, 0], [0.088, 0.08], [0.095, 0.15], [0.01, 0.30],
+    ], 8, { capBottom: true, capTop: true });
+  }
+  const returnVeilMesh = pBufs.necroWater.toMesh(scene, returnVeilMat, { freezeWorldMatrix: true });
+  if (returnVeilMesh) {
+    returnVeilMesh.isPickable = false;
+    meshes.push(returnVeilMesh);
   }
 
   // 5. Center Sanctuary: dark altar basin + 3 giant rotating celestial rings + floating inverted octahedron!
@@ -936,17 +942,13 @@ export function buildAstralSea(scene, necroMats) {
     });
   }
 
-  // Compile static builders once — Return Portal uses luminous Astral basalt + glowing runes + brushed gold clasps!
+  // Compile static builders once
   for (const [buf, mat] of [
     [stoneBuf, basaltMat],
     [barkBuf, barkMat],
     [mossBuf, mossMat],
     [crystalBuf, crystalMat],
     [goldBuf, goldMat],
-    [pFrameBuf, basaltMat],
-    [pGlyphBuf, mossMat],
-    [pIronBuf, goldMat],
-    [pBronzeBuf, goldMat],
   ]) {
     const m = buf.toMesh(scene, mat, { freezeWorldMatrix: true });
     if (m) {
@@ -987,6 +989,8 @@ export function buildAstralSea(scene, necroMats) {
 
   return {
     meshes,
+    returnVeilMesh,
+    returnVeilMat,
     update(time, cameraPos) {
       skyMat.setFloat('uTime', time);
       seaMat.setFloat('uTime', time);
@@ -1003,6 +1007,12 @@ export function buildAstralSea(scene, necroMats) {
       goldMat.setVector3('uCameraPos', cameraPos);
       moteMat.setFloat('uTime', time);
       moteMat.setVector3('uCameraPos', cameraPos);
+      returnVeilMat.setFloat('uTime', time);
+      returnVeilMat.setVector3('uCameraPos', cameraPos);
+      for (const tm of Object.values(twinMats)) {
+        tm.setFloat('uTime', time);
+        tm.setVector3('uCameraPos', cameraPos);
+      }
       for (const fn of animated) fn(time);
     },
   };

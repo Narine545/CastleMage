@@ -613,83 +613,135 @@ function crypt(b,c,lights) {
     const joint=[24+Math.cos(t+.19)*.24,top+.98+Math.sin(t+.19)*.24,z+.71];
     b.necroSlate.addSweptTube([tip,joint,[24,top+.98,front+.125]],.036,{sides:6});
   }
-  // Upright Astral Portal monolith replacing the floor basin (still exactly 2 necroWater triangles!)
+  // Upright Astral Portal monolith — exported so the Astral Sea return portal is an exact twin!
+  emitStarPortalArch(b, 24, FLOOR, -52.9, 1, {
+    colliders: c,
+    lights,
+    backStele: true,
+    withWater: true,
+  });
+  mountedRelief(b,(u,v,d)=>[24+u,v,N.COURT_MIN_Z+d],FLOOR+1.07,1.82,1.82);
+  ossuaryScreen(b,c);
+  lamp(lights, 24, FLOOR + 1.95, -52.66 + 0.72, 4.4, true);
+}
+
+/**
+ * Shared Star Portal builder used identically in the Lower Necropolis (dirZ = +1, facing south)
+ * and as the exact twin return monolith in the Astral Sea (dirZ = -1, facing north, open back).
+ * Heights clear the central crypt transverse rib at x = 24 ± 1.56 (rib soffit ≈ FLOOR + 4.79)
+ * with >0.45 m of visible breathing room above the bronze finials.
+ */
+export const STAR_PORTAL = Object.freeze({
+  HALF_W: 1.25,
+  Y0_OFF: 0.56,
+  Y1_OFF: 3.16,
+  VEIL_DZ: 0.24,
+  FRAME_INSET_X: 0.012,
+  FRAME_BAR: 0.06,
+});
+
+export function emitStarPortalArch(b, x, y, cz, dirZ = 1, opts = {}) {
+  const { colliders = null, lights = null, backStele = true, withWater = true } = opts;
   const wIron = b.necroWroughtIron || b.iron;
   const pFrame = b.necroPortalFrame || b.necroSlate;
   const pGlyph = b.necroPortalGlyphs || b.necroStone;
   const pBronze = b.necroBell || b.necroCopper;
-  const x=24, cz=-52.9, y=FLOOR, pZ=-52.66, hw=1.25, y0=y+.56, y1=y+3.42;
+  const hw = STAR_PORTAL.HALF_W;
+  const y0 = y + STAR_PORTAL.Y0_OFF;
+  const y1 = y + STAR_PORTAL.Y1_OFF;
+  const pZ = cz + dirZ * STAR_PORTAL.VEIL_DZ;
+  const dMin = (a, z) => (dirZ > 0 ? cz + a : cz - z);
+  const dMax = (a, z) => (dirZ > 0 ? cz + z : cz - a);
 
-  // Two-stepped dark basalt ritual dais leading up toward the upright portal threshold
-  masonry(b.necroSlate, x-2.10, x+2.10, cz-.66, cz+.88, y, y+.16, .04);
-  masonry(b.necroSlate, x-1.88, x+1.88, cz-.46, cz+.62, y+.16, y+.34, .03);
-  masonry(pFrame, x-1.79, x+1.79, cz-.34, cz+.42, y+.34, y0, .02);
+  // Two-stepped dark basalt ritual dais; top carved course stops cleanly BELOW smooth threshold slab
+  masonry(b.necroSlate, x - 2.10, x + 2.10, dMin(-0.66, 0.88), dMax(-0.66, 0.88), y, y + 0.16, 0.04);
+  masonry(b.necroSlate, x - 1.88, x + 1.88, dMin(-0.46, 0.62), dMax(-0.46, 0.62), y + 0.16, y + 0.34, 0.03);
+  masonry(pFrame, x - 1.79, x + 1.79, dMin(-0.34, 0.42), dMax(-0.34, 0.42), y + 0.34, y0 - 0.06, 0.02);
+  // Smooth non-bevelled threshold cap sitting strictly below the iron frame bottom bar (zero z-fighting!)
+  b.necroSlate.addBox(x, y0 - 0.03, cz + dirZ * 0.04, 3.58, 0.06, 0.78, 0, 2.0, 0.0);
 
-  // Massive carved obsidian backing stele closing the rear side (22cm behind portal water — zero z-fighting!)
-  pFrame.addBox(x, (y0+y1)*.5, cz-.12, 2.66, y1-y0+.06, .28, 0, 2.2, .02);
+  // Massive carved obsidian backing stele (kept in Necropolis crypt, omitted in Astral Sea for open horizon)
+  if (backStele) {
+    pFrame.addBox(x, (y0 + y1) * 0.5, cz - dirZ * 0.12, 2.66, y1 - y0 + 0.06, 0.28, 0, 2.2, 0.02);
+  }
 
-  // Flanking carved pillar monoliths pushed cleanly outside the inner iron frame (inner edge 22.67 / 25.33)
+  // Flanking carved pillar monoliths pushed cleanly outside inner iron frame (inner faces at x ± 1.33)
   for (const s of [-1, 1]) {
     const px = x + s * 1.56;
-    // Core structural pillar block in carved obsidian basalt (no bare grey flanks)
-    pFrame.addBox(px, (y+.34+y1+.04)*.5, cz+.03, .46, y1-y+.04-.34, .58, 0, 2.2, .025);
-    // Three proportioned coffered 1:1.95 relief panels facing both court (+Z) and crypt rear (-Z)
-    for (const [ya, yb] of [[y+.54, y+1.32], [y+1.48, y+2.28], [y+2.44, y+3.24]]) {
+    pFrame.addBox(px, (y + 0.34 + y1 + 0.04) * 0.5, cz + dirZ * 0.03, 0.46, y1 - y + 0.04 - 0.34, 0.58, 0, 2.2, 0.025);
+    // Three proportioned coffered relief panels facing both front and rear
+    for (const [ya, yb] of [[y + 0.54, y + 1.24], [y + 1.40, y + 2.12], [y + 2.28, y + 2.98]]) {
+      const fz = cz + dirZ * 0.325;
+      const bz = cz - dirZ * 0.265;
       quad(pGlyph,
-        [[px-.20, ya, cz+.325], [px+.20, ya, cz+.325], [px+.20, yb, cz+.325], [px-.20, yb, cz+.325]],
-        [0,0,1], [[0,0],[1,0],[1,1],[0,1]]);
+        dirZ > 0
+          ? [[px - 0.20, ya, fz], [px + 0.20, ya, fz], [px + 0.20, yb, fz], [px - 0.20, yb, fz]]
+          : [[px + 0.20, ya, fz], [px - 0.20, ya, fz], [px - 0.20, yb, fz], [px + 0.20, yb, fz]],
+        [0, 0, dirZ], [[0, 0], [1, 0], [1, 1], [0, 1]]);
       quad(pGlyph,
-        [[px+.20, ya, cz-.265], [px-.20, ya, cz-.265], [px-.20, yb, cz-.265], [px+.20, yb, cz-.265]],
-        [0,0,-1], [[0,0],[1,0],[1,1],[0,1]]);
+        dirZ > 0
+          ? [[px + 0.20, ya, bz], [px - 0.20, ya, bz], [px - 0.20, yb, bz], [px + 0.20, yb, bz]]
+          : [[px - 0.20, ya, bz], [px + 0.20, ya, bz], [px + 0.20, yb, bz], [px - 0.20, yb, bz]],
+        [0, 0, -dirZ], [[0, 0], [1, 0], [1, 1], [0, 1]]);
     }
-    // Forged wrought-iron strap collars (inner edge 22.685 — cleanly clear of water & inner frame!)
-    for (const cy of [y+.46, y+1.40, y+2.36, y+3.32]) {
-      wIron.addBox(px, cy, cz+.03, .49, .075, .62, 0, 1.5, .008);
+    // Forged wrought-iron strap collars (inner edge clear of water & inner frame)
+    for (const cy of [y + 0.46, y + 1.32, y + 2.20, y + 3.06]) {
+      wIron.addBox(px, cy, cz + dirZ * 0.03, 0.49, 0.075, 0.62, 0, 1.5, 0.008);
     }
-    // Moulded pillar capital cornice & carved obsidian gothic pinnacle + bronze finial (clears vaultY≈5.10)
-    pFrame.addBox(px, y1+.14, cz+.03, .60, .20, .70, 0, 1.8, .02);
-    wIron.addBox(px, y1+.66, cz+.03, .54, .055, .54, 0, 1.4, .008);
-    pFrame.addLathe(px, y1+.68, cz+.03, [[.25,0],[.21,.15],[.14,.25],[.075,.54],[.025,.66]], 4);
-    pBronze.addLathe(px, y1+1.32, cz+.03, [[.046,0],[.058,.038],[.042,.072],[.010,.22]], 8);
+    // Capital cornice & proportionate gothic pinnacle (peak at y + 4.33 — 0.46..0.59m clear of crypt vault rib!)
+    pFrame.addBox(px, y1 + 0.14, cz + dirZ * 0.03, 0.60, 0.20, 0.70, 0, 1.8, 0.02);
+    wIron.addBox(px, y1 + 0.64, cz + dirZ * 0.03, 0.50, 0.05, 0.50, 0, 1.4, 0.008);
+    pFrame.addLathe(px, y1 + 0.665, cz + dirZ * 0.03, [[0.22, 0], [0.18, 0.11], [0.12, 0.18], [0.06, 0.36], [0.02, 0.44]], 4);
+    pBronze.addLathe(px, y1 + 1.10, cz + dirZ * 0.03, [[0.038, 0], [0.048, 0.03], [0.034, 0.056], [0.008, 0.16]], 8);
     // Flanking miniature ritual pedestal & cold sapphire-lit votive bowl on front dais corners
-    const bx = x + s * 1.96, bz = cz + .64;
-    b.necroSlate.addLathe(bx, y+.16, bz, [[.17,0],[.15,.10],[.11,.16],[.10,.62],[.16,.70]], 8);
-    wIron.addLathe(bx, y+.86, bz, [[.12,0],[.16,.07],[.14,.12]], 8);
-    lamp(lights, bx, y + 1.06, bz, 1.9, true);
+    const bx = x + s * 1.96, bz = cz + dirZ * 0.64;
+    b.necroSlate.addLathe(bx, y + 0.16, bz, [[0.17, 0], [0.15, 0.10], [0.11, 0.16], [0.10, 0.62], [0.16, 0.70]], 8);
+    wIron.addLathe(bx, y + 0.86, bz, [[0.12, 0], [0.16, 0.07], [0.14, 0.12]], 8);
+    if (lights) lamp(lights, bx, y + 1.06, bz, 1.9, true);
   }
 
   // Heavy carved basalt lintel crown bridging the pillars + bronze 8-point keystone star
-  pFrame.addBox(x, y1+.30, cz+.03, 3.82, .52, .62, 0, 2.2, .025);
-  b.necroSlate.addBox(x, y1+.60, cz+.03, 4.04, .12, .74, 0, 2.0, .02);
-  // Recessed bronze eight-point astral medallion above the portal veil
-  const ky = y1 + .30, kz = cz + .36;
-  pBronze.addLathe(x, ky, kz, [[.03,0],[.14,.025],[.14,.04]], 8);
+  pFrame.addBox(x, y1 + 0.28, cz + dirZ * 0.03, 3.82, 0.48, 0.62, 0, 2.2, 0.025);
+  b.necroSlate.addBox(x, y1 + 0.56, cz + dirZ * 0.03, 4.04, 0.11, 0.74, 0, 2.0, 0.02);
+  const ky = y1 + 0.28, kz = cz + dirZ * 0.36;
+  pBronze.addLathe(x, ky, kz, [[0.03, 0], [0.14, 0.025], [0.14, 0.04]], 8);
   for (let i = 0; i < 8; i++) {
     const a = (i * PI) / 4;
-    const len = i % 2 === 0 ? .32 : .21;
-    pBronze.addStrut([x, ky, kz + .02], [x + Math.cos(a) * len, ky + Math.sin(a) * len, kz + .02], .028, .006, 4);
+    const len = i % 2 === 0 ? 0.30 : 0.20;
+    pBronze.addStrut([x, ky, kz + dirZ * 0.02], [x + Math.cos(a) * len, ky + Math.sin(a) * len, kz + dirZ * 0.02], 0.026, 0.006, 4);
   }
 
-  // Inner forged wrought-iron retaining frame seated in clean air gap (no coplanar pillar overlap!)
-  wIron.addBox(x - hw - .03, (y0+y1)*.5, pZ+.02, .06, y1-y0+.08, .10, 0, 1.5, .006);
-  wIron.addBox(x + hw + .03, (y0+y1)*.5, pZ+.02, .06, y1-y0+.08, .10, 0, 1.5, .006);
-  wIron.addBox(x, y0 - .03, pZ+.02, hw*2+.12, .06, .10, 0, 1.5, .006);
-  wIron.addBox(x, y1 + .03, pZ+.02, hw*2+.12, .06, .10, 0, 1.5, .006);
-  for (const sx of [-1, 1]) for (const py of [y0, y1]) {
-    pBronze.addBox(x + sx * hw, py, pZ + .065, .16, .16, .045, 0, 1.0, .008);
+  // Inner forged wrought-iron retaining frame seated cleanly ON TOP of smooth threshold (y0..y1, zero overlap!)
+  const fBar = STAR_PORTAL.FRAME_BAR;
+  const fZ = pZ + dirZ * 0.02;
+  wIron.addBox(x - hw - fBar * 0.5, (y0 + y1) * 0.5, fZ, fBar, y1 - y0, 0.12, 0, 1.5, 0.006);
+  wIron.addBox(x + hw + fBar * 0.5, (y0 + y1) * 0.5, fZ, fBar, y1 - y0, 0.12, 0, 1.5, 0.006);
+  wIron.addBox(x, y0 + fBar * 0.5, fZ, hw * 2 + fBar * 2, fBar, 0.12, 0, 1.5, 0.006);
+  wIron.addBox(x, y1 - fBar * 0.5, fZ, hw * 2 + fBar * 2, fBar, 0.12, 0, 1.5, 0.006);
+  // Corner bronze clasps seated cleanly ON the outer front face of the iron frame (clear of threshold & water!)
+  for (const sx of [-1, 1]) for (const py of [y0 + 0.07, y1 - 0.07]) {
+    pBronze.addBox(x + sx * (hw + 0.015), py, pZ + dirZ * 0.095, 0.14, 0.14, 0.032, 0, 1.0, 0.006);
   }
 
-  // Exactly 2 vertical necroWater triangles tucked strictly inside the inner iron frame (zero edge clipping!)
-  const wPad = 0.005;
-  b.necroWater.addQuad(
-    [x - hw + wPad, y0 + wPad, pZ], [x + hw - wPad, y0 + wPad, pZ],
-    [x + hw - wPad, y1 - wPad, pZ], [x - hw + wPad, y1 - wPad, pZ],
-    [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]
-  );
-  collision(c, x - 1.88, x + 1.88, cz - 0.56, cz + 0.56, 'star-basin');
-  mountedRelief(b,(u,v,d)=>[x+u,v,N.COURT_MIN_Z+d],FLOOR+1.07,1.82,1.82);
-  ossuaryScreen(b,c);
-  lamp(lights, x, FLOOR + 1.95, pZ + 0.72, 4.4, true);
+  // Exactly 2 vertical portal water triangles tucked strictly inside the inner iron frame aperture!
+  if (withWater && b.necroWater) {
+    const padX = STAR_PORTAL.FRAME_INSET_X;
+    const padY = fBar + 0.008;
+    const qPts = dirZ > 0
+      ? [[x - hw + padX, y0 + padY, pZ], [x + hw - padX, y0 + padY, pZ], [x + hw - padX, y1 - padY, pZ], [x - hw + padX, y1 - padY, pZ]]
+      : [[x + hw - padX, y0 + padY, pZ], [x - hw + padX, y0 + padY, pZ], [x - hw + padX, y1 - padY, pZ], [x + hw - padX, y1 - padY, pZ]];
+    b.necroWater.addQuad(qPts[0], qPts[1], qPts[2], qPts[3], [0, 0, dirZ], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  }
+
+  // Split colliders: flanking pillars block sideways, rear stele (when present) sits behind the portal veil
+  // so the player can physically step up into the shimmering opening!
+  if (colliders) {
+    collision(colliders, x - 1.88, x - 1.24, cz - 0.56, cz + 0.56, 'star-basin');
+    collision(colliders, x + 1.24, x + 1.88, cz - 0.56, cz + 0.56, 'star-basin-r');
+    if (backStele) {
+      collision(colliders, x - 1.32, x + 1.32, dMin(-0.56, -0.14), dMax(-0.56, -0.14), 'star-basin-back');
+    }
+  }
 }
 
 function addBrazier(b, colliders, brazierSpots, lightDefs, x, z, phase) {

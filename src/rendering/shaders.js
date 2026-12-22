@@ -1812,17 +1812,23 @@ export function registerShaders() {
   `;
 
   // ---------------------------------------------------------------------------
-  // Water that reflects an impossible sky, without another scene render pass.
+  // Portal surface: renders a live RenderTargetTexture view of the destination realm with
+  // real camera parallax & subtle aqueous rim ripple, falling back to deep astral stars.
   Effect.ShadersStore.necroWaterVertexShader = `
     precision highp float;
     attribute vec3 position;
+    attribute vec2 uv;
     uniform mat4 world;
     uniform mat4 viewProjection;
     varying vec3 vWorld;
+    varying vec2 vUV;
+    varying vec4 vClipPos;
     void main() {
       vec4 wp = world * vec4(position, 1.0);
       vWorld = wp.xyz;
-      gl_Position = viewProjection * wp;
+      vUV = uv;
+      vClipPos = viewProjection * wp;
+      gl_Position = vClipPos;
     }
   `;
   Effect.ShadersStore.necroWaterFragmentShader = `
@@ -1830,7 +1836,11 @@ export function registerShaders() {
     uniform vec3 uCameraPos;
     uniform float uTime;
     uniform float uStarVisibility;
+    uniform float uPortalLive;
+    uniform sampler2D uPortalTex;
     varying vec3 vWorld;
+    varying vec2 vUV;
+    varying vec4 vClipPos;
     float hash(vec2 p) {
       return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
     }
@@ -1867,19 +1877,18 @@ export function registerShaders() {
     }
     void main() {
       vec3 v = normalize(uCameraPos - vWorld);
-      // Upright astral portal mirror in the XY plane facing south (+Z) toward entering players
-      vec2 pCenter = vec2(24.0, -5.21);
-      vec2 rel = vWorld.xy - pCenter;
+      // Local portal UV coordinates (0..1) so Necropolis and Astral twin behave identically
+      vec2 rel = (vUV - 0.5) * vec2(2.50, 2.60);
       float distC = length(rel);
       // Concentric slow astral ripples expanding softly across the vertical water veil
       float rip = sin(distC * 6.8 - uTime * 1.35) * exp(-distC * 0.45) * 0.022;
       vec2 wave = vec2(
-        sin(vWorld.y * 5.2 + uTime * 1.15) + sin(vWorld.x * 9.8 - uTime * 1.65) * 0.32,
-        cos(vWorld.x * 4.6 - uTime * 1.05) + cos(vWorld.y * 8.9 + uTime * 1.55) * 0.32
+        sin(vUV.y * 12.2 + uTime * 1.15) + sin(vUV.x * 22.8 - uTime * 1.65) * 0.32,
+        cos(vUV.x * 11.4 - uTime * 1.05) + cos(vUV.y * 20.9 + uTime * 1.55) * 0.32
       ) * 0.015;
       vec2 dirC = rel / max(distC, 0.05);
       vec3 n = normalize(vec3(wave.x + dirC.x * rip, wave.y + dirC.y * rip, 1.0));
-      // 3-depth parallax looking straight through the standing portal into an endless starry forest night
+      // 3-depth parallax looking straight through the standing portal into an endless starry night
       vec2 viewShift = v.xy / max(abs(v.z), 0.35);
       vec2 p1 = rel * 1.05 - viewShift * 0.34 + wave * 1.8;
       vec2 p2 = rel * 1.25 - viewShift * 0.68 + wave * 1.1;
@@ -1890,7 +1899,6 @@ export function registerShaders() {
       vec3 abyss = vec3(0.005, 0.010, 0.030);
       vec3 nebula = mix(vec3(0.012, 0.032, 0.095), vec3(0.095, 0.195, 0.44), smoothstep(0.32, 0.82, neb1 * 0.62 + neb2 * 0.38));
       nebula += vec3(0.18, 0.42, 0.78) * rift * neb2 * 0.42;
-      // Subtle swirling astral depth pulling gently toward the dark center threshold
       float coreVortex = exp(-distC * distC * 0.72);
       nebula += vec3(0.08, 0.24, 0.55) * coreVortex * (0.28 + 0.18 * sin(uTime * 1.1 - distC * 4.0));
       float sFar = starLayer(p3 * 11.5 + 11.3, 0.82, 0.75);
@@ -1900,16 +1908,24 @@ export function registerShaders() {
                    + vec3(0.76, 0.90, 1.0) * sMid * 1.12
                    + vec3(1.0, 0.91, 0.74) * sNear * 1.32;
       float f = pow(1.0 - abs(dot(n, v)), 2.6);
-      // Soft sapphire meniscus hugging all 4 carved frame edges (x=22.75..25.25, y=-6.64..-3.78)
-      float edgeX = min(vWorld.x - 22.75, 25.25 - vWorld.x);
-      float edgeY = min(vWorld.y - (-6.64), (-3.78) - vWorld.y);
+      float edgeX = min(vUV.x, 1.0 - vUV.x);
+      float edgeY = min(vUV.y, 1.0 - vUV.y);
       float rimDist = max(min(edgeX, edgeY), 0.0);
-      float meniscus = exp(-rimDist * 5.2);
-      float causticRim = pow(max(0.0, sin(vWorld.x * 5.8 + vWorld.y * 5.1 + uTime * 1.8) * 0.5 + 0.5), 3.0);
-      vec3 col = mix(abyss, nebula, 0.68 * (0.45 + 0.55 * uStarVisibility));
-      col += starCol * uStarVisibility * (0.76 + 0.40 * f);
-      col += vec3(0.14, 0.34, 0.74) * meniscus * (0.48 + 0.34 * causticRim);
-      col += vec3(0.05, 0.11, 0.22) * f;
+      float meniscus = exp(-rimDist * 13.5);
+      float causticRim = pow(max(0.0, sin(vUV.x * 16.0 + vUV.y * 14.0 + uTime * 1.8) * 0.5 + 0.5), 3.0);
+      vec3 starPortal = mix(abyss, nebula, 0.68 * (0.45 + 0.55 * uStarVisibility));
+      starPortal += starCol * uStarVisibility * (0.76 + 0.40 * f);
+
+      vec3 col = starPortal;
+      if (uPortalLive > 0.001) {
+        vec2 sUv = clamp(vClipPos.xy / max(vClipPos.w, 0.001) * 0.5 + 0.5, 0.002, 0.998);
+        vec2 warpUv = clamp(sUv + wave * 0.24 + dirC * rip * 0.14, 0.002, 0.998);
+        vec3 liveView = texture2D(uPortalTex, warpUv).rgb;
+        float liveMask = uPortalLive * smoothstep(0.0, 0.06, rimDist);
+        col = mix(starPortal, liveView, liveMask);
+      }
+      col += vec3(0.20, 0.62, 0.88) * meniscus * (0.50 + 0.34 * causticRim);
+      col += vec3(0.05, 0.14, 0.24) * f;
       gl_FragColor = vec4(col, 1.0);
     }
   `;

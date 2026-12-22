@@ -580,7 +580,11 @@ function boot() {
       document.body.classList.remove('has-target');
     }
 
+    if (playing && !activeLore && !devCamera.active) {
+      world.stepPortalCrossing(dt, controller, camera, audio, showToast);
+    }
     world.syncFloorReflection(camera);
+    world.syncPortalWindow(t, camera);
     scene.render();
     if (sceneReady && !firstFrame) {
       firstFrame = true;

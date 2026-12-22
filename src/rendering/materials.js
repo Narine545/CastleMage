@@ -421,11 +421,14 @@ export function createMaterialLibrary(scene) {
   dustMat.alphaMode = Constants.ALPHA_ADD;
 
   const necroWater = new ShaderMaterial('mat_necroWater', scene, 'necroWater', {
-    attributes: ['position'],
-    uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos', 'uStarVisibility'],
+    attributes: ['position', 'uv'],
+    uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos', 'uStarVisibility', 'uPortalLive'],
+    samplers: ['uPortalTex'],
   });
   necroWater.backFaceCulling = false;
-  necroWater.setFloat('uStarVisibility',1);
+  necroWater.setFloat('uStarVisibility', 1);
+  necroWater.setFloat('uPortalLive', 0);
+  necroWater.setTexture('uPortalTex', tex.necroSlate);
 
   function skylineMat(name, texture, mode=1) {
     const m = new ShaderMaterial(name, scene, { vertex: 'silhouette', fragment: 'silhouette' }, {

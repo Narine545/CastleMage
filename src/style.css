@@ -695,9 +695,37 @@ body.has-target .reticle {
   z-index: 25;
   pointer-events: none;
   opacity: 0;
-  background: radial-gradient(circle at 50% 50%, #a2fbff 0%, #1a4b68 38%, #040914 100%);
-  transition: opacity .36s ease-in-out;
+  background: radial-gradient(circle at 50% 50%, rgba(182, 252, 255, 0.96) 0%, rgba(56, 178, 212, 0.85) 26%, rgba(14, 42, 74, 0.94) 58%, #030711 100%);
+  transition: opacity .28s ease-out;
+}
+.portal-veil::before,
+.portal-veil::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24vmax;
+  height: 24vmax;
+  border-radius: 50%;
+  border: 2px solid rgba(176, 250, 255, 0.85);
+  box-shadow: 0 0 36px rgba(96, 232, 255, 0.65), inset 0 0 28px rgba(120, 224, 255, 0.4);
+  transform: translate(-50%, -50%) scale(0.18);
+  opacity: 0;
+  transition: transform .52s cubic-bezier(0.22, 1, 0.36, 1), opacity .48s ease-out;
+}
+.portal-veil::after {
+  border-width: 1px;
+  border-color: rgba(242, 218, 168, 0.72);
+  transition-delay: .05s;
 }
 .portal-veil.active {
   opacity: 1;
+}
+.portal-veil.active::before {
+  transform: translate(-50%, -50%) scale(4.8);
+  opacity: 0.95;
+}
+.portal-veil.active::after {
+  transform: translate(-50%, -50%) scale(3.2);
+  opacity: 0.85;
 }
