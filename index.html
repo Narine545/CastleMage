@@ -179,12 +179,18 @@
   <script>
     const bootVeil = document.getElementById('loading');
     const bootRetry = document.getElementById('boot-retry');
+    let bootComplete = false;
     const bootDeadline = setTimeout(() => {
-      window.castleBootError('Первый кадр пока не готов. Можно подождать или повторить загрузку.');
-    }, 45000);
+      if (!bootComplete) {
+        window.castleBootError('Первый кадр пока не готов. Можно подождать или повторить загрузку.');
+      }
+    }, 150000);
     window.castleBootReady = () => {
+      bootComplete = true;
       clearTimeout(bootDeadline);
+      bootRetry.hidden = true;
       bootVeil.classList.add('done');
+      bootVeil.style.pointerEvents = 'none';
       setTimeout(() => {
         if (bootVeil.classList.contains('done')) bootVeil.hidden = true;
       }, 500);
@@ -193,6 +199,7 @@
       clearTimeout(bootDeadline);
       const loading = bootVeil;
       loading.hidden = false;
+      loading.style.pointerEvents = '';
       loading.classList.remove('done');
       loading.querySelector('.loading-text').textContent = message;
       bootRetry.hidden = false;

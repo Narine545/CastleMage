@@ -5,6 +5,7 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     allowedHosts: ['.e2b.app'],
+    headers: { 'Cache-Control': 'no-store' },
   },
   preview: {
     host: '0.0.0.0',
