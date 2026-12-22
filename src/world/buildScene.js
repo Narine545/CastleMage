@@ -23,6 +23,8 @@ import { buildLightingProps } from './buildLightingProps.js';
 import { buildObservatory } from './buildObservatory.js';
 import { buildNecropolis } from './buildNecropolis.js';
 import { buildNecropolisDetails } from './buildNecropolisDetails.js';
+import { buildAstralSea } from './buildAstralSea.js';
+import { ASTRAL, astralMovementLayer, getAstralZoneName, isPointInAstralSea } from './astralSeaState.js';
 import {
   NECROPOLIS,
   isPointInNecropolis,
@@ -63,6 +65,9 @@ export const LORE_ANCHORS = {
   cloister_prayer: { ...CLOISTER_PRAYER, radius: 1.85, maxDy:.85 },
   necro_tomb: { x: 8.14, y: NECROPOLIS.COURT_FLOOR_Y + 1.6, z: -40.2, radius: 3.3 },
   necro_basin: { x: 24, y: NECROPOLIS.COURT_FLOOR_Y + 1.85, z: -52.55, radius: 3.4 },
+  astral_ring: { x: ASTRAL.ISLANDS.center.x, y: ASTRAL.ISLANDS.center.y + 1.4, z: ASTRAL.ISLANDS.center.z + 1.85, radius: 3.4, maxDy: 1.5 },
+  astral_monoliths: { x: ASTRAL.ISLANDS.west.x, y: ASTRAL.ISLANDS.west.y + 1.6, z: ASTRAL.ISLANDS.west.z, radius: 4.2, maxDy: 1.8 },
+  astral_arch: { x: ASTRAL.ISLANDS.east.x + 1.9, y: ASTRAL.ISLANDS.east.y + 1.3, z: ASTRAL.ISLANDS.east.z + 0.5, radius: 3.8, maxDy: 1.6 },
 };
 
 /**
@@ -152,6 +157,10 @@ export function buildCastleScene(scene) {
   // the Viaduct's south parapet opening.
   const necropolis = buildNecropolis(builders, colliders, lanternAnchors, candleSpots);
   const necroDetails = buildNecropolisDetails(scene, mats, colliders);
+  const astralSea = buildAstralSea(scene, mats);
+  for (const m of astralSea.meshes) m.setEnabled(false);
+  let lastInAstral = false;
+  let portalBusy = false;
   const bell = buildBell(scene,mats);
 
   // 2d. Build West Wing: Ascending Stairs, Upper Landing, «Великий Зал Пепла и Клятв» & Crypt Stairwell!
@@ -266,6 +275,16 @@ export function buildCastleScene(scene) {
   }));
   scriptorium.bindLore(interactables);
 
+  // 6. Hide castle distant silhouette/sky/ravens while inside Astral Sea so horizon stays infinite!
+  function setAstralVisibility(inAstral) {
+    for (const m of astralSea.meshes) m.setEnabled(inAstral);
+    if (exterior.skyDome) exterior.skyDome.setEnabled(!inAstral);
+    if (exterior.stars) exterior.stars.setEnabled(!inAstral);
+    if (exterior.silMesh) exterior.silMesh.setEnabled(!inAstral);
+    for (const m of exterior.towerMeshes || []) m.setEnabled(!inAstral);
+    for (const rv of exterior.ravens || []) rv.node?.setEnabled(!inAstral);
+  }
+
   // 7. Per-frame animation & flickering light update
   function update(time, dt, cameraPos, pulseBoost = 0, portableLight = null, smoothSprites = false) {
     magePreview.update(time,cameraPos,smoothSprites);
@@ -359,16 +378,78 @@ export function buildCastleScene(scene) {
     }
     counterweight.update(time);
     const scriptoriumEvents = scriptorium.update(dt);
+    const inAstral = isPointInAstralSea(cameraPos.x, cameraPos.z);
+    if (inAstral !== lastInAstral) {
+      lastInAstral = inAstral;
+      setAstralVisibility(inAstral);
+    }
+    if (inAstral) astralSea.update(time, cameraPos);
     matLib.updateFrame(time, cameraPos, portableLight, pulseBoost);
     return scriptoriumEvents;
   }
+
+  function travelThroughPortal(ctx, target, layer, toastText) {
+    if (portalBusy || !ctx?.controller) return;
+    portalBusy = true;
+    const veil = typeof document !== 'undefined' ? document.getElementById('portal-veil') : null;
+    if (veil) veil.classList.add('active');
+    ctx.audio?.playBell?.();
+    const finish = () => {
+      ctx.controller.teleport(target.x, target.z, target.yaw, layer);
+      if (toastText) ctx.toast?.(toastText);
+      const enterAstral = isPointInAstralSea(target.x, target.z);
+      if (enterAstral !== lastInAstral) {
+        lastInAstral = enterAstral;
+        setAstralVisibility(enterAstral);
+      }
+      if (veil) setTimeout(() => veil.classList.remove('active'), 180);
+      setTimeout(() => { portalBusy = false; }, 550);
+    };
+    if (veil) setTimeout(finish, 360);
+    else finish();
+  }
+
+  const portalActions = [
+    {
+      id: 'necro-portal-enter',
+      x: 24.0,
+      y: NECROPOLIS.COURT_FLOOR_Y + 1.85,
+      z: -51.45,
+      radius: 3.15,
+      maxDy: 1.5,
+      aimX: 24.0,
+      aimY: NECROPOLIS.COURT_FLOOR_Y + 1.95,
+      aimZ: -52.55,
+      minDot: 0.70,
+      priority: 0.25,
+      isEnabled: () => !portalBusy,
+      prompt: () => 'ШАГНУТЬ В РАЗЛОМ ТИШИНЫ',
+      activate: (ctx) => travelThroughPortal(ctx, ASTRAL.SPAWN, astralMovementLayer, 'РАЗЛОМ ТИШИНЫ · МОРЕ БЕЗ БЕРЕГОВ'),
+    },
+    {
+      id: 'astral-portal-return',
+      x: ASTRAL.RETURN_PORTAL.x,
+      y: ASTRAL.RETURN_PORTAL.y + 1.85,
+      z: ASTRAL.RETURN_PORTAL.z - 0.55,
+      radius: 3.25,
+      maxDy: 1.8,
+      aimX: ASTRAL.RETURN_PORTAL.x,
+      aimY: ASTRAL.RETURN_PORTAL.y + 1.95,
+      aimZ: ASTRAL.RETURN_PORTAL.z,
+      minDot: 0.68,
+      priority: 0.30,
+      isEnabled: () => !portalBusy,
+      prompt: () => 'ВЕРНУТЬСЯ В НЕКРОПОЛЬ',
+      activate: (ctx) => travelThroughPortal(ctx, ASTRAL.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА'),
+    },
+  ];
 
   // The planar target has one receiver batch. If its bounds are outside the
   // current frustum, no visible pixel can sample the target this frame.
   function syncFloorReflection(camera) {
     const floor = meshes.floor;
     let visible=false;
-    if(matLib.floorReflectionEnabled && floor?.isEnabled()) {
+    if(matLib.floorReflectionEnabled && floor?.isEnabled() && !isPointInAstralSea(camera.position.x, camera.position.z)) {
       camera.getViewMatrix();
       camera.getProjectionMatrix();
       visible=camera.isInFrustum(floor);
@@ -390,9 +471,11 @@ export function buildCastleScene(scene) {
     meshes,
     colliders,
     interactables,
-    actions: [magePreview.action,tarin.action,...scriptorium.actions,bell.action,cloister.wellMechanism.action, ...counterweight.actions],
+    actions: [magePreview.action,tarin.action,...scriptorium.actions,bell.action,cloister.wellMechanism.action, ...counterweight.actions, ...portalActions],
     bell,
     scriptorium,
+    astralSea,
+    astralMovementLayer,
     update,
     stats: {
       drawCalls: (grottoStats?.drawCalls??0) + (grottoStats?.dynamicDrawCalls??0) + Object.keys(meshes).length + lighting.chandeliers.length * 6 + 12 + scriptorium.stats.dynamicDrawCalls + counterweight.stats.dynamicDrawCalls,
@@ -409,6 +492,7 @@ export function buildCastleScene(scene) {
  * Determine evocative Russian room-zone label for HUD based on player position.
  */
 export function getZoneName(x, z) {
+  if (isPointInAstralSea(x, z)) return getAstralZoneName(x, z);
   if (isPointInScriptorium(x, z)) return 'ЗАБРОШЕННЫЙ СКРИПТОРИЙ · БИБЛИОТЕКА';
   if (isPointInNecropolis(x, z)) {
     if (isPointInNecropolisCourt(x, z)) {

@@ -688,3 +688,16 @@ body.has-target .reticle {
 .dialogue-next::before { content: 'E · '; color: #dfba7a; }
 .dialogue-announcement { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .dialogue-text .revealed { transition: none; } }
+
+.portal-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, #a2fbff 0%, #1a4b68 38%, #040914 100%);
+  transition: opacity .36s ease-in-out;
+}
+.portal-veil.active {
+  opacity: 1;
+}

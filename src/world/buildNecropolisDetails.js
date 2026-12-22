@@ -930,7 +930,7 @@ export function buildNecropolisDetails(scene, mats, colliders) {
   // Glowing sapphire astral crystals seated inside the portal's two flanking iron votive bowls
   const pOrbBuf = new GeoBuilder('necro_portalOrbs');
   for (const s of [-1, 1]) {
-    const ox = 24.0 + s * 1.88;
+    const ox = 24.0 + s * 1.96;
     const oz = -52.26;
     pOrbBuf.addLathe(ox, FLOOR + 0.92, oz, [
       [0.015, 0.0], [0.068, 0.055], [0.072, 0.105], [0.036, 0.175], [0.004, 0.225],

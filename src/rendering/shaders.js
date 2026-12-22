@@ -264,7 +264,7 @@ float burialContact(vec3 p, vec3 n) {
   // Keeper tomb, bell shrine, star basin, bay 2/4 sarcophagi, ossuary shelves, benches & votive shelves
   propGap = min(propGap, boxGap2D(q, vec2(9.175, -40.20), vec2(1.175, 1.54)));
   propGap = min(propGap, boxGap2D(q, vec2(30.80, -37.80), vec2(1.52, 0.82)));
-  propGap = min(propGap, boxGap2D(q, vec2(24.00, -52.78), vec2(2.02, 0.78)));
+  propGap = min(propGap, boxGap2D(q, vec2(24.00, -52.78), vec2(2.10, 0.78)));
   propGap = min(propGap, boxGap2D(q, vec2(17.10, -56.05), vec2(1.12, 0.53)));
   propGap = min(propGap, boxGap2D(q, vec2(30.90, -56.05), vec2(1.12, 0.53)));
   propGap = min(propGap, boxGap2D(q, vec2(10.85, -56.45), vec2(1.60, 0.34)));

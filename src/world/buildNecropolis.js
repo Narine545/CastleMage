@@ -621,16 +621,16 @@ function crypt(b,c,lights) {
   const x=24, cz=-52.9, y=FLOOR, pZ=-52.66, hw=1.25, y0=y+.56, y1=y+3.42;
 
   // Two-stepped dark basalt ritual dais leading up toward the upright portal threshold
-  masonry(b.necroSlate, x-2.02, x+2.02, cz-.66, cz+.88, y, y+.16, .04);
-  masonry(b.necroSlate, x-1.78, x+1.78, cz-.46, cz+.62, y+.16, y+.34, .03);
-  masonry(pFrame, x-1.68, x+1.68, cz-.34, cz+.42, y+.34, y0, .02);
+  masonry(b.necroSlate, x-2.10, x+2.10, cz-.66, cz+.88, y, y+.16, .04);
+  masonry(b.necroSlate, x-1.88, x+1.88, cz-.46, cz+.62, y+.16, y+.34, .03);
+  masonry(pFrame, x-1.79, x+1.79, cz-.34, cz+.42, y+.34, y0, .02);
 
-  // Massive carved obsidian backing stele closing the rear side so the monument reads solidly from 360°
-  pFrame.addBox(x, (y0+y1)*.5, cz-.10, 2.74, y1-y0+.06, .28, 0, 2.2, .02);
+  // Massive carved obsidian backing stele closing the rear side (22cm behind portal water — zero z-fighting!)
+  pFrame.addBox(x, (y0+y1)*.5, cz-.12, 2.66, y1-y0+.06, .28, 0, 2.2, .02);
 
-  // Flanking carved pillar monoliths adorned with 3 proportioned yew-root & astrolabe glyph panels + forged iron bands
+  // Flanking carved pillar monoliths pushed cleanly outside the inner iron frame (inner edge 22.67 / 25.33)
   for (const s of [-1, 1]) {
-    const px = x + s * 1.48;
+    const px = x + s * 1.56;
     // Core structural pillar block in carved obsidian basalt (no bare grey flanks)
     pFrame.addBox(px, (y+.34+y1+.04)*.5, cz+.03, .46, y1-y+.04-.34, .58, 0, 2.2, .025);
     // Three proportioned coffered 1:1.95 relief panels facing both court (+Z) and crypt rear (-Z)
@@ -642,9 +642,9 @@ function crypt(b,c,lights) {
         [[px+.20, ya, cz-.265], [px-.20, ya, cz-.265], [px-.20, yb, cz-.265], [px+.20, yb, cz-.265]],
         [0,0,-1], [[0,0],[1,0],[1,1],[0,1]]);
     }
-    // Forged wrought-iron strap collars framing each coffered panel rhythmically
+    // Forged wrought-iron strap collars (inner edge 22.685 — cleanly clear of water & inner frame!)
     for (const cy of [y+.46, y+1.40, y+2.36, y+3.32]) {
-      wIron.addBox(px, cy, cz+.03, .50, .075, .62, 0, 1.5, .008);
+      wIron.addBox(px, cy, cz+.03, .49, .075, .62, 0, 1.5, .008);
     }
     // Moulded pillar capital cornice & carved obsidian gothic pinnacle + bronze finial (clears vaultY≈5.10)
     pFrame.addBox(px, y1+.14, cz+.03, .60, .20, .70, 0, 1.8, .02);
@@ -652,15 +652,15 @@ function crypt(b,c,lights) {
     pFrame.addLathe(px, y1+.68, cz+.03, [[.25,0],[.21,.15],[.14,.25],[.075,.54],[.025,.66]], 4);
     pBronze.addLathe(px, y1+1.32, cz+.03, [[.046,0],[.058,.038],[.042,.072],[.010,.22]], 8);
     // Flanking miniature ritual pedestal & cold sapphire-lit votive bowl on front dais corners
-    const bx = x + s * 1.88, bz = cz + .64;
+    const bx = x + s * 1.96, bz = cz + .64;
     b.necroSlate.addLathe(bx, y+.16, bz, [[.17,0],[.15,.10],[.11,.16],[.10,.62],[.16,.70]], 8);
     wIron.addLathe(bx, y+.86, bz, [[.12,0],[.16,.07],[.14,.12]], 8);
     lamp(lights, bx, y + 1.06, bz, 1.9, true);
   }
 
   // Heavy carved basalt lintel crown bridging the pillars + bronze 8-point keystone star
-  pFrame.addBox(x, y1+.30, cz+.03, 3.66, .52, .62, 0, 2.2, .025);
-  b.necroSlate.addBox(x, y1+.60, cz+.03, 3.88, .12, .74, 0, 2.0, .02);
+  pFrame.addBox(x, y1+.30, cz+.03, 3.82, .52, .62, 0, 2.2, .025);
+  b.necroSlate.addBox(x, y1+.60, cz+.03, 4.04, .12, .74, 0, 2.0, .02);
   // Recessed bronze eight-point astral medallion above the portal veil
   const ky = y1 + .30, kz = cz + .36;
   pBronze.addLathe(x, ky, kz, [[.03,0],[.14,.025],[.14,.04]], 8);
@@ -670,21 +670,23 @@ function crypt(b,c,lights) {
     pBronze.addStrut([x, ky, kz + .02], [x + Math.cos(a) * len, ky + Math.sin(a) * len, kz + .02], .028, .006, 4);
   }
 
-  // Inner forged wrought-iron retaining frame + bronze corner clasps holding the star-water rectangle
-  wIron.addBox(x - hw - .03, (y0+y1)*.5, pZ+.02, .06, y1-y0+.08, .09, 0, 1.5, .006);
-  wIron.addBox(x + hw + .03, (y0+y1)*.5, pZ+.02, .06, y1-y0+.08, .09, 0, 1.5, .006);
-  wIron.addBox(x, y0 - .03, pZ+.02, hw*2+.12, .06, .09, 0, 1.5, .006);
-  wIron.addBox(x, y1 + .03, pZ+.02, hw*2+.12, .06, .09, 0, 1.5, .006);
+  // Inner forged wrought-iron retaining frame seated in clean air gap (no coplanar pillar overlap!)
+  wIron.addBox(x - hw - .03, (y0+y1)*.5, pZ+.02, .06, y1-y0+.08, .10, 0, 1.5, .006);
+  wIron.addBox(x + hw + .03, (y0+y1)*.5, pZ+.02, .06, y1-y0+.08, .10, 0, 1.5, .006);
+  wIron.addBox(x, y0 - .03, pZ+.02, hw*2+.12, .06, .10, 0, 1.5, .006);
+  wIron.addBox(x, y1 + .03, pZ+.02, hw*2+.12, .06, .10, 0, 1.5, .006);
   for (const sx of [-1, 1]) for (const py of [y0, y1]) {
-    pBronze.addBox(x + sx * hw, py, pZ + .04, .16, .16, .06, 0, 1.0, .008);
+    pBronze.addBox(x + sx * hw, py, pZ + .065, .16, .16, .045, 0, 1.0, .008);
   }
 
-  // Exactly 2 vertical necroWater triangles forming the shimmering upright astral doorway veil!
+  // Exactly 2 vertical necroWater triangles tucked strictly inside the inner iron frame (zero edge clipping!)
+  const wPad = 0.005;
   b.necroWater.addQuad(
-    [x - hw, y0, pZ], [x + hw, y0, pZ], [x + hw, y1, pZ], [x - hw, y1, pZ],
+    [x - hw + wPad, y0 + wPad, pZ], [x + hw - wPad, y0 + wPad, pZ],
+    [x + hw - wPad, y1 - wPad, pZ], [x - hw + wPad, y1 - wPad, pZ],
     [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]
   );
-  collision(c, x - 1.80, x + 1.80, cz - 0.56, cz + 0.56, 'star-basin');
+  collision(c, x - 1.88, x + 1.88, cz - 0.56, cz + 0.56, 'star-basin');
   mountedRelief(b,(u,v,d)=>[x+u,v,N.COURT_MIN_Z+d],FLOOR+1.07,1.82,1.82);
   ossuaryScreen(b,c);
   lamp(lights, x, FLOOR + 1.95, pZ + 0.72, 4.4, true);
