@@ -164,9 +164,9 @@ export function buildCastleScene(scene) {
   // the Viaduct's south parapet opening.
   const necropolis = buildNecropolis(builders, colliders, lanternAnchors, candleSpots);
   const necroDetails = buildNecropolisDetails(scene, mats, colliders);
-  const astralSea = buildAstralSea(scene, mats);
+  const astralSea = buildAstralSea(scene, mats, matLib.tex);
   for (const m of astralSea.meshes) m.setEnabled(false);
-  const forest = buildForest(scene);
+  const forest = buildForest(scene, matLib.tex);
   for (const m of forest.meshes) m.setEnabled(false);
   let lastRealm = 'castle'; // 'castle' | 'astral' | 'forest'
   let portalBusy = false;

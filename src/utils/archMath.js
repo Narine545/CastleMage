@@ -275,7 +275,10 @@ export function getFloorHeight(x, z) {
  * - East Gatehouse, Open-Air Gothic Viaduct (x in [14.8, 33.8]), and 12-sided Observatory Rotunda (center 39.8, -12.2)
  * Concave at the portal jamb corners — inward normal for CCW edge A->B is (-ez, +ex).
  */
+let _roomPolygonCache = null;
+
 export function getRoomPolygon() {
+  if (_roomPolygonCache) return _roomPolygonCache;
   const ocx = 39.80, ocz = -12.20, oRv = 6.22;
   // Walk CCW around the 12-sided rotunda from West-South corner (k=7, 195 deg) -> East (0 deg) -> West-North corner (k=6, 165 deg)
   const obsVerts = [];
@@ -286,7 +289,7 @@ export function getRoomPolygon() {
   }
   // West flat wall (between k=6 & k=7) sits at x = ocx - 6.22*cos(15 deg) = 33.7919
   const obsWestX = +(ocx - oRv * Math.cos(Math.PI / 12)).toFixed(4);
-  return [
+  _roomPolygonCache = [
     [-5.0, -8.1],
     [-1.22, -8.1],
     [-1.22, -10.2],
@@ -386,6 +389,7 @@ export function getRoomPolygon() {
     [SCRIPTORIUM.portal.outerX, SCRIPTORIUM.portal.centerZ - SCRIPTORIUM.portal.halfWidth],
     [-5.0, SCRIPTORIUM.portal.centerZ - SCRIPTORIUM.portal.halfWidth],
   ];
+  return _roomPolygonCache;
 }
 
 /**

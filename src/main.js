@@ -511,15 +511,43 @@ function boot() {
     if (playing && !activeLore && !dialogue.open && nearestTarget) activateNearest();
   });
 
-  // Do not uncover a blank canvas if the first shader/texture load is slow.
+  // Wait for textures & materials before rendering heavy frames (avoids starving
+  // the GPU/main thread with repeated full-scene renders during initial load).
   let sceneReady = false;
   let firstFrame = false;
+  let bootFrames = 0;
+  let lastBootText = '';
+  const loadingTextEl = document.querySelector('#loading .loading-text');
   scene.executeWhenReady(() => { sceneReady = true; });
+  const initialTexTotal = Math.max(1, scene.textures.length);
 
   let lastTime = performance.now();
   let lastZone = '';
 
   function renderFrame() {
+    if (!firstFrame) {
+      let texReady = 0;
+      const texList = scene.textures;
+      for (let i = 0; i < texList.length; i++) {
+        if (texList[i].isReady() || texList[i].loadingError) texReady++;
+      }
+      const total = Math.max(initialTexTotal, texList.length);
+      if (loadingTextEl && !sceneReady) {
+        const pct = Math.min(99, Math.round((texReady / total) * 100));
+        const msg = texReady < total
+          ? `ВОЗВОДИМ СВОДЫ · ${pct}%`
+          : 'ПРОГРЕВАЕМ СВОДЫ...';
+        if (msg !== lastBootText) {
+          lastBootText = msg;
+          loadingTextEl.textContent = msg;
+        }
+      }
+      // Do not block the browser with back-to-back full renders while assets are still loading.
+      if (!sceneReady && texReady < total) return;
+      if (!sceneReady && !scene.isReady()) return;
+      sceneReady = true;
+    }
+
     const now = performance.now();
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
     lastTime = now;
@@ -585,9 +613,15 @@ function boot() {
     if (playing && !activeLore && !devCamera.active) {
       world.stepPortalCrossing(dt, controller, camera, audio, showToast);
     }
-    world.syncFloorReflection(camera);
+    // Defer the planar floor mirror pass until frame 2 so the first frame uncovers promptly.
+    if (bootFrames > 0) world.syncFloorReflection(camera);
+    else {
+      const mIdx = scene.customRenderTargets.indexOf(world.matLib.mirror);
+      if (mIdx >= 0) scene.customRenderTargets.splice(mIdx, 1);
+    }
     world.syncPortalWindow(t, camera);
     scene.render();
+    bootFrames++;
     if (sceneReady && !firstFrame) {
       firstFrame = true;
       window.castleBootReady();

@@ -594,7 +594,7 @@ function addTorusRing(buf, radius, tube, sides = 40, tubeSides = 8) {
   }
 }
 
-export function buildAstralSea(scene, necroMats) {
+export function buildAstralSea(scene, necroMats, sharedTex = null) {
   registerAstralShaders();
   const rng = createRng(9041);
   const { CENTER_X: CX, CENTER_Z: CZ, SEA_Y, ISLANDS: ISL, BRIDGES, RETURN_PORTAL: RP } = ASTRAL;
@@ -735,9 +735,12 @@ export function buildAstralSea(scene, necroMats) {
 
   // 4. Exact twin of the Lower Necropolis Star Portal (same carved frame, glyphs, wrought iron,
   // bronze keystone & dais — open back so the endless horizon & sea show right behind it!).
-  const makeTwinMat = (name, url, repeat, tintHex, glowHex, glowAmt) => {
-    const t = new Texture(url, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
-    t.wrapU = t.wrapV = repeat ? Texture.WRAP_ADDRESSMODE : Texture.CLAMP_ADDRESSMODE;
+  const makeTwinMat = (name, url, repeat, tintHex, glowHex, glowAmt, texKey) => {
+    const t = sharedTex?.[texKey] ?? (() => {
+      const nt = new Texture(url, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
+      nt.wrapU = nt.wrapV = repeat ? Texture.WRAP_ADDRESSMODE : Texture.CLAMP_ADDRESSMODE;
+      return nt;
+    })();
     const m = new ShaderMaterial(name, scene, { vertex: 'astralSolid', fragment: 'astralSolid' }, {
       attributes: ['position', 'normal', 'uv'],
       uniforms: ['world', 'viewProjection', 'uTint', 'uGlowTint', 'uGlowAmt', 'uTime', 'uCameraPos'],
@@ -751,11 +754,11 @@ export function buildAstralSea(scene, necroMats) {
     return m;
   };
   const twinMats = {
-    necroPortalFrame: makeTwinMat('mat_astralTwinFrame', './textures/necro_portal_frame.jpg', true, '#c2cdd8', '#42b8cc', 0.25),
-    necroPortalGlyphs: makeTwinMat('mat_astralTwinGlyphs', './textures/necro_portal_glyphs.jpg', false, '#cbd6e2', '#52d6e4', 0.35),
-    necroWroughtIron: makeTwinMat('mat_astralTwinIron', './textures/necro_wrought_iron.jpg', true, '#8c96a4', '#4690a8', 0.14),
-    necroBell: makeTwinMat('mat_astralTwinBronze', './textures/necropolis_bell.jpg', true, '#e8c48c', '#c89a56', 0.18),
-    necroSlate: makeTwinMat('mat_astralTwinSlate', './textures/necropolis_paving.jpg', true, '#aeb8c6', '#3ca0b8', 0.18),
+    necroPortalFrame: makeTwinMat('mat_astralTwinFrame', './textures/necro_portal_frame.jpg', true, '#c2cdd8', '#42b8cc', 0.25, 'necroPortalFrame'),
+    necroPortalGlyphs: makeTwinMat('mat_astralTwinGlyphs', './textures/necro_portal_glyphs.jpg', false, '#cbd6e2', '#52d6e4', 0.35, 'necroPortalGlyphs'),
+    necroWroughtIron: makeTwinMat('mat_astralTwinIron', './textures/necro_wrought_iron.jpg', true, '#8c96a4', '#4690a8', 0.14, 'necroWroughtIron'),
+    necroBell: makeTwinMat('mat_astralTwinBronze', './textures/necropolis_bell.jpg', true, '#e8c48c', '#c89a56', 0.18, 'necroBell'),
+    necroSlate: makeTwinMat('mat_astralTwinSlate', './textures/necropolis_paving.jpg', true, '#aeb8c6', '#3ca0b8', 0.18, 'necroSlate'),
   };
   const returnVeilMat = new ShaderMaterial('mat_astralReturnVeil', scene, 'necroWater', {
     attributes: ['position', 'uv'],

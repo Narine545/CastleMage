@@ -264,7 +264,7 @@ function addLanternPost(ironBuf, glowBuf, x, z) {
   ironBuf.addBox(x + 0.36, y + 1.80, z, 0.16, 0.035, 0.16, 0, 1.0, 0.0);
 }
 
-export function buildForest(scene) {
+export function buildForest(scene, sharedTex = null) {
   registerForestShaders();
   const rng = createRng(7331);
   const { CENTER_X: CX, CENTER_Z: CZ, CLEARINGS: CL, PATHS, SPRING_POOL: SP, RETURN_PORTAL: RP } = FOREST;
@@ -274,10 +274,16 @@ export function buildForest(scene) {
   groundTex.wrapU = groundTex.wrapV = Texture.WRAP_ADDRESSMODE;
   const barkTex = new Texture('./textures/forest_bark.jpg', scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
   barkTex.wrapU = barkTex.wrapV = Texture.WRAP_ADDRESSMODE;
-  const mossTex = new Texture('./textures/necro_grave_moss.jpg', scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
-  mossTex.wrapU = mossTex.wrapV = Texture.WRAP_ADDRESSMODE;
-  const stoneTex = new Texture('./textures/necropolis_paving.jpg', scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
-  stoneTex.wrapU = stoneTex.wrapV = Texture.WRAP_ADDRESSMODE;
+  const mossTex = sharedTex?.necroGraveMoss ?? (() => {
+    const t = new Texture('./textures/necro_grave_moss.jpg', scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
+    t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE;
+    return t;
+  })();
+  const stoneTex = sharedTex?.necroSlate ?? (() => {
+    const t = new Texture('./textures/necropolis_paving.jpg', scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
+    t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE;
+    return t;
+  })();
 
   const makeSolid = (name, tex, tint, tile = 1.0, emissive = '#000000') => {
     const m = new ShaderMaterial(name, scene, { vertex: 'forestSolid', fragment: 'forestSolid' }, {
@@ -517,17 +523,20 @@ export function buildForest(scene) {
   }
 
   // 5. Exact twin Star Portal in the Gate Clearing (emerald-moonlit starry veil, NO rear stele!)
-  const makeTwinMat = (name, url, repeat, tintHex) => {
-    const t = new Texture(url, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
-    t.wrapU = t.wrapV = repeat ? Texture.WRAP_ADDRESSMODE : Texture.CLAMP_ADDRESSMODE;
+  const makeTwinMat = (name, url, repeat, tintHex, texKey) => {
+    const t = sharedTex?.[texKey] ?? (() => {
+      const nt = new Texture(url, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
+      nt.wrapU = nt.wrapV = repeat ? Texture.WRAP_ADDRESSMODE : Texture.CLAMP_ADDRESSMODE;
+      return nt;
+    })();
     return makeSolid(name, t, tintHex, 1.0);
   };
   const twinMats = {
-    necroPortalFrame: makeTwinMat('mat_forestTwinFrame', './textures/necro_portal_frame.jpg', true, '#b6c6c4'),
-    necroPortalGlyphs: makeTwinMat('mat_forestTwinGlyphs', './textures/necro_portal_glyphs.jpg', false, '#bed0cb'),
-    necroWroughtIron: makeTwinMat('mat_forestTwinIron', './textures/necro_wrought_iron.jpg', true, '#848e8e'),
-    necroBell: makeTwinMat('mat_forestTwinBronze', './textures/necropolis_bell.jpg', true, '#e0ba82'),
-    necroSlate: makeTwinMat('mat_forestTwinSlate', './textures/necropolis_paving.jpg', true, '#a4b2b0'),
+    necroPortalFrame: makeTwinMat('mat_forestTwinFrame', './textures/necro_portal_frame.jpg', true, '#b6c6c4', 'necroPortalFrame'),
+    necroPortalGlyphs: makeTwinMat('mat_forestTwinGlyphs', './textures/necro_portal_glyphs.jpg', false, '#bed0cb', 'necroPortalGlyphs'),
+    necroWroughtIron: makeTwinMat('mat_forestTwinIron', './textures/necro_wrought_iron.jpg', true, '#848e8e', 'necroWroughtIron'),
+    necroBell: makeTwinMat('mat_forestTwinBronze', './textures/necropolis_bell.jpg', true, '#e0ba82', 'necroBell'),
+    necroSlate: makeTwinMat('mat_forestTwinSlate', './textures/necropolis_paving.jpg', true, '#a4b2b0', 'necroSlate'),
   };
   const forestVeilMat = new ShaderMaterial('mat_forestReturnVeil', scene, 'necroWater', {
     attributes: ['position', 'uv'],
