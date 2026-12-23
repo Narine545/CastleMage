@@ -105,7 +105,7 @@ export function groundRoot(b, x, y0, z, a, start, len, r0, rng, { sides = 5, seg
  * Fluted trunk with a flared, lobed foot aligned to its surface roots.
  * `carve(angle, h)` returns a radius multiplier (used for the Elder hollow).
  */
-export function trunk(b, { x, y, z, R, H, sides, heights, lobes = [], lobeAmp = 0.7, flare = 0.55, bend = [0, 0], twist = 0, uRep, broken = null, carve = null, aoFn = null, mossFn = null, angles = null }) {
+export function trunk(b, { x, y, z, R, H, sides, heights, lobes = [], lobeAmp = 0.7, flare = 0.55, bend = [0, 0], twist = 0, uRep, broken = null, carve = null, aoFn = null, mossFn = null, uFn = null, shadeFn = null, angles = null }) {
   const base = b.n, S = sides, st = S + 1;
   const radius = (a, h) => {
     const t = clamp01(h / H);
@@ -127,8 +127,8 @@ export function trunk(b, { x, y, z, R, H, sides, heights, lobes = [], lobeAmp = 
       const aa = a + twist * h, [cx, cz] = centre(h), r = radius(a, h);
       const da = (radius(a + 0.12, h) - radius(a - 0.12, h)) / 0.24, dh = (radius(a, h + 0.15) - radius(a, h - 0.15)) / 0.3;
       const c = Math.cos(aa), sn = Math.sin(aa);
-      b.v(cx + c * r, y + h, cz + sn * r, c * r + sn * da, -dh * r, sn * r - c * da, (s / S) * uRep, h / 1.55 + 0.16 * Math.sin(a + 0.7),
-        aoFn ? aoFn(a, h) : 0.48 + 0.52 * smooth(0, 1.6, h), 0, mossFn ? mossFn(a, h) : 0);
+      b.v(cx + c * r, y + h, cz + sn * r, c * r + sn * da, -dh * r, sn * r - c * da, (s / S) * uRep + (uFn ? uFn(a, h) : 0), h / 1.55 + 0.16 * Math.sin(a + 0.7),
+        aoFn ? aoFn(a, h) : 0.48 + 0.52 * smooth(0, 1.6, h), 0, mossFn ? mossFn(a, h) : 0, shadeFn ? shadeFn(a, h) : 1);
     }
   });
   for (let i = 0; i < heights.length - 1; i++) for (let s = 0; s < S; s++) {

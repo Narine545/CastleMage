@@ -5,12 +5,20 @@ import { addFlameCross } from './buildLightingProps.js';
 /** Camera-space prop; its light stays at the player so the viewmodel never
  * moves the gameplay light source through a wall when inspecting a corner. */
 export function buildPlayerTorch(scene,camera,mats) {
+  // Drawn over everything, but without wiping the scene depth first: the fog of the Бор is marched
+  // against that depth afterwards. The torch gets the nearest 2% of the depth range instead.
+  const GROUP=2,gl=scene.getEngine()._gl;
+  if(gl?.depthRange) {
+    scene.setRenderingAutoClearDepthStencil(GROUP,false);
+    scene.onBeforeRenderingGroupObservable.add(()=>gl.depthRange(0,.02),1<<GROUP);
+    scene.onAfterRenderingGroupObservable.add(()=>gl.depthRange(0,1),1<<GROUP);
+  }
   const root=new TransformNode('carried-torch',scene);
   root.parent=camera;
   function part(name,material,emit) {
     const g=new GeoBuilder(name,null); emit(g);
     const mesh=g.toMesh(scene,material);
-    mesh.parent=root;mesh.renderingGroupId=2;mesh.isPickable=false;
+    mesh.parent=root;mesh.renderingGroupId=GROUP;mesh.isPickable=false;
     return mesh;
   }
   part('torch-ashwood-handle',mats.cwOak,g=>{

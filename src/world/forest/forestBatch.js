@@ -17,7 +17,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 export class LightField {
-  constructor() { this.warm = []; this.fox = []; }
+  constructor() { this.warm = []; this.fox = []; this.lamps = []; }
   addWarm(x, y, z, radius = 9, power = 1) { this.warm.push([x, y, z, radius, power]); }
   addFox(x, y, z, radius = 4, power = 1) { this.fox.push([x, y, z, radius, power]); }
   static sum(list, x, y, z, nx, ny, nz, wrap) {
@@ -39,7 +39,10 @@ export class Batch {
     this.pos = new Float32Array(3072); this.nor = new Float32Array(3072); this.uv = new Float32Array(2048);
     this.col = new Uint8Array(4096); this.aux = new Uint8Array(4096); this.idx = new Uint32Array(6144);
     this.tint = [1, 1, 1]; this.moss = 0; this.ao = 1; this.sway = 0; this.fox = 0; this.warm = 0;
+    this.pivots = null;   // [first vertex, x, y, z] runs of hanging things
   }
+  /** Everything emitted from here on swings about this point (materials with a `pivot` attribute). */
+  hang(x, y, z) { (this.pivots ??= []).push([this.n, x, y, z]); return this; }
   set(o) { Object.assign(this, { tint: [1, 1, 1], moss: 0, ao: 1, sway: 0, fox: 0, warm: 0 }, o); return this; }
   v(x, y, z, nx, ny, nz, u, v, ao = this.ao, sway = this.sway, moss = this.moss, shade = 1) {
     const i = this.n++;
@@ -220,6 +223,11 @@ export class Batch {
     f(VertexBuffer.UVKind, this.uv.slice(0, n * 2), 2);
     b(VertexBuffer.ColorKind, this.col.slice(0, n * 4));
     b('aux', this.aux.slice(0, n * 4));
+    if (this.pivots) {
+      const data = new Float32Array(n * 3);
+      this.pivots.forEach(([from, x, y, z], k) => { for (let i = from; i < (this.pivots[k + 1]?.[0] ?? n); i++) { data[i * 3] = x; data[i * 3 + 1] = y; data[i * 3 + 2] = z; } });
+      f('pivot', data, 3);
+    }
     mesh.setIndices(n < 65536 ? new Uint16Array(this.idx.subarray(0, this.m)) : this.idx.slice(0, this.m), n);
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const v = this.pos[i * 3 + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }

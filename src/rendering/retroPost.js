@@ -20,6 +20,7 @@ function registerPostShader() {
     uniform float uScanlines;
     uniform float uBloom;
     uniform float uFxaa;
+    uniform float uCalm;
     uniform float uTime;
     uniform sampler2D uAir;
     uniform sampler2D uAirDepth;
@@ -103,7 +104,11 @@ function registerPostShader() {
         texture2D(textureSampler, uv + dir *  0.5).rgb
       );
       float lB = rgbLuma(rgbB);
-      return (lB < lMin || lB > lMax) ? rgbA : rgbB;
+      vec3 res = (lB < lMin || lB > lMax) ? rgbA : rgbB;
+      // Out in the Бор thousands of blades are thinner than a pixel. A lone pixel that stands apart from
+      // all four neighbours is a sparkle, not a detail: lean it towards them. Straight edges stay below the ramp.
+      float lone = clamp(abs(0.25 * (lNW + lNE + lSW + lSE) - lM) / range * 1.6 - 0.6, 0.0, 1.0);
+      return mix(res, 0.25 * (rgbNW + rgbNE + rgbSW + rgbSE), lone * 0.55 * uCalm);
     }
 
     void main() {
@@ -228,7 +233,7 @@ export class RetroPipeline {
     const pp = new PostProcess(
       'psxFinal',
       'psxFinal',
-      ['uVirtualRes', 'uColorSteps', 'uDither', 'uScanlines', 'uBloom', 'uFxaa', 'uTime', 'uAirOn', 'uAirRes', 'uAirClip'],
+      ['uVirtualRes', 'uColorSteps', 'uDither', 'uScanlines', 'uBloom', 'uFxaa', 'uCalm', 'uTime', 'uAirOn', 'uAirRes', 'uAirClip'],
       ['uAir', 'uAirDepth'],
       ratio,
       this.camera,
@@ -243,6 +248,7 @@ export class RetroPipeline {
     pp.onApply = (effect) => {
       const air = this._airOn > 0 ? this.air : null;
       effect.setFloat('uAirOn', this._airOn);
+      effect.setFloat('uCalm', this.air ? this.air.strength : 0);
       if (air) {
         effect.setTexture('uAir', air.texture);
         effect._bindTexture('uAirDepth', pp.inputTexture._depthStencilTexture);

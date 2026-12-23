@@ -7,6 +7,8 @@ import {
 } from '../src/world/forestState.js';
 import { DungeonSynthAudio } from '../src/audio/dungeonSynth.js';
 import { LORE_ENTRIES } from '../src/config.js';
+import { Batch } from '../src/world/forest/forestBatch.js';
+import { carveIdol, hangTowel } from '../src/world/forest/forestIdol.js';
 
 const [OX, OZ] = [-260, -260];
 const freeSpot = (x, z) => { const [rx, rz] = resolveForestMove(x, z); return Math.hypot(rx - x, rz - z) < 1e-6; };
@@ -99,4 +101,26 @@ test('the forest has its own soundscape without castle rooms bleeding in', () =>
 
 test('forest lore covers four distinct places', () => {
   assert.deepEqual(LORE_ENTRIES.filter((e) => e.id.startsWith('forest_')).map((e) => e.id).sort(), ['forest_chapel', 'forest_menhirs', 'forest_shrine', 'forest_tree']);
+});
+
+test('carved idol is a clean, affordable solid that raises both hands', () => {
+  const cut = (coarse) => { const b = new Batch(); const idol = carveIdol(b, { x: 0, y: 0, z: 0, yaw: Math.PI, coarse }); return { b, idol }; };
+  const { b, idol } = cut(1), far = cut(2.3).b;
+  assert.ok(b.m / 3 < 82000 && far.m < b.m * 0.3, `near ${b.m / 3}, far ${far.m / 3} triangles`);
+  // Babylon front faces must follow the shading normals: anything else reads as a hole in the wood.
+  let turned = 0, area = 0;
+  for (let i = 0; i < b.m; i += 3) {
+    const [p, q, r] = [0, 1, 2].map((k) => b.idx[i + k]), P = (v, k) => b.pos[v * 3 + k], N = (v, k) => b.nor[v * 3 + k];
+    const u = [0, 1, 2].map((k) => P(r, k) - P(p, k)), w = [0, 1, 2].map((k) => P(q, k) - P(p, k));
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n);
+    assert.ok(Number.isFinite(l)); area += l;
+    if (n.reduce((s, c, k) => s + c * (N(p, k) + N(q, k) + N(r, k)), 0) < 0) turned += l;
+  }
+  assert.ok(turned / area < 0.01, `${(turned / area * 100).toFixed(2)}% of the surface faces inwards`);
+  // He looks towards -x here, so his hands are apart along z and above the brow.
+  const hand = (s) => { let top = -9; for (let i = 0; i < b.n; i++) if (b.pos[i * 3 + 2] * s > 0.27 && b.pos[i * 3 + 2] * s < 0.42) top = Math.max(top, b.pos[i * 3 + 1]); return top; };
+  assert.ok(hand(1) > 1.3 && hand(-1) > 1.3);
+  assert.ok(idol.heart[0] < -0.05);
+  const towel = new Batch(); hangTowel({ idol: new Batch(), towel }, idol.point);
+  assert.ok(towel.m > 0 && towel.pos.subarray(0, towel.n * 3).every(Number.isFinite));
 });

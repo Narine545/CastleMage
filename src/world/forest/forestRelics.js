@@ -2,28 +2,9 @@
 // the hanging lanterns. Both are closed solids, so nothing vanishes with the point of view.
 import { getForestSoilHeight } from '../forestState.js';
 import { hanging } from './forestFlora.js';
+import { ball, curve, egg, emitSculpt, len3, lerp, polygonise, rod, smax, smin, smooth } from './sculpt.js';
 
 const PI = Math.PI, TAU = PI * 2;
-const lerp = (a, b, t) => a + (b - a) * t;
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const smooth = (a, b, v) => { const u = clamp((v - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
-
-// ---------------------------------------------------------------- distance-field sculpting
-const len3 = (x, y, z = 0) => Math.sqrt(x * x + y * y + z * z);   // Math.hypot is an order of magnitude slower here
-const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
-const smax = (a, b, k) => -smin(-a, -b, k);
-// Scalar arguments on purpose: these run a few hundred thousand times while the forest is built.
-const ball = (x, y, z, cx, cy, cz, r) => len3(x - cx, y - cy, z - cz) - r;
-const egg = (x, y, z, cx, cy, cz, rx, ry, rz) => {
-  const px = (x - cx) / rx, py = (y - cy) / ry, pz = (z - cz) / rz, k0 = len3(px, py, pz), k1 = len3(px / rx, py / ry, pz / rz);
-  return k1 < 1e-6 ? -Math.min(rx, ry, rz) : k0 * (k0 - 1) / k1;
-};
-/** Tapered rod from a to b. */
-const rod = (x, y, z, ax, ay, az, bx, by, bz, ra, rb) => {
-  const ex = bx - ax, ey = by - ay, ez = bz - az, px = x - ax, py = y - ay, pz = z - az;
-  const t = clamp((px * ex + py * ey + pz * ez) / (ex * ex + ey * ey + ez * ez), 0, 1);
-  return len3(px - ex * t, py - ey * t, pz - ez * t) - ra - (rb - ra) * t;
-};
 
 /** Stag skull without the lower jaw, in skull lengths: +z muzzle, +y crown. Mirrored in x. */
 function skullField(sx, y, z) {
@@ -58,46 +39,6 @@ function skullField(sx, y, z) {
   return d;
 }
 
-/** Naive surface nets: one vertex per crossing cell, shaded with the field gradient. */
-function polygonise(field, lo, hi, step) {
-  const N = [0, 1, 2].map((k) => Math.ceil((hi[k] - lo[k]) / step) + 1), [nx, ny, nz] = N, id = (i, j, k) => (k * ny + j) * nx + i;
-  const F = new Float32Array(nx * ny * nz), cell = new Int32Array(nx * ny * nz).fill(-1), P = [], quads = [];
-  // Probe the middle of every 4-cube first: most of the volume is far from the surface.
-  for (let k = 0; k < nz; k += 4) for (let j = 0; j < ny; j += 4) for (let i = 0; i < nx; i += 4) {
-    const d = field(lo[0] + (i + 1.5) * step, lo[1] + (j + 1.5) * step, lo[2] + (k + 1.5) * step), far = Math.abs(d) > step * 6;
-    for (let c = k; c < Math.min(nz, k + 4); c++) for (let b = j; b < Math.min(ny, j + 4); b++) for (let a = i; a < Math.min(nx, i + 4); a++) F[id(a, b, c)] = far ? d : field(lo[0] + a * step, lo[1] + b * step, lo[2] + c * step);
-  }
-  const corner = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]], edge = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
-  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-    const v = corner.map(([a, b, c]) => F[id(i + a, j + b, k + c)]); let n = 0, s = [0, 0, 0];
-    if (v.every((q) => q > 0) || v.every((q) => q <= 0)) continue;
-    for (const [a, b] of edge) if ((v[a] > 0) !== (v[b] > 0)) { const t = v[a] / (v[a] - v[b]); for (let q = 0; q < 3; q++) s[q] += lerp(corner[a][q], corner[b][q], t); n++; }
-    cell[id(i, j, k)] = P.length; P.push([lo[0] + (i + s[0] / n) * step, lo[1] + (j + s[1] / n) * step, lo[2] + (k + s[2] / n) * step]);
-  }
-  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
-    const a = F[id(i, j, k)] > 0;
-    if (a !== F[id(i + 1, j, k)] > 0) quads.push([id(i, j - 1, k - 1), id(i, j, k - 1), id(i, j, k), id(i, j - 1, k)].map((q) => cell[q]));
-    if (a !== F[id(i, j + 1, k)] > 0) quads.push([id(i - 1, j, k - 1), id(i, j, k - 1), id(i, j, k), id(i - 1, j, k)].map((q) => cell[q]));
-    if (a !== F[id(i, j, k + 1)] > 0) quads.push([id(i - 1, j - 1, k), id(i, j - 1, k), id(i, j, k), id(i - 1, j, k)].map((q) => cell[q]));
-  }
-  const e = step * 0.6, G = P.map(([x, y, z]) => {
-    const g = [field(x + e, y, z) - field(x - e, y, z), field(x, y + e, z) - field(x, y - e, z), field(x, y, z + e) - field(x, y, z - e)], l = Math.hypot(...g) || 1;
-    return g.map((c) => c / l);
-  });
-  return { P, G, quads };
-}
-
-/** Catmull-Rom through sparse authored points. */
-function curve(pts, sub = 4) {
-  const out = [];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[Math.max(0, i - 1)], b = pts[i], c = pts[i + 1], d = pts[Math.min(pts.length - 1, i + 2)];
-    for (let s = 0; s < sub; s++) { const t = s / sub; out.push([0, 1, 2].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t))); }
-  }
-  out.push(pts[pts.length - 1]);
-  return out;
-}
-
 /**
  * Stag skull resting on its teeth. `yaw` is the muzzle heading, `pitch` tips the muzzle down,
  * `size` is the skull length in metres. The right antler is whole, the left one snapped short.
@@ -109,26 +50,12 @@ export function stagSkull(b, { x, y, z, yaw, pitch = 0.06, roll = 0, size = 0.44
     return [cy * bz - sy * ax, by, sy * bz + cy * ax];
   };
   const put = (p) => { const r = rot(p); return [x + r[0] * size, y + r[1] * size, z + r[2] * size]; };
-  const { P, G, quads } = polygonise(skullField, [-0.24, -0.05, -0.42], [0.24, 0.44, 0.74], 0.0155);
-  const base = b.n;
+  const net = polygonise(skullField, [-0.24, -0.05, -0.42], [0.24, 0.44, 0.74], 0.0155);
   b.set({});
-  P.forEach((p, i) => {
-    const g = G[i], reach = (d) => clamp(skullField(p[0] + g[0] * d, p[1] + g[1] * d, p[2] + g[2] * d) / d, 0, 1);
-    const ao = clamp(0.22 + 0.42 * reach(0.03) + 0.40 * reach(0.09), 0, 1), stain = smooth(0.95, 0.45, ao), low = smooth(0.09, 0.0, p[1]);
-    const pale = 0.90 - 0.34 * stain;
-    b.tint = [pale, pale * (0.965 - 0.10 * stain), pale * (0.88 - 0.24 * stain)];
-    const a = Math.atan2(p[0], p[1] - 0.14);
-    b.v(...put(p), ...rot(g), a * 0.32 + 0.5, p[2] * 1.15, ao, 0, 0.16 * low);
-  });
-  // Babylon front faces: (c - a) x (b - a) follows the outward normal.
-  for (const [i, j, k, l] of quads) {
-    if (i < 0 || j < 0 || k < 0 || l < 0) continue;
-    const A = P[i], B = P[j], C = P[k], u = C.map((v, q) => v - A[q]), w = B.map((v, q) => v - A[q]), g = G[i].map((v, q) => v + G[k][q]);
-    const s = (u[1] * w[2] - u[2] * w[1]) * g[0] + (u[2] * w[0] - u[0] * w[2]) * g[1] + (u[0] * w[1] - u[1] * w[0]) * g[2];
-    const [e, f, m, n] = [i, j, k, l].map((q) => q + base);
-    // `put` is a proper rotation in (x, y, z) up to one mirrored axis, so the test is flipped below.
-    if (s < 0) { b.t(e, f, m); b.t(e, m, n); } else { b.t(e, m, f); b.t(e, n, m); }
-  }
+  emitSculpt(b, net, skullField, put, rot, (p, ao) => {
+    const stain = smooth(0.95, 0.45, ao), low = smooth(0.09, 0.0, p[1]), pale = 0.90 - 0.34 * stain;
+    return { tint: [pale, pale * (0.965 - 0.10 * stain), pale * (0.88 - 0.24 * stain)], uv: [Math.atan2(p[0], p[1] - 0.14) * 0.32 + 0.5, p[2] * 1.15], moss: 0.16 * low };
+  }, { near: 0.03, far: 0.09 });
 
   const antler = (side, pts, radii, { snapped = false, knots = 3 } = {}) => {
     const path = curve(pts.map((p) => [p[0] * side, p[1], p[2]])), n = path.length - 1, rad = path.map((_, i) => { const u = i / n * (radii.length - 1), k = Math.min(radii.length - 2, u | 0); return lerp(radii[k], radii[k + 1], u - k) * size; });
@@ -163,7 +90,7 @@ export function stagSkull(b, { x, y, z, yaw, pitch = 0.06, roll = 0, size = 0.44
 // ---------------------------------------------------------------- lanterns
 /** Shepherd's crook with a chained, glazed hexagonal lantern. */
 export function lanternPost(B, glows, lights, p, rng, candle) {
-  const y = getForestSoilHeight(p.x, p.z) - 0.08, ax = Math.cos(p.yaw), az = Math.sin(p.yaw), I = B.iron;
+  const y = getForestSoilHeight(p.x, p.z) - 0.08, ax = Math.cos(p.yaw), az = Math.sin(p.yaw); let I = B.iron;
   const tilt = (rng() - 0.5) * 0.10, P = (r, h) => [p.x + ax * r + az * tilt * h, y + h, p.z + az * r - ax * tilt * h];
   B.stone.set({ tint: [0.7, 0.72, 0.72], moss: 0.75 });
   B.stone.lathe(p.x, y - 0.1, p.z, [[0.30, 0], [0.26, 0.20], [0.15, 0.27], [0.0001, 0.28]], 6, { rot: p.yaw });
@@ -176,7 +103,11 @@ export function lanternPost(B, glows, lights, p, rng, candle) {
   for (const h of [0.55, 1.45, 2.05]) I.lathe(...P(0, h), [[0.030, -0.035], [0.056, -0.014], [0.056, 0.014], [0.030, 0.035]], 8);
 
   // Everything below hangs plumb from the bottom of the hook.
+  // It is emitted into its own batches with the hook as pivot: the wind swings chain, cage, glass and flame as one.
   const [lx, hookY, lz] = P(0.68, 2.545 + 0.012), rx = -az, rz = ax;
+  I = B.lamp.hang(lx, hookY, lz); const wax = B.lampWax.hang(lx, hookY, lz), g = B.pane.hang(lx, hookY, lz);
+  const flames = { push: (f) => glows.push({ ...f, kind: f.kind + 0.25, a: hookY - f.y }) }, held = { ...B, wax };
+  I.set(iron);
   const ring = (cy, r, h, edge, w) => { const pts = []; for (let i = 0; i <= 12; i++) { const a = i / 12 * TAU, c = Math.cos(a) * r, s = Math.sin(a) * h; pts.push([lx + (edge ? ax : rx) * c, cy + s, lz + (edge ? az : rz) * c]); } I.tube(pts, pts.map(() => w), { sides: 5, u: 1, v: 0.2 }); };
   ring(hookY - 0.030, 0.024, 0.036, false, 0.0065); ring(hookY - 0.086, 0.017, 0.034, true, 0.0055); ring(hookY - 0.142, 0.026, 0.036, false, 0.0065);
   const top = hookY - 0.168, R = 0.142, H = 0.35, roof = top - 0.150, floor = roof - H, rot = p.yaw + 0.3, hex = (i, r) => [Math.cos(rot + i / 6 * TAU) * r, Math.sin(rot + i / 6 * TAU) * r];
@@ -199,7 +130,7 @@ export function lanternPost(B, glows, lights, p, rng, candle) {
     // Scrolled drop under the eave.
     const [e, f] = hex(i, R * 1.26); I.lathe(lx + e, roof - 0.034, lz + f, [[0.0001, 0], [0.008, 0.008], [0.005, 0.024], [0.0001, 0.026]], 5);
   }
-  const g = B.pane, pane = (i, pts) => {
+  const pane = (i, pts) => {
     const [a, b] = hex(i, R * 0.985), [c, d] = hex(i + 1, R * 0.985), q = (u, v) => [lx + lerp(a, c, u), lerp(floor + 0.008, roof - 0.010, v), lz + lerp(b, d, u)], n = [a + c, 0, b + d], o = g.n;
     for (const [u, v] of pts) g.v(...q(u, v), ...n, u, v);
     for (let k = 1; k < pts.length - 1; k++) g.t(o, o + k, o + k + 1);
@@ -208,14 +139,15 @@ export function lanternPost(B, glows, lights, p, rng, candle) {
   const full = [[0, 0], [1, 0], [1, 1], [0, 1]], shards = [[[0, 0], [1, 0], [1, 0.34], [0.55, 0.22], [0.2, 0.52], [0, 0.44]], [[0, 1], [0, 0.62], [0.34, 0.8], [1, 0.71], [1, 1]]];
   for (let i = 0; i < 6; i++) { if (p.lit || i % 3) pane(i, full); else if (i === 0) for (const s of shards) pane(i, s); }
   if (p.lit) {
-    candle(B, glows, lights, lx, floor + 0.006, lz, 0.135, { r: 0.034 });
+    candle(held, flames, lights, lx, floor + 0.006, lz, 0.135, { r: 0.034 });
     // Old wax slumped around the stub.
-    B.wax.set({ tint: [1.5, 1.3, 0.96], warm: 0.42 }); B.wax.lathe(lx + 0.012, floor + 0.004, lz - 0.008, [[0.066, 0], [0.060, 0.010], [0.040, 0.018], [0.0001, 0.020]], 8, { sz: 0.8 }); B.wax.set({});
-    glows.push({ x: lx, y: floor + 0.19, z: lz, size: 1.25, kind: 1, c: [0.42, 0.185, 0.055] });
+    wax.set({ tint: [1.5, 1.3, 0.96], warm: 0.42 }); wax.lathe(lx + 0.012, floor + 0.004, lz - 0.008, [[0.066, 0], [0.060, 0.010], [0.040, 0.018], [0.0001, 0.020]], 8, { sz: 0.8 }); wax.set({});
+    flames.push({ x: lx, y: floor + 0.19, z: lz, size: 1.25, kind: 1, c: [0.42, 0.185, 0.055] });
     lights.addWarm(lx, floor + 0.12, lz, 11.5, 1.05);
+    lights.lamps.push([lx, floor + 0.17, lz, rot]);
   } else {
-    // Cold lantern: burnt-down stub and a moth-grey beard of lichen on the tray.
-    candle(B, glows, lights, lx, floor + 0.006, lz, 0.035, { r: 0.036, lit: false });
-    hanging(B.lichen, [lx - R * ax, floor - 0.02, lz - R * az], [lx + R * ax, floor - 0.02, lz + R * az], 0.42, [0.2, 0.02, 0.45, 0.99], { tint: [0.6, 0.7, 0.64], sway: 0.05 });
+    // Cold lantern: a burnt-down stub, and a moth-grey beard of lichen on the crook above it.
+    candle(held, flames, lights, lx, floor + 0.006, lz, 0.035, { r: 0.036, lit: false });
+    hanging(B.lichen, P(0.14, 2.80), P(0.50, 2.87), 0.46, [0.2, 0.02, 0.45, 0.99], { tint: [0.6, 0.7, 0.64], sway: 0.05 });
   }
 }

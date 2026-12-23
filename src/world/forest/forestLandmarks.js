@@ -8,6 +8,7 @@ import {
   getForestSoilHeight, forestNoise,
 } from '../forestState.js';
 import { lanternPost, stagSkull } from './forestRelics.js';
+import { carveIdol, hangTowel } from './forestIdol.js';
 import { trunk, groundRoot, bough, hanging, bracket, boulder, mushroom, cards } from './forestFlora.js';
 
 const PI = Math.PI, TAU = PI * 2, soil = getForestSoilHeight;
@@ -27,7 +28,7 @@ const tilted = (yaw, a, b) => {
 };
 
 function candle(B, glows, lights, x, y, z, h, { r = 0.032, lit = true, power = 0 } = {}) {
-  B.wax.set({ tint: [1.7, 1.5, 1.12], warm: lit ? 0.5 : 0 });
+  B.wax.set({ tint: lit ? [1.45, 1.12, 0.72] : [1.5, 1.32, 1.02], warm: lit ? 0.30 : 0 });
   B.wax.lathe(x, y, z, [[r * 1.22, 0], [r * 1.12, 0.006], [r, 0.014], [r * 0.94, h - 0.012], [r * 0.80, h], [r * 0.42, h - 0.004], [0.0001, h - 0.010]], 8);
   B.wax.set({ tint: [0.10, 0.08, 0.07] }); B.wax.lathe(x + r * 0.1, y + h - 0.012, z, [[0.0032, 0], [0.0026, 0.026], [0.0001, 0.028]], 4);
   B.wax.set({});
@@ -233,7 +234,11 @@ function buildElder(B, cells, lights, glows, rng) {
   const tr = trunk(b, {
     x, y, z, R: R * 0.92, H, sides: S, heights, angles, lobes: ELDER.roots.map((r) => r.a), lobeAmp: 0.36, flare: 0.34, bend: [0.012, -0.008], uRep: 12, twist: 0.012,
     carve: (a, h) => 1 - 0.56 * hollow(a, h),
-    aoFn: (a, h) => (0.45 + 0.55 * smooth(0, 1.8, h)) * (1 - 0.62 * hollow(a, h)) * (h > 14 ? 0.75 : 1),
+    // The side walls of the hollow run inwards: let the bark run with them instead of stretching.
+    uFn: (a, h) => -0.56 * R * 0.92 * hollow(a, h) / 1.13 * Math.max(-1, Math.min(1, wrapPi(a - PI) / 0.20)),
+    // Generations of candles have blackened the inside.
+    shadeFn: (a, h) => 1 - 0.60 * smooth(0.04, 0.55, hollow(a, h)),
+    aoFn: (a, h) => (0.45 + 0.55 * smooth(0, 1.8, h)) * (1 - 0.78 * hollow(a, h)) * (h > 14 ? 0.75 : 1),
     mossFn: (a, h) => (0.9 * Math.exp(-Math.max(0, h) * 0.16) * (0.45 + 0.55 * Math.max(0, Math.cos(a - 5.0))) + 0.08) * (1 - hollow(a, h)),
   });
   b.set({ tint: [0.74, 0.70, 0.66], moss: 0.62 });
@@ -259,14 +264,20 @@ function buildElder(B, cells, lights, glows, rng) {
   B.stone.set({ tint: [0.92, 0.92, 0.92], moss: 0.35 });
   B.stone.box([hx + 0.10, hy + 0.10, z], [0.55, 0.16, 0.78], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], 1.2);
   B.stone.box([hx + 0.28, hy + 0.36, z], [0.30, 0.12, 0.52], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], 1.2);
-  // Three-faced idol carved from the same wood.
-  b.set({ tint: [0.86, 0.70, 0.54], warm: 0.05 });
-  b.lathe(hx + 0.32, hy + 0.48, z, [[0.17, 0], [0.18, 0.10], [0.13, 0.32], [0.16, 0.52], [0.15, 0.62], [0.075, 0.70], [0.115, 0.80], [0.13, 0.92], [0.09, 1.04], [0.02, 1.16]], 9, { u: 1, v: 0.9, sx: 0.8 });
-  for (const s of [-1, 1]) b.tube([[hx + 0.30, hy + 1.36, z + s * 0.07], [hx + 0.24, hy + 1.56, z + s * 0.22], [hx + 0.26, hy + 1.80, z + s * 0.24], [hx + 0.20, hy + 1.98, z + s * 0.36]], [0.028, 0.022, 0.016, 0.004], { sides: 4, u: 1, v: 0.8 });
-  for (const s of [-1, 1]) b.tube([[hx + 0.25, hy + 1.68, z + s * 0.24], [hx + 0.16, hy + 1.80, z + s * 0.14]], [0.014, 0.003], { sides: 3 });
+  // The old man of the wood, his robe rooted over the edge of the plinth.
+  const foot = { x: hx + 0.32, y: hy + 0.48, z, yaw: PI, size: 1.12 }, idol = carveIdol(B.idol, foot);
+  carveIdol(B.idolFar, { ...foot, coarse: 2.3 });
+  hangTowel(B, idol.point);
+  // Resin heart: the only thing in the shrine that glows by itself.
+  const [ex, ey, ez] = idol.heart;
+  B.wax.set({ tint: [1.7, 0.62, 0.10], warm: 0.62 }); B.wax.lathe(ex, ey - 0.034, ez, [[0.0001, 0], [0.017, 0.010], [0.027, 0.030], [0.021, 0.052], [0.0001, 0.070]], 10); B.wax.set({});
+  glows.push({ x: ex - 0.04, y: ey, z: ez, size: 0.26, kind: 1, c: [0.30, 0.105, 0.018] });
   for (const [dx, dz, h, base, lit] of [[-0.10, -0.58, 0.24, 0.26, 1], [-0.24, -0.38, 0.13, 0.26, 1], [-0.20, 0.52, 0.20, 0.26, 1], [-0.05, 0.66, 0.11, 0.26, 1], [0.12, -0.38, 0.17, 0.48, 1], [0.12, 0.38, 0.14, 0.48, 1], [-0.32, 0.20, 0.07, 0.26, 0]]) candle(B, glows, lights, hx + dx, hy + base, z + dz, h, { lit: !!lit });
-  glows.push({ x: hx - 0.05, y: hy + 1.0, z, size: 1.7, kind: 1, c: [0.30, 0.125, 0.035] });
-  lights.addWarm(hx - 0.75, hy + 0.95, z, 8.5, 0.56);
+  // The haze of the candles hangs behind the figure and lifts its outline off the dark wall.
+  glows.push({ x: hx + 0.62, y: hy + 1.25, z, size: 1.5, kind: 1, c: [0.26, 0.105, 0.028] });
+  lights.addWarm(hx - 0.75, hy + 0.95, z, 8.5, 0.34);
+  // Low candles rake the carving from below.
+  lights.addWarm(hx - 0.22, hy + 0.62, z - 0.50, 1.9, 0.34); lights.addWarm(hx - 0.16, hy + 0.58, z + 0.56, 1.8, 0.24);
   // Resin embers between the roots (the lore's three small lights).
   for (const a of [2.72, -2.80, 2.02]) { const q = 3.7, ex = x + Math.cos(a) * q, ez = z + Math.sin(a) * q, ey = soil(ex, ez); B.wax.set({ tint: [2, 1.0, 0.3], warm: 1 }); B.wax.lathe(ex, ey, ez, [[0.09, 0], [0.11, 0.05], [0.06, 0.13], [0.0001, 0.17]], 6); B.wax.set({}); glows.push({ x: ex, y: ey + 0.12, z: ez, size: 0.55, kind: 1, c: [0.42, 0.17, 0.035] }); lights.addWarm(ex, ey + 0.35, ez, 2.8, 0.6); }
   // Prayer ribbons on the lowest limbs and a rope belting the trunk.

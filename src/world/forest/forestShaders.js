@@ -33,10 +33,25 @@ const FOG = `
       return 1.0 - exp(-od);
     }
   `;
+/** Side of the static moon shadow map. */
+export const SHADOW_SIZE = 2048;
+/** Lit hanging lanterns that throw a cage shadow. */
+export const LAMPS = 8;
 const SHADOW_FETCH = `
     uniform sampler2D uShadow;
     float shadowDepth(vec2 uv) { return dot(texture2D(uShadow, uv), vec4(1.0, 1.0/255.0, 1.0/65025.0, 0.0)); }
     float shadowTap(vec3 sp, vec2 o) { return step(sp.z, shadowDepth(sp.xy + o)); }
+    // Tent filter with bilinear weights: 16 fetches, no visible texels and no screen-space grain,
+    // so a shadow edge neither shows squares nor crawls when the player moves.
+    float shadowSoft(vec3 sp) {
+      if (sp.x < 0.0 || sp.y < 0.0 || sp.x > 1.0 || sp.y > 1.0) return .35;
+      vec2 t = sp.xy * ${SHADOW_SIZE}.0 - .5, b = floor(t), f = t - b; float s = 0.0;
+      for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+        float wx = i == 0 ? 1.0 - f.x : i == 3 ? f.x : 1.0, wy = j == 0 ? 1.0 - f.y : j == 3 ? f.y : 1.0;
+        s += wx * wy * step(sp.z, shadowDepth((b + vec2(float(i), float(j)) - .5) / ${SHADOW_SIZE}.0));
+      }
+      return s / 9.0;
+    }
   `;
 const TORCH = `
     uniform vec4 uTorch;
@@ -142,34 +157,45 @@ export function registerForestShaders(moon) {
       return vec3(slow * .78 + quick, -(slow * slow) * .22 + quick * .5, slow * .5 - quick * .7) * sway;
     }
   `;
+  // A lantern is a pendulum about its hook: gusts push it downwind, then it swings back on its own beat.
+  // The phase drifts slowly over the ground, so the light pool below keeps step with its lamp.
+  const SWING = `
+    vec2 swingAt(vec2 p) {
+      float g = gustAt(p), ph = dot(p, vec2(.113, .087));
+      float a = sin(uTime * 3.9 + ph) * (.030 + .115 * g) + .060 * g, b = sin(uTime * 3.35 + ph * 1.7 + 1.1) * (.018 + .055 * g);
+      return vec2(.84, .54) * a + vec2(-.54, .84) * b;
+    }
+    vec3 swingTurn(vec3 r, vec2 s) {
+      vec3 w = vec3(-s.y, 0.0, s.x); float l = length(w); if (l < 1e-5) return r;
+      w /= l; float c = cos(l), q = sin(l);
+      return r * c + cross(w, r) * q + w * dot(w, r) * (1.0 - c);
+    }
+  `;
   // ---------------------------------------------------------------- solids
-  S.wbSolidVertexShader = `${COMMON}
+  const solidVertex = (swing) => `${COMMON}
+    ${swing ? 'attribute vec3 pivot;' : ''}
     attribute vec3 position; attribute vec3 normal; attribute vec2 uv; attribute vec4 color; attribute vec4 aux;
     uniform mat4 viewProjection; uniform mat4 uLightVP;
     varying vec3 vP; varying vec3 vN; varying vec2 vUV; varying vec4 vC; varying vec4 vA; varying vec3 vS;
-    ${WIND}
+    ${WIND} ${swing ? SWING : ''}
     void main() {
-      vec3 p = position;
+      vec3 p = position; vN = normal;
       if (aux.y > .003) p += windOffset(p, aux.y);
-      vP = p; vN = normal; vUV = uv; vC = color; vA = aux;
+      ${swing ? 'vec2 sw = swingAt(pivot.xz); p = pivot + swingTurn(p - pivot, sw); vN = swingTurn(normal, sw);' : ''}
+      vP = p; vUV = uv; vC = color; vA = aux;
       vec4 s = uLightVP * vec4(p + normal * .07, 1.0);
       vS = s.xyz;
       gl_Position = viewProjection * vec4(p, 1.0);
     }
   `;
+  S.wbSolidVertexShader = solidVertex(false);
+  S.wbLampVertexShader = solidVertex(true);
   S.wbSolidFragmentShader = `${COMMON}
     varying vec3 vP; varying vec3 vN; varying vec2 vUV; varying vec4 vC; varying vec4 vA; varying vec3 vS;
     uniform sampler2D uMap; uniform sampler2D uMoss;
     uniform vec4 uSurf;      // uv scale, gain, bump, gloss
     uniform float uFlick; uniform float uHush;
     ${FOG} ${SHADOW_FETCH} ${TORCH} ${LIGHT_CONST}
-    float moonShadow(vec3 sp) {
-      if (sp.x < 0.0 || sp.y < 0.0 || sp.x > 1.0 || sp.y > 1.0) return .35;
-      float a = 6.2831 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
-      vec2 r = vec2(cos(a), sin(a)) * .00062, q = vec2(-r.y, r.x);
-      sp.z -= .0012;
-      return .25 * (shadowTap(sp, r) + shadowTap(sp, -r) + shadowTap(sp, q * .55) + shadowTap(sp, -q * .55));
-    }
     void main() {
       vec3 rd = vP - uCam; float d = length(rd); rd /= d;
       vec3 n = normalize(vN);
@@ -200,7 +226,7 @@ export function registerForestShaders(moon) {
         n = normalize(n - g * bump);
       }
       float ndl = dot(n, MOON);
-      float sh = ndl > -.15 ? moonShadow(vS) : 0.0;
+      float sh = ndl > 0.0 ? shadowSoft(vec3(vS.xy, vS.z - .0012)) : 0.0;
       float ndv = max(-dot(n, rd), 0.0);
       // The moon stands low, so upright faces catch it square on: roll pale lichen off before it burns out.
       vec3 mAlb = alb / (1.0 + 1.5 * dot(alb, vec3(.33)));
@@ -220,6 +246,8 @@ export function registerForestShaders(moon) {
     }
   `;
 
+  S.wbLampFragmentShader = S.wbSolidFragmentShader;
+
   // ---------------------------------------------------------------- forest floor
   S.wbGroundVertexShader = `${COMMON}
     attribute vec3 position; attribute vec3 normal;
@@ -234,15 +262,24 @@ export function registerForestShaders(moon) {
   S.wbGroundFragmentShader = `${COMMON}
     varying vec3 vP; varying vec3 vN; varying vec3 vS;
     uniform sampler2D uLitter; uniform sampler2D uTrail; uniform sampler2D uMoss; uniform sampler2D uSplat; uniform sampler2D uFox;
-    uniform vec4 uSplatRect; uniform float uFlick; uniform float uHush;
-    ${FOG} ${SHADOW_FETCH} ${TORCH} ${LIGHT_CONST}
-    float moonShadow(vec3 sp) {
-      if (sp.x < 0.0 || sp.y < 0.0 || sp.x > 1.0 || sp.y > 1.0) return .35;
-      float a = 6.2831 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
-      vec2 r = vec2(cos(a), sin(a)) * .00080, q = vec2(-r.y, r.x);
-      sp.z -= .0009;
-      return .2 * (shadowTap(sp, r) + shadowTap(sp, -r) + shadowTap(sp, q) + shadowTap(sp, -q) + shadowTap(sp, vec2(0.0)));
+    uniform vec4 uSplatRect; uniform float uFlick; uniform float uHush; uniform vec4 uLamps[${LAMPS}];
+    ${WIND} ${SWING}
+    // Shadow a caged candle throws on the ground: a soft disc under the tray and six bars that sway with it.
+    float lampCage(vec3 p) {
+      float k = 1.0;
+      for (int i = 0; i < ${LAMPS}; i++) {
+        vec4 l = uLamps[i]; vec3 r = p - l.xyz; float d2 = dot(r.xz, r.xz);
+        if (l.w < -9.0 || d2 > 42.0) continue;
+        vec2 s = swingAt(l.xz); r.xz -= s * .52; r = swingTurn(r, -s);   // candle, .52 below the hook
+        float rr = length(r.xz), near = smoothstep(42.0, 14.0, d2);
+        float tray = smoothstep(1.02, .72, rr / max(-r.y, .1));
+        float q = fract((atan(r.z, r.x) - l.w) * .95493 + .5) - .5;
+        float bar = smoothstep(.115, .035, abs(q)) * smoothstep(.5, 1.1, rr);
+        k *= 1.0 - near * max(tray * .62, bar * .46);
+      }
+      return k;
     }
+    ${FOG} ${SHADOW_FETCH} ${TORCH} ${LIGHT_CONST}
     void main() {
       vec3 rd = vP - uCam; float d = length(rd); rd /= d;
       vec3 n = normalize(vN);
@@ -279,12 +316,12 @@ export function registerForestShaders(moon) {
         vec2 g = (hh.yz - hh.x) / E;
         n = normalize(n - vec3(g.x, 0.0, g.y) * bump);
       }
-      float sh = moonShadow(vS);
+      float sh = shadowSoft(vec3(vS.xy, vS.z - .0009));
       // A hard moon flattens bleached needles into salt: compress the brightest straws first.
       vec3 mAlb = alb / (1.0 + .85 * dot(alb, vec3(.33)));
       vec3 L = MOON_COL * max(dot(n, MOON), 0.0) * 1.18 * sh;
       L += skyAmbient(n.y) * sp.b;
-      L += WARM_COL * sp.a * 1.25 * uFlick;
+      L += WARM_COL * sp.a * 1.25 * uFlick * (sp.a > .02 ? lampCage(vP) : 1.0);
       L += FOX_COL * fx.r * (.55 + .9 * uHush);
       L += torchLight(vP, n, .18) * (.4 + .6 * sp.b);
       vec3 c = mix(alb, mAlb, sh) * L;
@@ -309,10 +346,16 @@ export function registerForestShaders(moon) {
       vec3 p = position + windOffset(position, aux.y);
       vec3 rd = p - uCam; float d = length(rd); rd /= d;
       vec3 n = normal;
-      vec4 s = uLightVP * vec4(p, 1.0);
+      // Light belongs to the leaf at rest. Testing the swaying position made whole tufts blink
+      // each time the wind carried a vertex over a shadow edge.
+      vec4 s = uLightVP * vec4(position, 1.0);
       s.z -= .0022;
-      float sh = s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 ? .4
-        : .25 * (shadowTap(s.xyz, vec2(.0012, .0004)) + shadowTap(s.xyz, vec2(-.0004, .0012)) + shadowTap(s.xyz, vec2(-.0012, -.0004)) + shadowTap(s.xyz, vec2(.0004, -.0012)));
+      float sh = .4;
+      if (s.x > 0.0 && s.y > 0.0 && s.x < 1.0 && s.y < 1.0) {
+        sh = 0.0;
+        for (int i = 0; i < 9; i++) { float a = float(i) * 2.4, r = sqrt((float(i) + .5) / 9.0) * .0026; sh += shadowTap(s.xyz, vec2(cos(a), sin(a)) * r); }
+        sh /= 9.0;
+      }
       float ndl = dot(n, MOON);
       float back = max(dot(rd, MOON), 0.0); back *= back; back *= back;
       vec3 L;
@@ -350,14 +393,15 @@ export function registerForestShaders(moon) {
       float lod = max(0.0, .5 * log2(max(dot(dx, dx), dot(dy, dy))));
       float a = t.a * (1.0 + lod * .27);
       if (a < uCut + vFade) discard;
-      vec3 c = t.rgb * vL;
+      // Colour from a softer mip than the outline: the strokes inside a blade stop sparkling in motion.
+      vec3 c = mix(t.rgb, texture2D(uMap, vUV, 1.5).rgb, .65) * vL;
       c /= 1.0 + uSided * 1.3 * dot(c, vec3(.33));   // needles are dark even in full moonlight, never frosted
       gl_FragColor = vec4(mix(c, vF.rgb, vF.a), 1.0);
     }
   `;
 
   // ---------------------------------------------------------------- lantern panes: sooty blown glass lit from inside
-  S.wbPaneVertexShader = S.wbSolidVertexShader;
+  S.wbPaneVertexShader = S.wbLampVertexShader;
   S.wbPaneFragmentShader = `${COMMON}
     varying vec3 vP; varying vec3 vN; varying vec2 vUV; varying vec4 vC; varying vec4 vA; varying vec3 vS;
     uniform sampler2D uMap; uniform float uFlick;
@@ -482,12 +526,17 @@ export function registerForestShaders(moon) {
       float fr = mix(.05, .16, flow) + mix(.95, .84, flow) * pow(1.0 - max(dot(-rd, n), 0.0), mix(4.2, 2.8, flow));
       float depth = vC.g;
       vec3 body = mix(vec3(.012, .030, .030), vec3(.004, .022, .028), depth);
-      float sh = shadowTap(vec3(vS.xy, vS.z - .002), vec2(0.0));
+      // The ripples bend the shadow edge, as moving water does.
+      float sh = shadowSoft(vec3(vS.xy + w * vec2(.0016, .0012), vS.z - .002));
       body += vec3(.020, .070, .072) * depth * (.35 + .65 * sh);
       body += FOX_COL * .035 * depth * (.4 + uHush) * (.6 + .4 * sin(uTime * .7));
       vec3 c = mix(body, env * 1.08, clamp(fr * 1.25, 0.0, 1.0));
       vec3 hv = normalize(MOON - rd);
-      c += vec3(.86, .98, 1.0) * pow(max(dot(n, hv), 0.0), mix(420.0, 120.0, flow)) * sh * 1.5;
+      // Moon glitter: small facets instead of one burnt patch.
+      vec2 g1 = texture2D(uNoise, a * 3.7 + .31).rg + texture2D(uNoise, b * 2.9 - .17).ba - 1.0;
+      vec3 ng = normalize(n + vec3(g1.x, 0.0, g1.y) * mix(.05, .34, flow));
+      float gl = pow(max(dot(ng, hv), 0.0), mix(420.0, 210.0, flow));
+      c += vec3(.74, .92, 1.0) * sh * sh * (gl * mix(1.5, .72, flow) + flow * .10 * pow(max(dot(n, hv), 0.0), 26.0));
       c += WARM_COL * vC.b * uFlick * (.05 + .30 * fr);
       c += torchLight(vP, n, .2) * .10;
       float foam = flow * smoothstep(.60, .86, texture2D(uNoise, a * vec2(3.4, 1.1)).b) * smoothstep(.02, .30, depth);
@@ -503,11 +552,12 @@ export function registerForestShaders(moon) {
     attribute vec3 position; attribute vec3 normal; attribute vec2 uv; attribute vec4 color;
     uniform mat4 viewProjection; uniform mat4 view; uniform mat4 uLightVP; uniform float uHush; uniform float uLampOn;
     varying vec2 vUV; varying vec4 vC; varying float vKind; varying float vPh;
-    ${WIND} ${SHADOW_FETCH}
+    ${WIND} ${SWING} ${SHADOW_FETCH}
     void main() {
       float size = normal.x, kind = normal.y, ph = normal.z;
       vec3 p = position; float k = 1.0; vec2 q = uv * 2.0 - 1.0; vec2 asp = vec2(1.0);
       vec3 right = vec3(view[0][0], view[1][0], view[2][0]), up = vec3(view[0][1], view[1][1], view[2][1]);
+      if (kind < 1.5 && fract(kind) > .1) p += swingTurn(vec3(0.0, -color.a, 0.0), swingAt(p.xz)) + vec3(0.0, color.a, 0.0);   // hangs color.a below its hook
       if (kind < .5) {                                    // flame tongue
         up = vec3(0.0, 1.0, 0.0); asp = vec2(.62, 1.15);
         p.xz += vec2(sin(uTime * 7.1 + ph * 40.0), cos(uTime * 5.7 + ph * 31.0)) * size * .05 * (uv.y);

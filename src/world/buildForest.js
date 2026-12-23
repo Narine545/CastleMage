@@ -19,7 +19,7 @@ import {
   FOREST, FOREST_ORIGIN, FOREST_MOON, FOREST_GRID, FOREST_STREAM, FOREST_TRAILS, ELDER, CHAPEL, chapelToWorld, getForestRelief,
   getForestPlan, getForestSoilHeight, forestTrailInfo, forestStreamInfo, forestPoolDistance, forestRimDistance, forestNoise,
 } from './forestState.js';
-import { registerForestShaders } from './forest/forestShaders.js';
+import { registerForestShaders, SHADOW_SIZE, LAMPS } from './forest/forestShaders.js';
 import { ForestAir, AIR_HEIGHT } from './forest/forestAir.js';
 import { Batch, CellSet, LightField } from './forest/forestBatch.js';
 import { growTrees, growUndergrowth, layLogs, scatterStone } from './forest/forestFlora.js';
@@ -27,7 +27,6 @@ import { buildLandmarks } from './forest/forestLandmarks.js';
 
 const TAU = Math.PI * 2, OX = FOREST_ORIGIN.x, OZ = FOREST_ORIGIN.z;
 const smooth = (a, b, v) => { const u = Math.min(1, Math.max(0, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
-const SHADOW_SIZE = 2048;
 
 /** World → moon-space matrices: `uv` maps to 0..1 (sampling), `clip` to -1..1 (rendering). */
 function moonMatrices() {
@@ -146,7 +145,7 @@ export function buildForest(scene, sharedTex) {
     bark: load('forest_oldbark.jpg'), litter: load('forest_litter.jpg'), trail: load('forest_trail.jpg'), moss: load('necro_grave_moss.jpg'),
     stone: load('necro_carved_limestone.jpg'), masonry: load('necropolis_ashlar.jpg'), frieze: load('necro_carved_frieze.jpg'),
     bough: load('forest_bough.webp', true), frond: load('forest_frond.webp', true), sedge: load('forest_sedge.webp', true), bramble: load('forest_bramble.webp', true),
-    vine: load('forest_vine.webp', true), lichen: load('forest_lichen.webp', true), shelf: load('forest_shelf.jpg'), osseous: load('forest_bone.jpg'), pane: load('forest_pane.jpg', true), flower: load('necro_night_flowers.png', true),
+    vine: load('forest_vine.webp', true), lichen: load('forest_lichen.webp', true), shelf: load('forest_shelf.jpg'), osseous: load('forest_bone.jpg'), pane: load('forest_pane.jpg', true), idol: load('forest_idol.jpg'), rushnyk: load('forest_rushnyk.webp', true), flower: load('necro_night_flowers.png', true),
     glass: load('stained_glass.png'), iron: share('necroWroughtIron', 'necro_wrought_iron.jpg'), bronze: share('necroBell', 'necropolis_bell.jpg'),
     frame: share('necroPortalFrame', 'necro_portal_frame.jpg'), glyphs: share('necroPortalGlyphs', 'necro_portal_glyphs.jpg', true), slate: share('necroSlate', 'necropolis_paving.jpg'),
     white: RawTexture.CreateRGBATexture(new Uint8Array(16).fill(255), 2, 2, scene, false, false, Texture.NEAREST_SAMPLINGMODE), noise: noiseTexture(scene),
@@ -177,8 +176,8 @@ export function buildForest(scene, sharedTex) {
     return m;
   };
   /** surf: uv scale, gain (tints are stored at half range), relief, moon gloss. */
-  const solid = (name, map, surf) => {
-    const m = make(`mat_forest_${name}`, 'wbSolid', { uniforms: ['uSurf'], samplers: ['uMap', 'uMoss', 'uShadow'] });
+  const solid = (name, map, surf, hung = false) => {
+    const m = make(`mat_forest_${name}`, hung ? 'wbLamp' : 'wbSolid', { attributes: hung ? [...VTX, 'pivot'] : VTX, uniforms: ['uSurf'], samplers: ['uMap', 'uMoss', 'uShadow'] });
     m.setTexture('uMap', map); m.setTexture('uMoss', T.moss); m.setVector4('uSurf', new Vector4(...surf));
     return m;
   };
@@ -197,14 +196,16 @@ export function buildForest(scene, sharedTex) {
     cloth: leaf('ribbons', T.white, { trans: 0.5, gain: 1.0 }), glass: leaf('glass', T.glass, { trans: 1.9, gain: 2.3, cut: 0.02 }),
   };
   mat.fungi = mat.wax;
+  mat.lamp = solid('lamp', T.iron, [1, 2.4, 0.03, 0.30], true); mat.lampWax = solid('lampWax', T.white, [1, 0.80, 0, 0.03], true);
+  mat.idol = solid('idol', T.idol, [1, 2.3, 0.012, 0.05]); mat.idolFar = mat.idol; mat.towel = leaf('rushnyk', T.rushnyk, { trans: 0.25, gain: 1.05, size: [384, 576], cut: 0.40 });
   mat.bone = solid('bone', T.osseous, [1, 1.95, 0.010, 0.05]); mat.shelf = solid('shelfFungus', T.shelf, [1, 2.2, 0.012, 0.03]);
-  mat.pane = make('mat_forest_pane', 'wbPane', { samplers: ['uMap'], blend: Constants.ALPHA_COMBINE, twoSided: true, depthWrite: false }); mat.pane.setTexture('uMap', T.pane);
+  mat.pane = make('mat_forest_pane', 'wbPane', { attributes: [...VTX, 'pivot'], samplers: ['uMap'], blend: Constants.ALPHA_COMBINE, twoSided: true, depthWrite: false }); mat.pane.setTexture('uMap', T.pane);
 
   // ---- grow the forest into batches ----
   const lights = new LightField(), glows = [];
   const cellSet = (size) => new CellSet(size, OX - 104, OZ - 124), COARSE = new Set(['shelf', 'lichen', 'vine', 'rimBark', 'rimLeaf']);
   const cells = Object.fromEntries(['bark', 'leaf', 'lichen', 'rimBark', 'rimLeaf', 'stone', 'fern', 'sedge', 'bramble', 'flower', 'fungi', 'shelf', 'vine'].map((k) => [k, cellSet(COARSE.has(k) ? 42 : 26)]));
-  const single = Object.fromEntries(['bark', 'stone', 'masonry', 'frieze', 'iron', 'bronze', 'wax', 'bone', 'cloth', 'glass', 'pane', 'shelf', 'fungi', 'vine', 'lichen', 'sedge', 'portalFrame', 'portalGlyphs', 'portalSlate'].map((k) => [k, new Batch()]));
+  const single = Object.fromEntries(['bark', 'stone', 'masonry', 'frieze', 'iron', 'lamp', 'bronze', 'wax', 'lampWax', 'bone', 'idol', 'idolFar', 'towel', 'cloth', 'glass', 'pane', 'shelf', 'fungi', 'vine', 'lichen', 'sedge', 'portalFrame', 'portalGlyphs', 'portalSlate'].map((k) => [k, new Batch()]));
   const { veil } = buildLandmarks(single, cells, lights, glows);
   growTrees(cells, lights, glows);
   layLogs(cells);
@@ -213,8 +214,8 @@ export function buildForest(scene, sharedTex) {
 
   const casters = { solid: [], bough: [], bramble: [], vine: [], lichen: [] };
   const matOf = { rimBark: mat.bark, rimLeaf: mat.leaf };
-  const LEAFY = new Set(['leaf', 'lichen', 'rimLeaf', 'fern', 'sedge', 'bramble', 'flower', 'vine', 'cloth', 'glass']);
-  const castAs = { bark: 'solid', stone: 'solid', masonry: 'solid', frieze: 'solid', iron: 'solid', bronze: 'solid', portalFrame: 'solid', portalSlate: 'solid', leaf: 'bough', rimLeaf: 'bough', bone: 'solid', shelf: 'solid', bramble: 'bramble', vine: 'vine', lichen: 'lichen', cloth: 'solid', glass: null };
+  const LEAFY = new Set(['leaf', 'lichen', 'rimLeaf', 'fern', 'sedge', 'bramble', 'flower', 'vine', 'cloth', 'towel', 'glass']);
+  const castAs = { bark: 'solid', stone: 'solid', masonry: 'solid', frieze: 'solid', iron: 'solid', lamp: 'solid', bronze: 'solid', portalFrame: 'solid', portalSlate: 'solid', leaf: 'bough', rimLeaf: 'bough', bone: 'solid', idol: 'solid', shelf: 'solid', bramble: 'bramble', vine: 'vine', lichen: 'lichen', cloth: 'solid', glass: null };
   const register = (k, list) => {
     for (const m of list) {
       meshes.push(m);
@@ -226,8 +227,9 @@ export function buildForest(scene, sharedTex) {
 
   // ---- forest floor ----
   const maps = bakeGroundMaps(scene, lights);
-  const groundMat = make('mat_forest_ground', 'wbGround', { attributes: ['position', 'normal'], uniforms: ['uSplatRect'], samplers: ['uLitter', 'uTrail', 'uMoss', 'uSplat', 'uFox', 'uShadow'] });
+  const groundMat = make('mat_forest_ground', 'wbGround', { attributes: ['position', 'normal'], uniforms: ['uSplatRect', 'uLamps'], samplers: ['uLitter', 'uTrail', 'uMoss', 'uSplat', 'uFox', 'uShadow'] });
   groundMat.setTexture('uLitter', T.litter); groundMat.setTexture('uTrail', T.trail); groundMat.setTexture('uMoss', T.moss); groundMat.setTexture('uSplat', maps.splat); groundMat.setTexture('uFox', maps.fox); groundMat.setVector4('uSplatRect', maps.rect);
+  groundMat.setArray4('uLamps', Array.from({ length: LAMPS }, (_, i) => lights.lamps[i] ?? [0, 0, 0, -99]).flat());
   {
     const { N, STEP, X0, Z0 } = FOREST_GRID, g = getForestRelief(), CH = 34, H = (i, j) => g[Math.min(N - 1, Math.max(0, j)) * N + Math.min(N - 1, Math.max(0, i))];
     for (let cj = 0; cj < N - 1; cj += CH) for (let ci = 0; ci < N - 1; ci += CH) {
@@ -324,6 +326,9 @@ export function buildForest(scene, sharedTex) {
   probe.cubeTexture.onAfterRenderObservable.add(() => setAll((m) => m.setVector3('uCam', cam)));
 
   // Compile ahead of the first crossing so stepping through the veil does not stall.
+  // The hollow opens to the west: from the other side the trunk hides the shrine whole. Beyond 24 m the
+  // figure is drawn from a wider net of the same sculpture; its cuts are already finer than a pixel there.
+  const [idolNear, idolFar, towel] = ['idol', 'idolFar', 'towel'].map((k) => meshes.find((m) => m.name === `forest_mark_${k}`));
   for (const m of meshes) m.setEnabled(true);
   const warmed = new Set();
   for (const m of meshes) if (m.material && !warmed.has(m.material)) { warmed.add(m.material); m.material.forceCompilation?.(m); }
@@ -356,6 +361,8 @@ export function buildForest(scene, sharedTex) {
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, time - last)); last = time;
       cam.copyFrom(cameraPos);
       for (const g of lowGrowth) { const dx = Math.max(g.x0 - cam.x, 0, cam.x - g.x1), dz = Math.max(g.z0 - cam.z, 0, cam.z - g.z1); g.m.isVisible = dx * dx + dz * dz < g.r2; }
+      const facing = cam.x < ELDER.x - 0.6, close = (cam.x - ELDER.x) ** 2 + (cam.z - ELDER.z) ** 2 < 24 * 24;
+      idolNear.isVisible = facing && close; idolFar.isVisible = facing && !close; towel.isVisible = facing;
       if (light) torch.set(light.x, light.y, light.z, light.intensity * 0.92); else torch.w = Math.max(0, torch.w - dt * 7);
       hush += ((light ? 0 : 1) - hush) * (1 - Math.exp(-dt * (light ? 2.2 : 0.42)));
       const flick = 0.95 + 0.035 * Math.sin(time * 9.1) + 0.03 * Math.sin(time * 5.3 + 1.2) + 0.02 * Math.sin(time * 17.7);
