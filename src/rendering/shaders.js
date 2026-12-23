@@ -1837,6 +1837,8 @@ export function registerShaders() {
     uniform float uTime;
     uniform float uStarVisibility;
     uniform float uPortalLive;
+    uniform vec3 uTintA;
+    uniform vec3 uTintB;
     uniform sampler2D uPortalTex;
     varying vec3 vWorld;
     varying vec2 vUV;
@@ -1896,24 +1898,24 @@ export function registerShaders() {
       float rift = exp(-4.2 * abs(p3.x * 0.56 + p3.y * 0.52 + 0.08));
       float neb1 = nwFbm(p3 * 1.85 + vec2(uTime * 0.018, -uTime * 0.012));
       float neb2 = nwFbm(p3 * 3.4 + vec2(-uTime * 0.014, uTime * 0.020));
-      vec3 abyss = vec3(0.005, 0.010, 0.030);
-      vec3 nebula = mix(vec3(0.012, 0.032, 0.095), vec3(0.095, 0.195, 0.44), smoothstep(0.32, 0.82, neb1 * 0.62 + neb2 * 0.38));
-      nebula += vec3(0.18, 0.42, 0.78) * rift * neb2 * 0.42;
+      vec3 abyss = uTintA * 0.08;
+      vec3 nebula = mix(uTintA * 0.24, uTintA * 1.18, smoothstep(0.30, 0.82, neb1 * 0.62 + neb2 * 0.38));
+      nebula += uTintB * rift * neb2 * 0.45;
       float coreVortex = exp(-distC * distC * 0.72);
-      nebula += vec3(0.08, 0.24, 0.55) * coreVortex * (0.28 + 0.18 * sin(uTime * 1.1 - distC * 4.0));
+      nebula += uTintB * coreVortex * (0.24 + 0.16 * sin(uTime * 1.1 - distC * 4.0));
       float sFar = starLayer(p3 * 11.5 + 11.3, 0.82, 0.75);
       float sMid = starLayer(p2 * 6.4 + 41.7, 0.80, 1.35);
       float sNear = starLayer(p1 * 3.9 - 17.2, 0.84, 2.05);
-      vec3 starCol = vec3(0.48, 0.76, 1.0) * sFar * 0.95
-                   + vec3(0.76, 0.90, 1.0) * sMid * 1.12
-                   + vec3(1.0, 0.91, 0.74) * sNear * 1.32;
+      vec3 starCol = mix(vec3(0.75, 0.90, 1.0), uTintB, 0.35) * sFar * 0.95
+                   + vec3(0.84, 0.95, 1.0) * sMid * 1.12
+                   + vec3(1.0, 0.92, 0.74) * sNear * 1.32;
       float f = pow(1.0 - abs(dot(n, v)), 2.6);
       float edgeX = min(vUV.x, 1.0 - vUV.x);
       float edgeY = min(vUV.y, 1.0 - vUV.y);
       float rimDist = max(min(edgeX, edgeY), 0.0);
       float meniscus = exp(-rimDist * 13.5);
       float causticRim = pow(max(0.0, sin(vUV.x * 16.0 + vUV.y * 14.0 + uTime * 1.8) * 0.5 + 0.5), 3.0);
-      vec3 starPortal = mix(abyss, nebula, 0.68 * (0.45 + 0.55 * uStarVisibility));
+      vec3 starPortal = mix(abyss, nebula, 0.74 * (0.45 + 0.55 * uStarVisibility));
       starPortal += starCol * uStarVisibility * (0.76 + 0.40 * f);
 
       vec3 col = starPortal;
@@ -1924,8 +1926,8 @@ export function registerShaders() {
         float liveMask = uPortalLive * smoothstep(0.0, 0.06, rimDist);
         col = mix(starPortal, liveView, liveMask);
       }
-      col += vec3(0.20, 0.62, 0.88) * meniscus * (0.50 + 0.34 * causticRim);
-      col += vec3(0.05, 0.14, 0.24) * f;
+      col += uTintB * meniscus * (0.50 + 0.34 * causticRim);
+      col += uTintA * 0.22 * f;
       gl_FragColor = vec4(col, 1.0);
     }
   `;

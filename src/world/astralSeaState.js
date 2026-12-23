@@ -29,7 +29,11 @@ const CIRCLE_OBSTACLES = Object.freeze([
   { x: ASTRAL.ISLANDS.west.x - 2.6, z: ASTRAL.ISLANDS.west.z + 0.9, r: 0.78 },
 ]);
 
-const PORTAL_BOX = Object.freeze({ x0: 258.1, x1: 261.9, z0: -242.15, z1: -240.95 });
+// Split pillar boxes — the doorway aperture [258.76..261.24] is completely open so players walk straight in!
+const PORTAL_PILLARS = Object.freeze([
+  { x0: 258.12, x1: 258.76, z0: -242.11, z1: -240.99 },
+  { x0: 261.24, x1: 261.88, z0: -242.11, z1: -240.99 },
+]);
 
 function distToSegment(px, pz, b) {
   const dx = b.x1 - b.x0;
@@ -41,6 +45,14 @@ function distToSegment(px, pz, b) {
   return { d: Math.hypot(px - qx, pz - qz), t };
 }
 
+function signedDistBox(x, z, x0, x1, z0, z1) {
+  const cx = (x0 + x1) * 0.5, cz = (z0 + z1) * 0.5;
+  const hx = (x1 - x0) * 0.5, hz = (z1 - z0) * 0.5;
+  const dx = Math.abs(x - cx) - hx;
+  const dz = Math.abs(z - cz) - hz;
+  return Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0);
+}
+
 function signedDistWalkable(x, z) {
   let sd = Infinity;
   for (const isl of Object.values(ASTRAL.ISLANDS)) {
@@ -50,6 +62,8 @@ function signedDistWalkable(x, z) {
     const { d } = distToSegment(x, z, br);
     sd = Math.min(sd, d - (br.hw - 0.32));
   }
+  // Open runway straight through the return portal dais threshold
+  sd = Math.min(sd, signedDistBox(x, z, 258.45, 261.55, -243.8, -240.9));
   return sd;
 }
 
@@ -130,18 +144,20 @@ export function resolveAstralMove(x, z, prev = null) {
       rz = ob.z + nz * minD;
     }
   }
-  // Push cleanly out of the freestanding return portal monolith box
-  const px0 = PORTAL_BOX.x0 - playerR;
-  const px1 = PORTAL_BOX.x1 + playerR;
-  const pz0 = PORTAL_BOX.z0 - playerR;
-  const pz1 = PORTAL_BOX.z1 + playerR;
-  if (rx > px0 && rx < px1 && rz > pz0 && rz < pz1) {
-    const dL = rx - px0, dR = px1 - rx, dB = rz - pz0, dF = pz1 - rz;
-    const m = Math.min(dL, dR, dB, dF);
-    if (m === dF) rz = pz1;
-    else if (m === dB) rz = pz0;
-    else if (m === dL) rx = px0;
-    else rx = px1;
+  // Push cleanly around the twin return portal pillars ONLY — center doorway stays walkable!
+  for (const box of PORTAL_PILLARS) {
+    const px0 = box.x0 - playerR;
+    const px1 = box.x1 + playerR;
+    const pz0 = box.z0 - playerR;
+    const pz1 = box.z1 + playerR;
+    if (rx > px0 && rx < px1 && rz > pz0 && rz < pz1) {
+      const dL = rx - px0, dR = px1 - rx, dB = rz - pz0, dF = pz1 - rz;
+      const m = Math.min(dL, dR, dB, dF);
+      if (m === dF) rz = pz1;
+      else if (m === dB) rz = pz0;
+      else if (m === dL) rx = px0;
+      else rx = px1;
+    }
   }
   return [rx, rz];
 }

@@ -25,7 +25,11 @@ import { buildNecropolis } from './buildNecropolis.js';
 import { buildNecropolisDetails } from './buildNecropolisDetails.js';
 import { buildAstralSea } from './buildAstralSea.js';
 import { ASTRAL, astralMovementLayer, getAstralZoneName, isPointInAstralSea } from './astralSeaState.js';
-import { createPortalWindow } from './portalWindow.js';
+import { buildForest } from './buildForest.js';
+import { FOREST, forestMovementLayer, getForestZoneName, isPointInForest } from './forestState.js';
+import { createPortalRouter } from './portalWindow.js';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
+import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import {
   NECROPOLIS,
   isPointInNecropolis,
@@ -69,6 +73,8 @@ export const LORE_ANCHORS = {
   astral_ring: { x: ASTRAL.ISLANDS.center.x, y: ASTRAL.ISLANDS.center.y + 1.4, z: ASTRAL.ISLANDS.center.z + 1.85, radius: 3.4, maxDy: 1.5 },
   astral_monoliths: { x: ASTRAL.ISLANDS.west.x, y: ASTRAL.ISLANDS.west.y + 1.6, z: ASTRAL.ISLANDS.west.z, radius: 4.2, maxDy: 1.8 },
   astral_arch: { x: ASTRAL.ISLANDS.east.x + 1.9, y: ASTRAL.ISLANDS.east.y + 1.3, z: ASTRAL.ISLANDS.east.z + 0.5, radius: 3.8, maxDy: 1.6 },
+  forest_shrine: { x: -260.0, y: 1.25, z: -270.4, radius: 3.4, maxDy: 1.6 },
+  forest_tree: { x: FOREST.CLEARINGS.elder.x, y: 1.65, z: FOREST.CLEARINGS.elder.z, radius: 4.1, maxDy: 2.0 },
 };
 
 /**
@@ -160,13 +166,33 @@ export function buildCastleScene(scene) {
   const necroDetails = buildNecropolisDetails(scene, mats, colliders);
   const astralSea = buildAstralSea(scene, mats);
   for (const m of astralSea.meshes) m.setEnabled(false);
-  let lastInAstral = false;
+  const forest = buildForest(scene);
+  for (const m of forest.meshes) m.setEnabled(false);
+  let lastRealm = 'castle'; // 'castle' | 'astral' | 'forest'
   let portalBusy = false;
   let portalCooldown = 0;
   let warpPhase = null; // null | 'in' | 'out'
   let warpT = 0;
   let warpPending = null;
   const BASE_FOV = 1.06;
+
+  // Carved Astral Selector Pedestal next to the Star Portal in the Necropolis crypt (21.25, -50.65)
+  const dialX = 21.25, dialZ = -50.65, dialY = NECROPOLIS.COURT_FLOOR_Y;
+  builders.necroSlate.addLathe(dialX, dialY, dialZ, [[0.34, 0], [0.30, 0.12], [0.16, 0.22], [0.13, 0.92], [0.24, 1.04], [0.28, 1.12]], 8);
+  builders.iron.addLathe(dialX, dialY + 1.12, dialZ, [[0.22, 0], [0.26, 0.05], [0.20, 0.08]], 8);
+  colliders.push({ x0: dialX - 0.34, x1: dialX + 0.34, z0: dialZ - 0.34, z1: dialZ + 0.34, tag: 'portal-selector-pedestal' });
+  const dialCrystalMat = new ShaderMaterial('mat_portalDialCrystal', scene, { vertex: 'astralCrystal', fragment: 'astralCrystal' }, {
+    attributes: ['position', 'normal'],
+    uniforms: ['world', 'viewProjection', 'uBaseColor', 'uRimColor', 'uTime', 'uPulse', 'uCameraPos'],
+  });
+  dialCrystalMat.setColor3('uBaseColor', Color3.FromHexString('#146080'));
+  dialCrystalMat.setColor3('uRimColor', Color3.FromHexString('#56f0ff'));
+  dialCrystalMat.setFloat('uPulse', 0.22);
+  const dialCrystalBuf = new GeoBuilder('portal_dialCrystal', null);
+  dialCrystalBuf.addLathe(0, -0.24, 0, [[0.015, 0], [0.14, 0.24], [0.11, 0.34], [0.015, 0.54]], 6, { capBottom: true, capTop: true });
+  const dialCrystal = dialCrystalBuf.toMesh(scene, dialCrystalMat);
+  dialCrystal.position.set(dialX, dialY + 1.56, dialZ);
+  dialCrystal.isPickable = false;
   const bell = buildBell(scene,mats);
 
   // 2d. Build West Wing: Ascending Stairs, Upper Landing, «Великий Зал Пепла и Клятв» & Crypt Stairwell!
@@ -281,14 +307,24 @@ export function buildCastleScene(scene) {
   }));
   scriptorium.bindLore(interactables);
 
-  // 6. Hide castle distant silhouette/sky/ravens while inside Astral Sea so horizon stays infinite!
-  function setAstralVisibility(inAstral) {
+  function realmAt(x, z) {
+    if (isPointInAstralSea(x, z)) return 'astral';
+    if (isPointInForest(x, z)) return 'forest';
+    return 'castle';
+  }
+
+  // 6. Hide castle distant silhouette/sky/ravens while inside any open portal realm!
+  function setRealmVisibility(realm) {
+    const inAstral = realm === 'astral';
+    const inForest = realm === 'forest';
+    const inCastle = realm === 'castle';
     for (const m of astralSea.meshes) m.setEnabled(inAstral);
-    if (exterior.skyDome) exterior.skyDome.setEnabled(!inAstral);
-    if (exterior.stars) exterior.stars.setEnabled(!inAstral);
-    if (exterior.silMesh) exterior.silMesh.setEnabled(!inAstral);
-    for (const m of exterior.towerMeshes || []) m.setEnabled(!inAstral);
-    for (const rv of exterior.ravens || []) rv.node?.setEnabled(!inAstral);
+    for (const m of forest.meshes) m.setEnabled(inForest);
+    if (exterior.skyDome) exterior.skyDome.setEnabled(inCastle);
+    if (exterior.stars) exterior.stars.setEnabled(inCastle);
+    if (exterior.silMesh) exterior.silMesh.setEnabled(inCastle);
+    for (const m of exterior.towerMeshes || []) m.setEnabled(inCastle);
+    for (const rv of exterior.ravens || []) rv.node?.setEnabled(inCastle);
   }
 
   // 7. Per-frame animation & flickering light update
@@ -384,30 +420,58 @@ export function buildCastleScene(scene) {
     }
     counterweight.update(time);
     const scriptoriumEvents = scriptorium.update(dt);
-    const inAstral = isPointInAstralSea(cameraPos.x, cameraPos.z);
-    if (inAstral !== lastInAstral) {
-      lastInAstral = inAstral;
-      setAstralVisibility(inAstral);
+    const realm = realmAt(cameraPos.x, cameraPos.z);
+    if (realm !== lastRealm) {
+      lastRealm = realm;
+      setRealmVisibility(realm);
     }
-    if (inAstral) astralSea.update(time, cameraPos);
+    if (realm === 'astral') astralSea.update(time, cameraPos);
+    else if (realm === 'forest') forest.update(time, cameraPos);
+    else {
+      dialCrystal.rotation.y = time * 0.95;
+      dialCrystal.position.y = dialY + 1.56 + Math.sin(time * 2.1) * 0.055;
+      dialCrystalMat.setFloat('uTime', time);
+      dialCrystalMat.setVector3('uCameraPos', cameraPos);
+    }
     matLib.updateFrame(time, cameraPos, portableLight, pulseBoost);
     return scriptoriumEvents;
   }
 
-  // Build live RenderTargetTexture portal window between Lower Necropolis & Astral Sea (extensible registry).
-  const cryptMeshes = Object.entries(meshes)
-    .filter(([k]) => !k.startsWith('floor') && k !== 'necroWater' && k !== 'waterJet')
-    .map(([, m]) => m);
-  if (exterior.skyDome) cryptMeshes.push(exterior.skyDome, exterior.stars);
-  if (lighting.flameHearthMesh) cryptMeshes.push(lighting.flameHearthMesh);
-  if (lighting.flameCandleMesh) cryptMeshes.push(lighting.flameCandleMesh);
-  const portalWindow = createPortalWindow(scene, {
-    necroWaterMesh: meshes.necroWater,
-    necroWaterMat: mats.necroWater,
-    astralSea,
-    setAstralVisibility,
-    cryptMeshes,
-  });
+  // Lightweight zero-RTT destination router & selector crystal sync
+  const portalWindow = createPortalRouter({ necroWaterMat: mats.necroWater });
+  function syncDialCrystal() {
+    const dest = portalWindow.getActiveDestination();
+    dialCrystalMat.setColor3('uBaseColor', dest.tintA);
+    dialCrystalMat.setColor3('uRimColor', Color3.FromHexString(dest.crystalHex));
+    return dest;
+  }
+  syncDialCrystal();
+
+  const portalSelectorAction = {
+    id: 'portal-destination-select',
+    x: dialX,
+    y: dialY + 1.55,
+    z: dialZ,
+    radius: 2.35,
+    maxDy: 1.5,
+    aimX: dialX,
+    aimY: dialY + 1.55,
+    aimZ: dialZ,
+    minDot: 0.65,
+    priority: 0.28,
+    isEnabled: () => !portalBusy,
+    prompt: () => {
+      const next = portalWindow.list.find((d) => d.id !== portalWindow.getActiveDestination().id);
+      return `НАСТРОИТЬ ПОРТАЛ: ${next?.shortLabel ?? 'МИР'}`;
+    },
+    activate: (ctx) => {
+      const dest = portalWindow.cycleDestination();
+      syncDialCrystal();
+      ctx.audio?.playBell?.();
+      ctx.toast?.(`ПОРТАЛ НАСТРОЕН: ${dest.label}`);
+      return { ok: true, destination: dest.id };
+    },
+  };
 
   function beginPortalWarp(controller, audio, toast, target, layer, toastText) {
     if (portalBusy || !controller) return;
@@ -432,10 +496,10 @@ export function buildCastleScene(scene) {
         warpPending = null;
         ctrl.teleport(target.x, target.z, target.yaw, layer);
         if (tst && toastText) tst(toastText);
-        const enterAstral = isPointInAstralSea(target.x, target.z);
-        if (enterAstral !== lastInAstral) {
-          lastInAstral = enterAstral;
-          setAstralVisibility(enterAstral);
+        const nextRealm = realmAt(target.x, target.z);
+        if (nextRealm !== lastRealm) {
+          lastRealm = nextRealm;
+          setRealmVisibility(nextRealm);
         }
         warpPhase = 'out';
         warpT = 0;
@@ -459,30 +523,35 @@ export function buildCastleScene(scene) {
     const px = controller.posX;
     const pz = controller.posZ;
     const py = controller.floorY;
-    const dest = portalWindow.getActiveDestination();
-    // Physical walk-through triggers (no E button press needed!)
-    if (!isPointInAstralSea(px, pz)) {
-      if (Math.abs(px - 24.0) < 1.15 && py < NECROPOLIS.COURT_FLOOR_Y + 2.2 && pz <= -52.18 && pz >= -53.20) {
-        beginPortalWarp(controller, audio, toast, dest.spawn, dest.isAstral ? astralMovementLayer : null, dest.label);
+    const curRealm = realmAt(px, pz);
+    // Physical walk-through triggers for Necropolis <-> Astral Sea & Whispering Forest!
+    if (curRealm === 'castle') {
+      if (Math.abs(px - 24.0) < 1.18 && py < NECROPOLIS.COURT_FLOOR_Y + 2.2 && pz <= -52.18 && pz >= -53.20) {
+        const dest = portalWindow.getActiveDestination();
+        const layer = dest.realm === 'forest' ? forestMovementLayer : astralMovementLayer;
+        beginPortalWarp(controller, audio, toast, dest.spawn, layer, dest.label);
       }
-    } else {
+    } else if (curRealm === 'astral') {
       const rp = ASTRAL.RETURN_PORTAL;
-      if (Math.abs(px - rp.x) < 1.15 && py < rp.y + 2.2 && pz >= rp.z - 0.90 && pz <= rp.z + 0.35) {
+      if (Math.abs(px - rp.x) < 1.18 && py < rp.y + 2.2 && pz >= rp.z - 0.78 && pz <= rp.z + 0.55) {
         beginPortalWarp(controller, audio, toast, ASTRAL.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА');
+      }
+    } else if (curRealm === 'forest') {
+      const fp = FOREST.RETURN_PORTAL;
+      if (Math.abs(px - fp.x) < 1.18 && py < fp.y + 2.2 && pz >= fp.z - 0.78 && pz <= fp.z + 0.55) {
+        beginPortalWarp(controller, audio, toast, FOREST.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА');
       }
     }
   }
 
-  function syncPortalWindow(time, camera) {
-    if (!portalBusy) portalWindow.update(time, camera);
-  }
+  function syncPortalWindow() {}
 
   // The planar target has one receiver batch. If its bounds are outside the
   // current frustum, no visible pixel can sample the target this frame.
   function syncFloorReflection(camera) {
     const floor = meshes.floor;
     let visible=false;
-    if(matLib.floorReflectionEnabled && floor?.isEnabled() && !isPointInAstralSea(camera.position.x, camera.position.z)) {
+    if(matLib.floorReflectionEnabled && floor?.isEnabled() && realmAt(camera.position.x, camera.position.z) === 'castle') {
       camera.getViewMatrix();
       camera.getProjectionMatrix();
       visible=camera.isInFrustum(floor);
@@ -507,12 +576,18 @@ export function buildCastleScene(scene) {
     meshes,
     colliders,
     interactables,
-    actions: [magePreview.action,tarin.action,...scriptorium.actions,bell.action,cloister.wellMechanism.action, ...counterweight.actions],
+    actions: [magePreview.action,tarin.action,...scriptorium.actions,bell.action,cloister.wellMechanism.action, ...counterweight.actions, portalSelectorAction],
     bell,
     scriptorium,
     astralSea,
+    forest,
     astralMovementLayer,
-    enterPortal: (controller, audio, toast) => beginPortalWarp(controller, audio, toast, portalWindow.getActiveDestination().spawn, astralMovementLayer, portalWindow.getActiveDestination().label),
+    forestMovementLayer,
+    setPortalDestination: (id) => { const d = portalWindow.setDestination(id); syncDialCrystal(); return d; },
+    enterPortal: (controller, audio, toast) => {
+      const dest = portalWindow.getActiveDestination();
+      beginPortalWarp(controller, audio, toast, dest.spawn, dest.realm === 'forest' ? forestMovementLayer : astralMovementLayer, dest.label);
+    },
     returnPortal: (controller, audio, toast) => beginPortalWarp(controller, audio, toast, ASTRAL.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА'),
     update,
     stats: {
@@ -531,6 +606,7 @@ export function buildCastleScene(scene) {
  */
 export function getZoneName(x, z) {
   if (isPointInAstralSea(x, z)) return getAstralZoneName(x, z);
+  if (isPointInForest(x, z)) return getForestZoneName(x, z);
   if (isPointInScriptorium(x, z)) return 'ЗАБРОШЕННЫЙ СКРИПТОРИЙ · БИБЛИОТЕКА';
   if (isPointInNecropolis(x, z)) {
     if (isPointInNecropolisCourt(x, z)) {

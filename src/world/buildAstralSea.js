@@ -759,12 +759,14 @@ export function buildAstralSea(scene, necroMats) {
   };
   const returnVeilMat = new ShaderMaterial('mat_astralReturnVeil', scene, 'necroWater', {
     attributes: ['position', 'uv'],
-    uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos', 'uStarVisibility', 'uPortalLive'],
+    uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos', 'uStarVisibility', 'uPortalLive', 'uTintA', 'uTintB'],
     samplers: ['uPortalTex'],
   });
   returnVeilMat.backFaceCulling = false;
   returnVeilMat.setFloat('uStarVisibility', 1);
   returnVeilMat.setFloat('uPortalLive', 0);
+  returnVeilMat.setColor3('uTintA', Color3.FromHexString('#1c3c86'));
+  returnVeilMat.setColor3('uTintB', Color3.FromHexString('#589cf0'));
   returnVeilMat.setTexture('uPortalTex', basaltTex);
 
   const pBufs = {

@@ -422,12 +422,14 @@ export function createMaterialLibrary(scene) {
 
   const necroWater = new ShaderMaterial('mat_necroWater', scene, 'necroWater', {
     attributes: ['position', 'uv'],
-    uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos', 'uStarVisibility', 'uPortalLive'],
+    uniforms: ['world', 'viewProjection', 'uTime', 'uCameraPos', 'uStarVisibility', 'uPortalLive', 'uTintA', 'uTintB'],
     samplers: ['uPortalTex'],
   });
   necroWater.backFaceCulling = false;
   necroWater.setFloat('uStarVisibility', 1);
   necroWater.setFloat('uPortalLive', 0);
+  necroWater.setColor3('uTintA', Color3.FromHexString('#18589a'));
+  necroWater.setColor3('uTintB', Color3.FromHexString('#36c8e8'));
   necroWater.setTexture('uPortalTex', tex.necroSlate);
 
   function skylineMat(name, texture, mode=1) {
