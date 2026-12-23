@@ -1,9 +1,10 @@
 import { NECROPOLIS, NECROPOLIS_FIRES, NECROPOLIS_RECTS, isPointInNecropolis } from '../world/necropolisState.js';
+import { forestAmbience, isPointInForest } from '../world/forestState.js';
 import { SampleLayer } from './sampleLayer.js';
 
 /**
  * Generative Multi-Wing Web Audio Dungeon Synth & Spatial Ambience Engine.
- * Procedural fallback with opt-in recorded slots — eight seamlessly crossfading zones
+ * Procedural fallback with opt-in recorded slots — nine seamlessly crossfading zones
  * anchored around a shared D tonal center with two strictly independent buses:
  *
  *  - Music bus (`musicBus`): cassette-filtered (tapeLP) organ/choir pads, harp,
@@ -32,6 +33,7 @@ export class DungeonSynthAudio {
     this.hearthBedGain = null;
     this.cryptWindGain = null;
     this.scriptoriumAirGain = null;
+    this.forestGain = null;
     this.padBus = null;
     this.padFilter = null;
 
@@ -53,6 +55,10 @@ export class DungeonSynthAudio {
     this.cloisterMix = 0.0;  // Open-Air Cloister (west of Conservatory)
     this.necroMix = 0.0;     // Lower Necropolis exterior stair & open grave court
     this.necroFireProx = 0.0; // Nearest warm cemetery brazier
+    this.forestMix = 0.0;    // «Шепчущий Бор» beyond the star portal
+    this.forestWater = 0.0;  // Forest brook & spring proximity
+    this.forestChapel = 0.0; // Closeness of the ruined chapel
+    this.forestHush = 0.0;   // 0 = torch lit, 1 = the wood is listening
     this.hearthProx = 0.55;  // Nearest hearth or cemetery brazier proximity
     this.waterSupplyEnabled = true;
     this.fountainProx = 0.0; // Conservatory fountain proximity (0, -22.2)
@@ -333,7 +339,43 @@ export class DungeonSynthAudio {
     scriptoriumAirGain.connect(sfxRev);
     saSrc.start();
 
-    // --- Harmonic tables across all 7 zones (shared D tonal center) ---
+    // 7. Old-growth canopy: trunk rumble, a slow pine sough and high needle hiss.
+    // The gust period matches the visible gust that crosses the crowns (0.62 rad/s).
+    this.noiseBuf = noiseBuf;
+    const forestGain = ctx.createGain();
+    forestGain.gain.value = 0.0001;
+    this.forestGain = forestGain;
+    for (const [type, freq, q, lfoHz, lfoAmt, base, swell] of [
+      ['lowpass', 150, 0.7, 0.0987, 40, 0.42, 0.16],
+      ['bandpass', 520, 0.8, 0.0987, 210, 0.26, 0.20],
+      ['bandpass', 2300, 0.5, 0.0613, 620, 0.055, 0.045],
+    ]) {
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuf;
+      src.loop = true;
+      src.playbackRate.value = 0.86 + lfoHz;
+      const filter = ctx.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = freq;
+      filter.Q.value = q;
+      const level = ctx.createGain();
+      level.gain.value = base;
+      const gust = ctx.createOscillator();
+      const toFreq = ctx.createGain();
+      const toLevel = ctx.createGain();
+      gust.frequency.value = lfoHz;
+      toFreq.gain.value = lfoAmt;
+      toLevel.gain.value = swell;
+      gust.connect(toFreq).connect(filter.frequency);
+      gust.connect(toLevel).connect(level.gain);
+      gust.start();
+      src.connect(filter).connect(level).connect(forestGain);
+      src.start();
+    }
+    forestGain.connect(sfxDry);
+    forestGain.connect(sfxRev);
+
+    // --- Harmonic tables across all 8 zones (shared D tonal center) ---
     const hallA = [
       [73.42, 110.0, 174.61, 220.0],   // Dm
       [58.27, 116.54, 174.61, 233.08], // Bb
@@ -402,6 +444,14 @@ export class DungeonSynthAudio {
       [49.00, 110.0, 146.83, 196.0],   // low G modal cadence
     ];
 
+    // Whispering wood: hollow fifths with an open ninth; the cadence never settles.
+    const forestA = [
+      [73.42, 110.0, 146.83, 164.81],  // Dsus2
+      [65.41, 98.0, 146.83, 164.81],   // Cadd9
+      [58.27, 87.31, 130.81, 174.61],  // Bb9 (no third)
+      [55.00, 82.41, 123.47, 146.83],  // A7sus / Dorian B
+    ];
+
     const hallScale = [293.66, 329.63, 349.23, 440.0, 466.16, 523.25, 587.33, 659.25];
     const consScale = [293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25, 587.33, 659.25, 783.99];
     const viaScale = [293.66, 311.13, 349.23, 440.0, 466.16, 587.33, 622.25, 659.25];
@@ -422,7 +472,8 @@ export class DungeonSynthAudio {
       const sm = this.scriptoriumMix;
       const clm = this.cloisterMix;
       const nm = this.necroMix;
-      const hm = Math.max(0, 1.0 - cm - vm - om - gm - crm - sm - clm - nm);
+      const fm = this.forestMix;
+      const hm = Math.max(0, 1.0 - cm - vm - om - gm - crm - sm - clm - nm - fm);
       const bar = Math.floor(this.step / 8) % 4;
       const useB = Math.floor(this.step / 32) % 2 === 1;
 
@@ -430,7 +481,11 @@ export class DungeonSynthAudio {
         let ch = (useB ? hallB : hallA)[bar];
         let detune = 1.0045;
         let glide = 1.55;
-        if (nm > 0.45) {
+        if (fm > 0.45) {
+          ch = forestA[bar];
+          detune = 1.0055;
+          glide = 3.2;
+        } else if (nm > 0.45) {
           ch = necroA[bar];
           detune = 1.005;
           glide = 2.8;
@@ -550,6 +605,8 @@ export class DungeonSynthAudio {
         }
       }
 
+      if (fm > 0.15) this._forestTick(now, fm, bar, useB);
+
       // --- Spatialized ambient micro-SFX (strictly on sfxBus!) ---
       if (this.hearthProx > 0.04 && Math.random() < 0.65 * this.hearthProx + 0.12) {
         this._crackle(now + Math.random() * 0.55, this.hearthProx);
@@ -599,14 +656,21 @@ export class DungeonSynthAudio {
     this.necroMix *= 1 - sm(NECROPOLIS.STAIR_TOP_Z, NECROPOLIS.STAIR_TOP_Z + 0.45, z);
     const noNecro = 1.0 - this.necroMix;
 
+    // The wood lies far beyond the castle's west wing: none of its rooms may leak in.
+    this.forestMix = isPointInForest(x, z) ? 1 : 0;
+    const noForest = 1.0 - this.forestMix;
+    const wood = this.forestMix ? forestAmbience(x, z) : null;
+    this.forestWater = wood?.water ?? 0;
+    this.forestChapel = wood?.chapel ?? 0;
+
     const eastGate = sm(13.8, 17.6, x);
-    const westGate = (1.0 - sm(-24.5, -15.6, x)) * noCloister;
+    const westGate = (1.0 - sm(-24.5, -15.6, x)) * noCloister * noForest;
     this.obsMix = sm(31.2, 35.2, x) * noNecro;
     this.viaMix = eastGate * (1.0 - this.obsMix) * noNecro;
     const inCrypt = westGate * sm(-3.8, 0.8, z) * sm(-56.5, -53.2, x) * (1.0 - sm(-39.0, -36.2, x));
     this.cryptMix = inCrypt;
     this.greatMix = westGate * (1.0 - inCrypt);
-    this.consMix = sm(-11.8, -15.6, z) * (1.0 - eastGate) * (1.0 - westGate) * noCloister * noNecro;
+    this.consMix = sm(-11.8, -15.6, z) * (1.0 - eastGate) * (1.0 - westGate) * noCloister * noNecro * noForest;
 
     const scriptoriumRoom = inRect(x, z, -13.2, -6.5, 2.1, 8.6);
     const scriptoriumThroat = inRect(x, z, -6.5, -5.0, 4.45, 6.25);
@@ -632,11 +696,11 @@ export class DungeonSynthAudio {
     if (!this.ctx || !this.enabled) return;
     const now = this.ctx.currentTime;
     this.tapeLP.frequency.setTargetAtTime(
-      2200 + this.consMix * 900 + corrCenter * 200 + this.viaMix * 1050 + this.obsMix * 1200 + this.necroMix * 620 - this.greatMix * 180 - this.cryptMix * 950 - this.cloisterMix * 380,
+      2200 + this.consMix * 900 + corrCenter * 200 + this.viaMix * 1050 + this.obsMix * 1200 + this.necroMix * 620 + this.forestMix * 260 - this.greatMix * 180 - this.cryptMix * 950 - this.cloisterMix * 380,
       now, 0.9,
     );
     this.padFilter.frequency.setTargetAtTime(
-      590 + this.consMix * 220 - corrCenter * 70 - this.viaMix * 55 + this.obsMix * 310 + this.necroMix * 120 + this.greatMix * 95 - this.cryptMix * 280 - this.cloisterMix * 190,
+      590 + this.consMix * 220 - corrCenter * 70 - this.viaMix * 55 + this.obsMix * 310 + this.necroMix * 120 - this.forestMix * 60 + this.greatMix * 95 - this.cryptMix * 280 - this.cloisterMix * 190,
       now, 1.1,
     );
     this.padBus.gain.setTargetAtTime(
@@ -644,14 +708,120 @@ export class DungeonSynthAudio {
       now, 1.0,
     );
     this.windGain.gain.setTargetAtTime(
-      0.082 - this.consMix * 0.028 + corrCenter * 0.018 + this.viaMix * 0.095 + this.necroMix * 0.065 - this.obsMix * 0.025 - this.greatMix * 0.018 - this.cryptMix * 0.055 + this.cloisterMix * 0.042,
+      0.082 - this.consMix * 0.028 + corrCenter * 0.018 + this.viaMix * 0.095 + this.necroMix * 0.065 - this.obsMix * 0.025 - this.forestMix * 0.045 - this.greatMix * 0.018 - this.cryptMix * 0.055 + this.cloisterMix * 0.042,
       now, 0.75,
     );
     this.galeGain.gain.setTargetAtTime(0.0001 + this.viaMix * 0.095 + this.obsMix * 0.012, now, 0.65);
-    this.waterGain.gain.setTargetAtTime(this.fountainProx * 0.175, now, 0.55);
+    this.waterGain.gain.setTargetAtTime(this.fountainProx * 0.175 + this.forestWater * 0.085, now, 0.55);
+    this.forestGain.gain.setTargetAtTime(0.0001 + this.forestMix * 0.17 * (1 - this.forestHush * 0.45), now, 1.1);
     this.hearthBedGain.gain.setTargetAtTime(0.0001 + this.hearthProx * 0.125, now, 0.55);
     this.cryptWindGain.gain.setTargetAtTime(0.0001 + this.cryptMix * 0.11, now, 0.75);
     this.scriptoriumAirGain.gain.setTargetAtTime(0.0001 + this.scriptoriumMix * 0.032 * (1 - recordedAmbience), now, 0.65);
+  }
+
+  /** 0..1 from the renderer: with the torch out the wind drops and the needles begin to speak. */
+  setForestHush(hush) { this.forestHush = Math.min(1, Math.max(0, Number(hush) || 0)); }
+
+  /** One 0.9 s musical step of the forest: long silences are part of the score. */
+  _forestTick(now, fm, bar, useB) {
+    const step = this.step, hush = this.forestHush;
+    // Psaltery: a falling three-note cell that keeps losing its last note.
+    const cells = [[440.0, 349.23, 293.66], [392.0, 329.63, 261.63], [349.23, 293.66, 233.08], [329.63, 293.66, 246.94]];
+    const k = step % 8;
+    if ((k === 0 || k === 1 || k === 3) && Math.random() < (k === 3 ? 0.55 : 0.82)) {
+      this._pluck(cells[bar][k === 3 ? 2 : k], now + Math.random() * 0.04, 0.036 * fm, 4.2);
+    }
+    // Lone wooden flute answering from somewhere between the trunks.
+    if (step % 32 === (useB ? 20 : 12)) {
+      const call = useB ? [293.66, 349.23, 329.63] : [440.0, 392.0, 293.66];
+      call.forEach((f, i) => this._flute(f, now + i * 1.35, (0.027 - i * 0.004) * fm, 3.4 + i * 0.8));
+    }
+    // A bell nobody rings, louder on the way up to the chapel.
+    if (step % 40 === 26) this._bell(146.83, now + 0.2, (0.007 + 0.022 * this.forestChapel) * fm, 9.5, true);
+    if (hush > 0.6 && step % 16 === 9) this._celesta([587.33, 659.25, 523.25, 493.88][bar], now, 0.014 * hush * fm, 5.5);
+
+    // Sparse life. Nothing repeats on a beat.
+    if (Math.random() < 0.035) this._owl(now + Math.random() * 0.5, 0.020 * fm);
+    if (Math.random() < 0.045) this._creak(now + Math.random() * 0.4, 1.4 + Math.random(), 0.010 * fm, 58 + Math.random() * 26);
+    if (Math.random() < 0.055) this._noiseBurst(now + Math.random() * 0.7, 0.035, 0.022 * fm, 1500 + Math.random() * 1100);
+    if (this.forestWater > 0.12 && Math.random() < 0.5) this._droplet(now + Math.random() * 0.7, this.forestWater * 0.42);
+    if (hush > 0.35 && Math.random() < 0.10 + 0.24 * hush) this._whisper(now + Math.random() * 0.5, 0.034 * hush * fm);
+  }
+
+  /** Output for a sound placed somewhere around the listener. */
+  _placed(pan) {
+    const ctx = this.ctx;
+    if (!ctx.createStereoPanner) return this.sfxRev;
+    const p = ctx.createStereoPanner();
+    p.pan.value = pan;
+    p.connect(this.sfxDry);
+    p.connect(this.sfxRev);
+    return p;
+  }
+
+  /** Breath shaped into syllables: two moving formants, no voice underneath. */
+  _whisper(t, vol) {
+    if (vol <= 0.0005 || !this.noiseBuf) return;
+    const ctx = this.ctx;
+    const count = 4 + Math.floor(Math.random() * 6);
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const envelope = ctx.createGain();
+    envelope.gain.setValueAtTime(0.0001, t);
+    const formants = [[900, 5.5, 1.0], [2500, 6.5, 0.8], [5200, 2.0, 0.22]].map(([f, q, level]) => {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(f, t);
+      filter.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.value = level;
+      src.connect(filter).connect(g).connect(envelope);
+      return [filter, f];
+    });
+    let at = t;
+    for (let i = 0; i < count; i++) {
+      const len = 0.09 + Math.random() * 0.16;
+      for (const [filter, f] of formants) filter.frequency.linearRampToValueAtTime(f * (0.66 + Math.random() * 0.75), at + len * 0.5);
+      envelope.gain.linearRampToValueAtTime(vol * (0.45 + Math.random() * 0.55) * (1 - (i / count) * 0.5), at + len * 0.35);
+      envelope.gain.linearRampToValueAtTime(vol * 0.05, at + len);
+      at += len + (Math.random() < 0.22 ? 0.16 : 0.015);
+    }
+    envelope.gain.linearRampToValueAtTime(0.0001, at + 0.12);
+    const pan = (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.6);
+    envelope.connect(this._placed(pan));
+    src.start(t, Math.random() * 2);
+    src.stop(at + 0.16);
+  }
+
+  /** Tawny owl far off: one long call, a pause, then a trembling reply. */
+  _owl(t, vol) {
+    const ctx = this.ctx;
+    const base = 330 + Math.random() * 40;
+    const out = this._placed((Math.random() - 0.5) * 1.8);
+    for (const [at, dur, bend, level] of [[0, 0.62, 0.95, 0.8], [1.9, 0.16, 1.0, 0.5], [2.25, 1.15, 0.90, 1.0]]) {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(base * 0.93, t + at);
+      o.frequency.linearRampToValueAtTime(base, t + at + dur * 0.22);
+      o.frequency.linearRampToValueAtTime(base * bend, t + at + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t + at);
+      g.gain.linearRampToValueAtTime(vol * level, t + at + dur * 0.28);
+      g.gain.linearRampToValueAtTime(0.0001, t + at + dur);
+      if (dur > 1) {
+        const tremor = ctx.createOscillator();
+        const depth = ctx.createGain();
+        tremor.frequency.value = 9.5;
+        depth.gain.value = vol * 0.28;
+        tremor.connect(depth).connect(g.gain);
+        tremor.start(t + at + 0.3);
+        tremor.stop(t + at + dur - 0.18);
+      }
+      o.connect(g).connect(out);
+      o.start(t + at);
+      o.stop(t + at + dur + 0.02);
+    }
   }
 
   _pluck(freq, t, vol, dur, toSfx = false) {
@@ -879,7 +1049,8 @@ export class DungeonSynthAudio {
 
   playFootstep(fast = false, surface = 'stone') {
     if (!this.enabled || !this.ctx || this.sfxVol <= 0.001) return;
-    const normalizedSurface = surface === true ? 'damp' : surface;
+    const isLitter = surface === 'litter';
+    const normalizedSurface = surface === true || isLitter ? 'damp' : surface;
     const sampleSurface = ['stone', 'flagstone', 'damp', 'marble', 'bridge', 'crypt'].includes(normalizedSurface) ? normalizedSurface : 'stone';
     // Each surface has its own opt-in slot; an enabled stone recording must not
     // silently replace the crypt, marble, or bridge synthesis as well.
@@ -888,7 +1059,12 @@ export class DungeonSynthAudio {
     const t = ctx.currentTime;
     const o = ctx.createOscillator();
     o.type = 'triangle';
-    const isDamp = surface === true || surface === 'damp';
+    const isDamp = surface === true || surface === 'damp' || isLitter;
+    if (isLitter) {
+      // Needles and twigs give under the boot, then spring back.
+      this._noiseBurst(t, 0.075, fast ? 0.034 : 0.022, 1250 + Math.random() * 500);
+      this._noiseBurst(t + 0.05 + Math.random() * 0.03, 0.11, fast ? 0.017 : 0.011, 3100 + Math.random() * 900, 'highpass');
+    }
     const isBridge = surface === 'bridge';
     const isMarble = surface === 'marble';
     const isFlag = surface === 'flagstone';
@@ -1024,6 +1200,10 @@ export class DungeonSynthAudio {
       this._celesta(587.33, t, 0.068, 3.6, true);
       this._celesta(880.0, t + 0.10, 0.058, 3.8, true);
       this._celesta(1108.73, t + 0.21, 0.050, 4.2, true);
+    } else if (this.forestMix > 0.5) {
+      this._bell(293.66, t, 0.040, 5.2, true);
+      this._celesta(440.0, t + 0.16, 0.050, 4.4, true);
+      this._celesta(659.25, t + 0.38, 0.040, 5.0, true);
     } else if (this.consMix > 0.5) {
       this._celesta(587.33, t, 0.070, 3.4, true);
       this._celesta(783.99, t + 0.10, 0.056, 3.8, true);

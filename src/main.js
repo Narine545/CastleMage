@@ -18,7 +18,7 @@ import { buildCastleScene, getZoneName } from './world/buildScene.js';
 import { isPointInCloister, isPointInCloisterGarth } from './world/cloisterState.js';
 import { isPointInNecropolis, isPointInNecropolisCourt } from './world/necropolisState.js';
 import { isPointInAstralSea } from './world/astralSeaState.js';
-import { isPointInForest } from './world/forestState.js';
+import { isPointInForest, getForestSurface } from './world/forestState.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -70,7 +70,7 @@ function boot() {
     const px = controller.posX, pz = controller.posZ;
     let surf = 'stone';
     if (isPointInAstralSea(px, pz)) surf = 'marble';
-    else if (isPointInForest(px, pz)) surf = 'damp';
+    else if (isPointInForest(px, pz)) surf = getForestSurface(px, pz);
     else if (isPointInNecropolis(px, pz)) surf = isPointInNecropolisCourt(px, pz) ? 'crypt' : 'stone';
     else if (isPointInCloister(px, pz)) surf = isPointInCloisterGarth(px, pz) ? 'damp' : 'flagstone';
     else if (px < -37.0 && px > -56.0 && pz > -3.2) surf = 'crypt';
@@ -576,6 +576,7 @@ function boot() {
     dialogue.update(now,controller.posX,controller.posZ,playing && !activeLore && !devCamera.active && graphicsPanel.hidden && !worldMap.open);
     if (playing && !activeLore && !devCamera.active) {
       const px = controller.posX, pz = controller.posZ;
+      audio.setForestHush(world.forest.hush);
       audio.setEnvironment(px, pz, world.waterSupply.enabled);
       const zone = controller.movementLayer?.zone?.(px,pz) ?? getZoneName(px, pz);
       if (zone !== lastZone) {

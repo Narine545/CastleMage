@@ -73,8 +73,10 @@ export const LORE_ANCHORS = {
   astral_ring: { x: ASTRAL.ISLANDS.center.x, y: ASTRAL.ISLANDS.center.y + 1.4, z: ASTRAL.ISLANDS.center.z + 1.85, radius: 3.4, maxDy: 1.5 },
   astral_monoliths: { x: ASTRAL.ISLANDS.west.x, y: ASTRAL.ISLANDS.west.y + 1.6, z: ASTRAL.ISLANDS.west.z, radius: 4.2, maxDy: 1.8 },
   astral_arch: { x: ASTRAL.ISLANDS.east.x + 1.9, y: ASTRAL.ISLANDS.east.y + 1.3, z: ASTRAL.ISLANDS.east.z + 0.5, radius: 3.8, maxDy: 1.6 },
-  forest_shrine: { x: -260.0, y: 1.25, z: -270.4, radius: 3.4, maxDy: 1.6 },
-  forest_tree: { x: FOREST.CLEARINGS.elder.x, y: 1.65, z: FOREST.CLEARINGS.elder.z, radius: 4.1, maxDy: 2.0 },
+  forest_shrine: { x: FOREST.STELE.x, y: 0.35, z: FOREST.STELE.z + 0.3, radius: 2.7, maxDy: 1.6 },
+  forest_chapel: { x: FOREST.ALTAR.x, y: 1.95, z: FOREST.ALTAR.z, radius: 2.6, maxDy: 1.6 },
+  forest_menhirs: { x: FOREST.CLEARINGS.circle.x, y: FOREST.CLEARINGS.circle.y + 0.8, z: FOREST.CLEARINGS.circle.z, radius: 2.4, maxDy: 1.6 },
+  forest_tree: { x: FOREST.CLEARINGS.elder.x - 2.5, y: 1.35, z: FOREST.CLEARINGS.elder.z, radius: 2.5, maxDy: 1.8 },
 };
 
 /**
@@ -313,6 +315,21 @@ export function buildCastleScene(scene) {
     return 'castle';
   }
 
+  // The castle stands 260 m from the wood, yet its wide batches still cross the view frustum.
+  // Drop them while the player is in there; anything carried by the camera stays.
+  const hiddenByForest = [];
+  function setForestIsolation(on) {
+    if (!on) { for (const m of hiddenByForest.splice(0)) m.isVisible = true; return; }
+    if (hiddenByForest.length) return;
+    const wood = new Set(forest.meshes);
+    for (const m of scene.meshes) {
+      if (wood.has(m) || !m.isVisible) continue;
+      let top = m; while (top.parent) top = top.parent;
+      if (top === scene.activeCamera || top.getClassName().includes('Camera')) continue;
+      m.isVisible = false; hiddenByForest.push(m);
+    }
+  }
+
   // 6. Hide castle distant silhouette/sky/ravens while inside any open portal realm!
   function setRealmVisibility(realm) {
     const inAstral = realm === 'astral';
@@ -320,6 +337,7 @@ export function buildCastleScene(scene) {
     const inCastle = realm === 'castle';
     for (const m of astralSea.meshes) m.setEnabled(inAstral);
     for (const m of forest.meshes) m.setEnabled(inForest);
+    setForestIsolation(inForest);
     if (exterior.skyDome) exterior.skyDome.setEnabled(inCastle);
     if (exterior.stars) exterior.stars.setEnabled(inCastle);
     if (exterior.silMesh) exterior.silMesh.setEnabled(inCastle);
@@ -426,7 +444,7 @@ export function buildCastleScene(scene) {
       setRealmVisibility(realm);
     }
     if (realm === 'astral') astralSea.update(time, cameraPos);
-    else if (realm === 'forest') forest.update(time, cameraPos);
+    else if (realm === 'forest') forest.update(time, cameraPos, portableLight);
     else {
       dialCrystal.rotation.y = time * 0.95;
       dialCrystal.position.y = dialY + 1.56 + Math.sin(time * 2.1) * 0.055;
