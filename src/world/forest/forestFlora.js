@@ -3,7 +3,7 @@
 import { createRng } from '../../utils/rng.js';
 import {
   FOREST, FOREST_ORIGIN, getForestPlan, getForestSoilHeight, forestTrailInfo, forestStreamInfo, forestRimDistance,
-  forestPoolDistance, forestNoise, forestTreeHeight, shadesMoonLane, ELDER, FALLEN_LOGS, FOREST_TRAILS, FOREST_STREAM, FOREST_LANTERNS, MENHIRS,
+  forestPoolDistance, forestNoise, forestTreeHeight, shadesMoonLane, forestTrunkClearance, getForestBrambles, ELDER, FALLEN_LOGS, FOREST_TRAILS, FOREST_STREAM, FOREST_LANTERNS, MENHIRS,
 } from '../forestState.js';
 
 const PI = Math.PI, TAU = PI * 2, GOLD = 2.399963;
@@ -14,29 +14,51 @@ const wrapPi = (a) => { a = (a + PI) % TAU; return (a < 0 ? a + TAU : a) - PI; }
 const soil = getForestSoilHeight;
 
 /**
- * One drooping bough: a gabled strip of the painted spray, base at the trunk.
- * `rows` segments × 2 slopes; readable from below, from the side and in silhouette.
+ * One drooping bough: a gabled strip of painted spray plus the curtain of twigs hanging
+ * beneath it. Normals follow the real surface; the shader decides which side is seen.
+ * `spray` 0 = weeping old growth, 1 = stiff young growth (two halves of one atlas).
  */
-export function bough(b, p, az, len, wid, { rise = 0.1, droop = 0.35, rows = 2, shade = 1, ao = 0.8, sway = 0.12, tint = [1, 1, 1], roll = 0 } = {}) {
+export function bough(b, p, az, len, wid, { rise = 0.1, droop = 0.35, lift = 0.1, rows = 2, shade = 1, ao = 0.8, sway = 0.12, tint = [1, 1, 1], roll = 0, spray = 0, curtain = 0 } = {}) {
   const dx = Math.cos(az), dz = Math.sin(az), sx = -dz, sz = dx;
-  const W = rows === 3 ? [0.42, 1, 0.92, 0.34] : [0.5, 1, 0.38];
+  const W = spray ? (rows === 3 ? [0.62, 1, 0.80, 0.24] : [0.72, 0.96, 0.24]) : (rows === 3 ? [0.40, 0.86, 1, 0.66] : [0.44, 1, 0.62]);
+  const Y = (t) => p[1] + len * (rise * t - droop * t * t + lift * t * t * t), V = (t) => (spray ? 0.015 + t * 0.97 : 1 - t * 0.97), U = (q) => (spray + 0.5 + q * 0.488) * 0.5;
   b.tint = tint;
   const base = b.n;
   for (let i = 0; i <= rows; i++) {
-    const t = i / rows, w = W[i] * wid * 0.5, y = p[1] + len * (rise * t - droop * t * t);
-    const x = p[0] + dx * len * t, z = p[2] + dz * len * t;
-    const slope = rise - 2 * droop * t;
+    const t = i / rows, w = W[i] * wid * 0.5, y = Y(t), x = p[0] + dx * len * t, z = p[2] + dz * len * t;
+    const slope = rise - 2 * droop * t + 3 * lift * t * t, k = 0.30 + 0.30 * t;
     for (const s of [-1, 0, 1]) {
-      const fold = Math.abs(s) * (0.34 + 0.3 * t) * w + s * roll * w;
-      b.v(x + sx * s * w, y - fold, z + sz * s * w,
-        dx * (0.35 - slope * 0.6) + sx * s * 0.55, 0.85, dz * (0.35 - slope * 0.6) + sz * s * 0.55,
-        0.5 + s * 0.49 * W[i], 1 - t * 0.97, ao * (0.55 + 0.45 * t), sway * t * (0.6 + 0.4 * Math.abs(s)), 0, shade * (0.72 + 0.28 * t));
+      const fold = Math.abs(s) * k * w + s * roll * w, side = s * k + roll;
+      b.v(x + sx * s * w, y - fold, z + sz * s * w, dx * (0.24 - slope) + sx * side, 1, dz * (0.24 - slope) + sz * side,
+        U(s * W[i]), V(t), ao * (0.34 + 0.66 * t) * (1 - 0.12 * (1 - Math.abs(s))), sway * t * (0.6 + 0.4 * Math.abs(s)), 0, shade * (0.74 + 0.26 * t));
     }
   }
   for (let i = 0; i < rows; i++) for (let s = 0; s < 2; s++) {
     const a = base + i * 3 + s;
     b.t(a, a + 1, a + 4); b.t(a, a + 4, a + 3);
   }
+  if (!curtain) return;
+  const c = b.n, drop = curtain * len, kx = sx * 0.12 * len * roll, kz = sz * 0.12 * len * roll;
+  for (const t of [0.10, 0.55, 0.98]) {
+    const x = p[0] + dx * len * t, z = p[2] + dz * len * t, y = Y(t) - 0.02, d = drop * (1.1 - t * 0.55);
+    b.v(x, y, z, sx, 0.25, sz, U(0), V(t), ao * (0.36 + 0.4 * t), sway * t * 0.6, 0, shade * 0.8);
+    b.v(x + kx + dx * d * 0.12, y - d, z + kz + dz * d * 0.12, sx, 0.05, sz, U(-0.94), V(t), ao * (0.46 + 0.5 * t), sway * (0.3 + t), 0, shade * 0.95);
+  }
+  for (let i = 0; i < 2; i++) { const a = c + i * 2; b.t(a, a + 1, a + 3); b.t(a, a + 3, a + 2); }
+}
+/** Upright spray used as the living tip of every spire. */
+const TIP_UV = [0.512, 0.02, 0.99, 0.995];
+
+/** A distant tree of the bank: still trunk and boughs, only fewer of them. */
+function spire(bark, leaf, { x, y, z, H, R, crown, L, n, yaw, tint, tone, spray }, rng) {
+  bark.set({ tint: tone }).tube([[x, y - 0.5, z], [x, y + H * 0.45, z], [x, y + H * 0.92, z]], [R * 1.25, R * 0.62, R * 0.12], { sides: 5, u: Math.max(2, Math.round(R * 5)), v: 1.6, ao: (i) => [0.7, 0.42, 0.25][i] });
+  for (let i = 0; i < n; i++) {
+    const q = (i + rng() * 0.8) / n, len = L * ((q < 0.12 ? 0.6 + q * 3.3 : 1) * (1 - q) ** 0.72 + 0.10) * (0.72 + rng() * 0.5);
+    bough(leaf, [x, y + H * lerp(crown, 0.985, q ** 0.9), z], yaw + i * GOLD + (rng() - 0.5) * 0.5, len, len * 1.12 + 0.3, {
+      rise: 0.08, droop: 0.42 + rng() * 0.16, rows: 2, spray, shade: 0.76 + 0.4 * rng(), ao: 0.42 + 0.58 * q, sway: 0.14, tint, roll: (rng() - 0.5) * 0.3,
+    });
+  }
+  cards(leaf, x, y + H * 0.94, z, H * 0.055, H * 0.085, 2, yaw, TIP_UV, { sway: 0.2, tint, foot: 0.8 });
 }
 
 /** Vertical crossed cards; `uv` = [u0, v0, u1, v1]. */
@@ -125,17 +147,25 @@ function deadBranch(b, p, az, len, r, rng, droop = 0.25) {
   return [mid, end];
 }
 
-/** Shelf fungus. */
-export function bracket(b, p, az, r) {
-  const base = b.n, S = 6, dx = Math.cos(az), dz = Math.sin(az);
-  b.v(...p, 0, 1, 0, 0.5, 0.5, 0.5);
-  for (let i = 0; i <= S; i++) {
-    const a = -PI / 2 + (i / S) * PI, c = Math.cos(a) * r, s = Math.sin(a) * r;
-    b.v(p[0] + dx * c - dz * s, p[1] - r * 0.12, p[2] + dz * c + dx * s, dx * c - dz * s, r * 1.5, dz * c + dx * s, 0.5 + c / r * 0.4, 0.5 + s / r * 0.4, 1);
-  }
-  const u = b.n;
-  b.v(p[0], p[1] - r * 0.42, p[2], 0, -1, 0, 0.5, 0.5, 0.35);
-  for (let i = 0; i < S; i++) { b.t(base, base + 2 + i, base + 1 + i); b.t(u, base + 1 + i, base + 2 + i); }
+/**
+ * Shelf fungus: a solid hoof with a ridged crust, a swollen pale rim and a pored underside,
+ * sunk into the bark so it reads as volume from every side, including from below.
+ */
+const SHELF = [[0, 0.50, 1], [0.34, 0.46, 0.80], [0.62, 0.34, 0.56], [0.84, 0.19, 0.32], [0.97, 0.05, 0.14], [1.0, -0.06, 0.07], [0.95, -0.15, 0.04], [0.66, -0.20, 0.05], [0.30, -0.30, 0.08], [0, -0.48, 0.14]];
+const SHELF_SMALL = [SHELF[0], SHELF[2], SHELF[4], SHELF[5], SHELF[6], SHELF[8], SHELF[9]];   // under a hand's width
+export function bracket(b, p, az, r, { thick = 0.8, fox = 0, tint = [1, 1, 1], seed = 0, sides = 10 } = {}) {
+  const small = r < 0.20, P = small ? SHELF_SMALL : SHELF, S = r < 0.12 ? 6 : small ? 7 : sides, sink = r * 0.24, cx = p[0] - Math.cos(az) * sink, cz = p[2] - Math.sin(az) * sink, moss = b.moss;
+  b.skin(P.length - 1, S, (i, j) => {
+    const [q, h, v] = P[i], a = az + (j / S - 0.5) * PI * 1.16, e = a - az;
+    const wob = 1 + 0.07 * Math.sin(e * 3 + seed * 7) + 0.05 * Math.sin(e * 6.3 + seed * 13), R = r * q * wob * (1.12 - 0.18 * Math.abs(e / PI));
+    const under = i > (small ? 4 : 6) ? 1 : 0;
+    return {
+      p: [cx + Math.cos(a) * R, p[1] + h * r * thick - q * r * 0.05 + (i > 0 && i < 5 ? Math.sin(q * 21 + seed) * 0.012 * r : 0), cz + Math.sin(a) * R],
+      uv: [0.5 + e * 0.42 + seed * 0.37, v], ao: under ? 0.36 + 0.40 * q : 0.55 + 0.45 * q, moss: 0,
+      fox: fox * (under ? 0.75 : 0.18 + 0.82 * q * q * q), tint: under ? tint.map((c) => c * 0.82) : tint,
+    };
+  }, (m) => [m[0] - cx, (m[1] - p[1]) * 1.3, m[2] - cz]);
+  b.fox = 0; b.moss = moss;
 }
 
 export function mushroom(b, x, y, z, h, r, rng, { cap = [1.3, 0.5, 0.36], stem = [1.5, 1.42, 1.2], fox = 0 } = {}) {
@@ -195,7 +225,7 @@ function ico(detail) {
 
 const BARK = [[1.0, 0.94, 0.90], [0.92, 0.94, 0.96], [1.08, 0.94, 0.82], [0.86, 0.90, 0.92]];
 
-/** B: { bark, leaf, lichen, farBark, farLeaf } cell sets. */
+/** B: { bark, leaf, lichen, shelf, rimBark, rimLeaf } cell sets. Rim trees are never closer than the wooded bank. */
 export function growTrees(B, lights, glows) {
   const rng = createRng(40961);
   for (const t of getForestPlan().trees) {
@@ -207,8 +237,7 @@ export function growTrees(B, lights, glows) {
     if (t.kind === 'titan') {
       const R = t.r, H = forestTreeHeight(t), crown = H * (0.30 + 0.10 * rng());
       if (far) {
-        B.rimBark.at(t.x, t.z).set({ tint: tone }).tube([[t.x, t.y - 0.4, t.z], [t.x, t.y + H * 0.45, t.z]], [R * 1.25, R * 0.6], { sides: 5, u: 3, v: 1.6 });
-        cards(B.rimLeaf.at(t.x, t.z), t.x, t.y - 0.3, t.z, H * 0.30, H, 3, t.yaw, t.rnd < 0.5 ? [0.01, 0.01, 0.49, 1] : [0.51, 0.01, 0.99, 1], { sway: 0.25, tint: leafTint.map((v) => v * 1.5), foot: 0.8 });
+        spire(B.rimBark.at(t.x, t.z), B.rimLeaf.at(t.x, t.z), { x: t.x, y: t.y, z: t.z, H, R, crown: 0.30 + 0.12 * t.rnd, L: 2.8 + 1.1 * t.rnd, n: 34, yaw: t.yaw, tint: leafTint, tone, spray: 0 }, rng);
         continue;
       }
       const lobes = [], nR = 4 + (t.rnd * 3 | 0);
@@ -219,7 +248,7 @@ export function growTrees(B, lights, glows) {
       const bend = [t.leanX, t.leanZ];
       const tr = trunk(bk, {
         x: t.x, y: t.y, z: t.z, R, H, sides: 11, heights, lobes, lobeAmp: 0.62, flare: 0.42, bend, uRep: Math.max(3, Math.round(R * 5)), twist: (rng() - 0.5) * 0.05,
-        aoFn: (a, h) => (0.42 + 0.58 * smooth(0, 1.7, h)) * (h > crown ? 0.72 : 1),
+        aoFn: (a, h) => (0.42 + 0.58 * smooth(0, 1.7, h)) * (1 - 0.72 * smooth(crown - 0.8, crown + 2.2, h)),
         mossFn: (a, h) => mossy * (0.35 + 0.65 * Math.max(0, Math.cos(a - mossSide))) * Math.exp(-Math.max(0, h) * 0.34) + 0.06,
       });
       bk.set({ tint: tone.map((v) => v * 0.92), moss: 0.5 });
@@ -241,40 +270,36 @@ export function growTrees(B, lights, glows) {
       }
       if (rng() < 0.2) for (let i = 0, h = 0.9 + rng(); i < 3 + rng() * 3; i++) {
         const a = mossSide + (rng() - 0.5) * 0.9, [cx, cz] = tr.centre(h), r = tr.radius(a, h);
-        bk.set({ tint: [1.35, 1.05, 0.72] }); bracket(bk, [cx + Math.cos(a) * r * 0.94, t.y + h, cz + Math.sin(a) * r * 0.94], a, 0.13 + rng() * 0.16); h += 0.28 + rng() * 0.3;
+        const k = 0.8 + rng() * 0.35, w = 0.12 + rng() * 0.17; bracket(B.shelf.at(t.x, t.z), [cx + Math.cos(a) * r * 0.93, t.y + h, cz + Math.sin(a) * r * 0.93], a, w, { tint: [k, k, k], thick: 0.55 + rng() * 0.6, seed: rng() * 9 }); h += 0.2 + w * 0.9 + rng() * 0.25;
       }
       // Crown.
-      const n = 50 + (t.rnd * 14 | 0), L = (2.9 + 1.0 * t.rnd) * (0.72 + s * 0.3), lf = B.leaf.at(t.x, t.z);
+      const n = 74 + (t.rnd * 16 | 0), L = (2.9 + 1.0 * t.rnd) * (0.72 + s * 0.3), lf = B.leaf.at(t.x, t.z);
       for (let i = 0; i < n; i++) {
         const q = (i + rng() * 0.8) / n, h = lerp(crown, H - 0.2, q ** 0.86), a = t.yaw + i * GOLD + (rng() - 0.5) * 0.5;
         const [cx, cz] = tr.centre(h), prof = (q < 0.12 ? 0.62 + q * 3.1 : 1) * (1 - q) ** 0.66 + 0.10;
-        const len = L * prof * (0.78 + rng() * 0.42);
-        bough(lf, [cx, t.y + h, cz], a, len, len * 0.86 + 0.35, {
-          rise: 0.18 - 0.2 * (1 - q), droop: 0.34 + 0.24 * (1 - q) + rng() * 0.12, rows: len > 2.2 ? 3 : 2,
-          shade: 0.82 + 0.4 * rng(), ao: 0.46 + 0.54 * q, sway: 0.10 + 0.16 * q, tint: leafTint, roll: (rng() - 0.5) * 0.3,
+        const len = L * prof * (0.60 + rng() * 0.62), stiff = q > 0.86 || rng() < 0.22;
+        bough(lf, [cx, t.y + h, cz], a, len, len * (0.80 + rng() * 0.24) + 0.35, {
+          rise: 0.20 - 0.24 * (1 - q) + (rng() - 0.5) * 0.12, droop: 0.36 + 0.26 * (1 - q) + rng() * 0.16, lift: 0.06 + rng() * 0.12, rows: len > 2.2 ? 3 : 2, spray: stiff ? 1 : 0, curtain: len > 1.1 ? 0.26 + rng() * 0.16 : 0,
+          shade: 0.74 + 0.46 * rng(), ao: 0.44 + 0.56 * q, sway: 0.10 + 0.16 * q, tint: leafTint, roll: (rng() - 0.5) * 0.5,
         });
       }
-      cards(lf, t.x + bend[0] * H, t.y + H - 1.7, t.z + bend[1] * H, 1.5, 2.6, 2, t.yaw, [0.14, 0.03, 0.86, 1], { sway: 0.26, tint: leafTint, foot: 0.8 });
-      // Far LOD twin.
-      B.farBark.at(t.x, t.z).set({ tint: tone }).tube([[t.x, t.y - 0.4, t.z], [t.x, t.y + 1.2, t.z], [tr.centre(H * 0.45)[0], t.y + H * 0.45, tr.centre(H * 0.45)[1]]], [R * 1.75, R * 1.1, R * 0.6], { sides: 6, u: 3, v: 1.6 });
-      cards(B.farLeaf.at(t.x, t.z), t.x + bend[0] * H * 0.5, t.y - 0.3, t.z + bend[1] * H * 0.5, H * 0.30, H, 3, t.yaw, t.rnd < 0.5 ? [0.01, 0.01, 0.49, 1] : [0.51, 0.01, 0.99, 1], { sway: 0.25, tint: leafTint.map((v) => v * 1.5), foot: 0.8 });
+      cards(lf, t.x + bend[0] * H, t.y + H - 1.7, t.z + bend[1] * H, 1.5, 2.7, 2, t.yaw, TIP_UV, { sway: 0.26, tint: leafTint, foot: 0.8 });
     } else if (t.kind === 'thin') {
       const R = t.r * 0.92, H = forestTreeHeight(t), crown = H * (0.46 + rng() * 0.16);
       if (far) {
-        cards(B.rimLeaf.at(t.x, t.z), t.x, t.y - 0.2, t.z, H * 0.26, H, 2, t.yaw, [0.51, 0.01, 0.99, 1], { sway: 0.25, tint: leafTint.map((v) => v * 1.4), foot: 0.8 });
+        spire(B.rimBark.at(t.x, t.z), B.rimLeaf.at(t.x, t.z), { x: t.x, y: t.y, z: t.z, H, R, crown: 0.34 + 0.2 * t.rnd, L: 1.75, n: 20, yaw: t.yaw, tint: leafTint, tone, spray: t.rnd < 0.4 ? 1 : 0 }, rng);
         continue;
       }
       const lx = t.leanX * 1.5, lz = t.leanZ * 1.5, c = (h) => [t.x + lx * h + Math.sin(h * 0.35 + t.yaw) * 0.10, t.y + h, t.z + lz * h + Math.cos(h * 0.31 + t.yaw) * 0.10];
       const hs = [-0.4, 0.15, 0.9, 3, 6, 9.5, H], bk = B.bark.at(t.x, t.z).set({ tint: tone.map((v) => v * 0.94), moss: 0.12 });
-      bk.tube(hs.map(c), hs.map((h) => R * (1 - Math.max(0, h) / H * 0.9) * (h < 0.2 ? 1.7 : 1)), { sides: 6, u: 2, v: 1.5, ao: (i) => [0.4, 0.5, 0.8, 1, 0.9, 0.75, 0.7][i] });
+      bk.tube(hs.map(c), hs.map((h) => R * (1 - Math.max(0, h) / H * 0.9) * (h < 0.2 ? 1.7 : 1)), { sides: 6, u: 2, v: 1.5, ao: (i) => [0.4, 0.5, 0.8, 1, 0.8, 0.45, 0.25][i] });
       for (let i = 0; i < 5; i++) { const h = lerp(1.7, crown, rng()); deadBranch(bk, c(h), rng() * TAU, 0.5 + rng() * 1.0, 0.022, rng, rng() * 0.3); }
-      const lf = B.leaf.at(t.x, t.z), n = 20;
+      const lf = B.leaf.at(t.x, t.z), n = 28;
       for (let i = 0; i < n; i++) {
-        const q = (i + rng() * 0.7) / n, h = lerp(crown, H, q), len = (1.75 * (1 - q) ** 0.7 + 0.35) * (0.8 + rng() * 0.4);
-        bough(lf, c(h), t.yaw + i * GOLD, len, len * 0.95 + 0.2, { rise: 0.1, droop: 0.4 + rng() * 0.12, shade: 0.8 + 0.4 * rng(), ao: 0.55 + 0.45 * q, sway: 0.2 + 0.18 * q, tint: leafTint });
+        const q = (i + rng() * 0.7) / n, h = lerp(crown, H, q), len = (1.75 * (1 - q) ** 0.7 + 0.35) * (0.66 + rng() * 0.6);
+        bough(lf, c(h), t.yaw + i * GOLD, len, len * 0.95 + 0.2, { rise: 0.1, droop: 0.42 + rng() * 0.16, spray: i % 3 ? 0 : 1, curtain: len > 1 ? 0.3 : 0, roll: (rng() - 0.5) * 0.4, shade: 0.8 + 0.4 * rng(), ao: 0.55 + 0.45 * q, sway: 0.2 + 0.18 * q, tint: leafTint });
       }
-      B.farBark.at(t.x, t.z).set({ tint: tone }).tube([c(-0.3), c(H * 0.55)], [R * 1.2, R * 0.6], { sides: 4, u: 2, v: 1.6 });
-      cards(B.farLeaf.at(t.x, t.z), t.x + lx * H * 0.5, t.y - 0.2, t.z + lz * H * 0.5, H * 0.22, H, 2, t.yaw, [0.51, 0.01, 0.99, 1], { sway: 0.25, tint: leafTint.map((v) => v * 1.4), foot: 0.8 });
+      cards(lf, ...c(H - 0.9), 0.8, 1.5, 2, t.yaw, TIP_UV, { sway: 0.34, tint: leafTint, foot: 0.8 });
     } else if (t.kind === 'snag') {
       const R = t.r, H = forestTreeHeight(t), lobes = [0, 1, 2, 3].map((i) => t.yaw + i * 1.57 + rng() * 0.6);
       const bk = B.bark.at(t.x, t.z).set({ tint: [0.86, 0.88, 0.88] });
@@ -294,18 +319,18 @@ export function growTrees(B, lights, glows) {
       if (foxy) { lights.addFox(t.x + Math.cos(side) * (R + 0.5), t.y + 1.3, t.z + Math.sin(side) * (R + 0.5), 3.4, 0.55); glows.push({ x: t.x + Math.cos(side) * (R + 0.15), y: t.y + 1.25, z: t.z + Math.sin(side) * (R + 0.15), size: 1.1, kind: 4, c: [0.05, 0.34, 0.27] }); }
       for (let i = 0; i < 7; i++) {
         const h = 0.5 + rng() * Math.min(H - 1, 2.6), a = side + (rng() - 0.5) * 1.3, [cx, cz] = tr.centre(h), r = tr.radius(a, h);
-        bk.set(foxy ? { tint: [0.7, 1.5, 1.3], fox: 0.55 } : { tint: [1.4, 1.1, 0.78] });
-        bracket(bk, [cx + Math.cos(a) * r * 0.93, t.y + h, cz + Math.sin(a) * r * 0.93], a, 0.12 + rng() * 0.18);
+        const k = 0.8 + rng() * 0.35;
+        bracket(B.shelf.at(t.x, t.z), [cx + Math.cos(a) * r * 0.92, t.y + h, cz + Math.sin(a) * r * 0.92], a, 0.11 + rng() * 0.19, { thick: 0.5 + rng() * 0.6, seed: rng() * 9, ...(foxy ? { tint: [0.62 * k, 1.02 * k, 0.92 * k], fox: 0.30 } : { tint: [k, k, k] }) });
       }
-      B.farBark.at(t.x, t.z).set({ tint: tone }).tube([[t.x, t.y - 0.4, t.z], [tr.centre(H)[0], t.y + H, tr.centre(H)[1]]], [R * 1.3, R * 0.7], { sides: 6, u: 3, v: 1.6 });
     } else {
       const H = forestTreeHeight(t), lf = B.leaf.at(t.x, t.z), n = 13 + (s * 5 | 0), tint = leafTint.map((v) => v * 1.12);
       if (!far) B.bark.at(t.x, t.z).set({ tint: tone.map((v) => v * 0.8) }).tube([[t.x, t.y - 0.1, t.z], [t.x + t.leanX, t.y + H, t.z + t.leanZ]], [0.05 * s + 0.02, 0.008], { sides: 4, u: 1, v: 1 });
-      if (far) { cards(B.rimLeaf.at(t.x, t.z), t.x, t.y - 0.4, t.z, H * 0.6, H * 1.1, 2, t.yaw, [0.05, 0.36, 0.45, 1], { sway: 0.2, tint: tint.map((v) => v * 1.4), foot: 0.6 }); continue; }
+      if (far) { spire(B.rimBark.at(t.x, t.z), B.rimLeaf.at(t.x, t.z), { x: t.x, y: t.y, z: t.z, H, R: 0.05 * s + 0.02, crown: 0.05, L: 0.46 * H, n: 10, yaw: t.yaw, tint, tone, spray: 1 }, rng); continue; }
       for (let i = 0; i < n; i++) {
         const q = (i + rng() * 0.6) / n, h = lerp(0.18, H * 0.96, q), len = (0.42 * H * (1 - q) ** 0.85 + 0.16) * (0.8 + rng() * 0.4);
-        bough(lf, [t.x + t.leanX * h / H, t.y + h, t.z + t.leanZ * h / H], t.yaw + i * GOLD, len, len * 1.05 + 0.1, { rise: 0.22, droop: 0.42, shade: 0.8 + 0.4 * rng(), ao: 0.42 + 0.58 * q, sway: 0.09 + 0.10 * q, tint });
+        bough(lf, [t.x + t.leanX * h / H, t.y + h, t.z + t.leanZ * h / H], t.yaw + i * GOLD, len, len * 1.05 + 0.1, { rise: 0.22, droop: 0.40, spray: 1, roll: (rng() - 0.5) * 0.3, shade: 0.8 + 0.4 * rng(), ao: 0.42 + 0.58 * q, sway: 0.09 + 0.10 * q, tint });
       }
+      cards(lf, t.x + t.leanX * 0.9, t.y + H * 0.84, t.z + t.leanZ * 0.9, H * 0.13, H * 0.22, 2, t.yaw, TIP_UV, { sway: 0.2, tint, foot: 0.8 });
     }
   }
   // A second, taller wall of spires above the bank closes every horizon.
@@ -315,7 +340,7 @@ export function growTrees(B, lights, glows) {
     const st = forestStreamInfo(x, z); if (st && st.d < 5) continue;
     const H = 17 + rng() * 15, k = 0.9 + rng() * 0.6;
     if (shadesMoonLane(x - FOREST_ORIGIN.x, z - FOREST_ORIGIN.z, soil(x, z), H, 2.4)) continue;
-    cards(B.rimLeaf.at(x, z), x, soil(x, z) - 1, z, H * 0.3, H, 2, rng() * PI, rng() < 0.5 ? [0.01, 0.01, 0.49, 1] : [0.51, 0.01, 0.99, 1], { sway: 0.2, tint: [k, k * 1.08, k * 1.05], foot: 0.8 });
+    spire(B.rimBark.at(x, z), B.rimLeaf.at(x, z), { x, y: soil(x, z) - 1, z, H, R: 0.42, crown: 0.24 + rng() * 0.16, L: H * 0.135, n: 20, yaw: rng() * TAU, tint: [0.8 * k, 0.88 * k, 0.84 * k], tone: BARK[i % 4], spray: 0 }, rng);
   }
 }
 
@@ -352,7 +377,7 @@ export function scatterStone(B) {
   // Pebbles in and along the brook.
   for (const [x0, z0, y0, w] of FOREST_STREAM) for (let k = 0; k < 7; k++) {
     const a = rng() * TAU, d = w * (0.5 + rng() * 0.9), x = x0 + Math.cos(a) * d, z = z0 + Math.sin(a) * d, s = 0.12 + rng() * 0.26;
-    boulder(B.stone.at(x, z).set({ tint: [0.66, 0.68, 0.68], moss: 0.3 }), x, Math.max(soil(x, z), y0 - 0.12), z, s, rng() * 6, rng() * 90, { detail: 1 });
+    boulder(B.stone.at(x, z).set({ tint: [0.66, 0.68, 0.68], moss: 0.3 }), x, Math.max(soil(x, z), y0 - 0.12), z, s, rng() * 6, rng() * 90, { detail: s < 0.24 ? 0 : 1 });
   }
 }
 
@@ -362,6 +387,7 @@ export function growUndergrowth(B, lights, glows) {
   const CL = FOREST.CLEARINGS;
   const { trees } = getForestPlan();
   const blocked = (x, z, pad) => {
+    if (forestTrunkClearance(x, z) < pad * 0.4) return true;
     if (Math.hypot(x - ELDER.x, z - ELDER.z) < ELDER.trunkR + 0.5) return true;
     if (Math.hypot(x - CL.chapel.x, z - CL.chapel.z) < 8.4) return true;
     if (Math.hypot(x - CL.circle.x, z - CL.circle.z) < 5.4) return true;
@@ -421,15 +447,15 @@ export function growUndergrowth(B, lights, glows) {
   // Grass finding its way through the chapel floor and around the menhirs.
   for (let i = 0; i < 90; i++) { const a = rng() * TAU, d = 8.4 + rng() * 2.8; const x = CL.chapel.x + Math.cos(a) * d, z = CL.chapel.z + Math.sin(a) * d; if (forestTrailInfo(x, z) > 0.2) sedge(x, z, 0.4 + rng() * 0.5); }
   for (const m of MENHIRS) for (let i = 0; i < 6; i++) { const a = rng() * TAU; sedge(m.x + Math.cos(a) * (m.r + 0.15), m.z + Math.sin(a) * (m.r + 0.15), 0.3 + rng() * 0.4); }
-  // Brambles: black calligraphy against the mist.
-  made = 0;
-  for (let i = 0; i < 9000 && made < 210; i++) {
-    const a = rng() * TAU, d = Math.sqrt(rng()) * 58, x = O.x - 1 + Math.cos(a) * d, z = O.z - 20 + Math.sin(a) * d, tr = forestTrailInfo(x, z);
-    if (forestRimDistance(x, z) > 4 || tr < 1.0 || blocked(x, z, 0.8)) continue;
-    if (Object.values(CL).some((c) => Math.hypot(x - c.x, z - c.z) < c.r - 0.4)) continue;
-    if (rng() > 0.12 + 0.8 * smooth(0.5, 0.7, forestNoise(x / 8 - 40, z / 8 + 8))) continue;
-    const h = 1.2 + rng() * 1.5, k = 0.55 + rng() * 0.3;
-    cards(B.bramble.at(x, z), x, soil(x, z) - 0.12, z, h * 1.35, h, 3, rng() * PI, [0.01, 0.01, 0.99, 0.99], { sway: 0.07, tint: [k, k * 0.95, k * 0.92], up: 0.5, foot: 0.5 }); made++;
+  // Brambles: black calligraphy against the mist. Painted tangle plus real arching canes.
+  for (const t of getForestBrambles()) {
+    const y = soil(t.x, t.z), k = 0.55 + t.rnd * 0.3, c = B.bark.at(t.x, t.z);
+    cards(B.bramble.at(t.x, t.z), t.x, y - 0.12, t.z, t.w, t.h, 3, t.yaw, [0.01, 0.01, 0.99, 0.99], { sway: 0.07, tint: [k, k * 0.95, k * 0.92], up: 0.5, foot: 0.5 });
+    c.set({ tint: [0.42, 0.36, 0.35], ao: 0.8 });
+    for (let i = 0; i < 4; i++) {
+      const a = t.yaw + i * 1.7 + rng() * 0.8, L = t.w * (0.36 + rng() * 0.12), top = t.h * (0.5 + rng() * 0.38), at = (u, h) => { const x = t.x + Math.cos(a) * L * u, z = t.z + Math.sin(a) * L * u; return [x, Math.max(soil(x, z) + 0.02, y + h), z]; };
+      c.tube([at(-0.25, -0.06), at(0.05, top * 0.72), at(0.42, top), at(0.78, top * 0.7), at(1, top * 0.16)], [0.017, 0.014, 0.011, 0.008, 0.004], { sides: 3, u: 1, v: 1 });
+    }
   }
   // Pale moonflowers ring the spring and the Elder's foot.
   for (let i = 0; i < 64; i++) {

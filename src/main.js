@@ -63,6 +63,7 @@ function boot() {
   let presetIndex = 0;
   const retro = new RetroPipeline(camera, engine, world.matLib);
   retro.applyPreset(RETRO_PRESETS[presetIndex]);
+  retro.attachAir(world.forest.air);
 
   // Audio & smooth walking controller
   const audio = new DungeonSynthAudio();
@@ -96,7 +97,7 @@ function boot() {
   const scaleSelect = $('opt-render-scale');
   const fullscreenBtn = $('fullscreen-btn');
   const fpsCounter = $('fps-counter');
-  const graphicsFields = { contactAO: $('opt-contact-ao'), cloudShadows: $('opt-cloud-shadows'), fps: $('opt-fps'), floorReflection: $('opt-floor-reflection'), smoothSprites: $('opt-smooth-sprites') };
+  const graphicsFields = { contactAO: $('opt-contact-ao'), cloudShadows: $('opt-cloud-shadows'), fps: $('opt-fps'), floorReflection: $('opt-floor-reflection'), smoothSprites: $('opt-smooth-sprites'), forestAir: $('opt-forest-air') };
   let savedGraphics;
   try { savedGraphics=localStorage.getItem(GRAPHICS_PREFS_KEY); } catch { /* storage unavailable */ }
   const graphicsOptions=parseGraphicsPreferences(savedGraphics);
@@ -161,6 +162,7 @@ function boot() {
   });
   function applyGraphicsOptions() {
     world.matLib.setGraphicsOptions(graphicsOptions);
+    world.forest.air.enabled=graphicsOptions.forestAir;
     fpsCounter.hidden=!graphicsOptions.fps;
     nextFpsUpdate=0;
   }

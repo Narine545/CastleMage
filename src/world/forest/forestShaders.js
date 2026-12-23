@@ -5,23 +5,22 @@ import { Effect } from '@babylonjs/core/Materials/effect.js';
 
 const f3 = (v) => `vec3(${v.map((c) => c.toFixed(5)).join(',')})`;
 
-export function registerForestShaders(moon) {
-  if (Effect.ShadersStore.wbSolidVertexShader) return;
-  const S = Effect.ShadersStore;
-
-  const COMMON = `
+const COMMON_FOR = (moon) => `
     precision highp float;
     uniform vec3 uCam;
     uniform float uTime;
     const vec3 MOON = ${f3(moon)};
   `;
-  const FOG = `
+const FOG = `
+    // Fog converges to the sky behind it: brightest on the horizon, never paler than the
+    // night overhead, so distant spires stay silhouettes even in front of the moon.
     vec3 mistColor(vec3 rd) {
       float m = max(dot(rd, MOON), 0.0);
-      vec3 c = mix(vec3(.013,.040,.050), vec3(.026,.076,.094), smoothstep(-.25, .45, rd.y));
-      float m2 = m * m, m4 = m2 * m2;
-      c += vec3(.060,.128,.142) * m2 * m;
-      c += vec3(.170,.265,.270) * m4 * m4 * m2;
+      vec3 c = mix(vec3(.013,.040,.050), vec3(.021,.062,.077), smoothstep(-.25, .06, rd.y));
+      c = mix(c, vec3(.011,.032,.050), smoothstep(.06, .62, rd.y));
+      float m2 = m * m, m4 = m2 * m2, high = 1.0 - .55 * smoothstep(.12, .60, rd.y);
+      c += vec3(.050,.108,.122) * m2 * m * high;
+      c += vec3(.130,.205,.212) * m4 * m4 * m2 * high;
       return c;
     }
     float mistAmount(vec3 wp, float d, float rdy) {
@@ -30,10 +29,106 @@ export function registerForestShaders(moon) {
       float t = K * rdy * d;
       float integ = abs(t) > .002 ? (1.0 - exp(-t)) / t : 1.0;
       float patchy = 1.0 + .34 * sin(wp.x * .071 + uTime * .05) * sin(wp.z * .063 - uTime * .037);
-      float od = d * (.0088 + .036 * hc * integ * patchy);
+      float od = d * (mix(.0088, .0058, smoothstep(.05, .5, rdy)) + .036 * hc * integ * patchy);
       return 1.0 - exp(-od);
     }
   `;
+const SHADOW_FETCH = `
+    uniform sampler2D uShadow;
+    float shadowDepth(vec2 uv) { return dot(texture2D(uShadow, uv), vec4(1.0, 1.0/255.0, 1.0/65025.0, 0.0)); }
+    float shadowTap(vec3 sp, vec2 o) { return step(sp.z, shadowDepth(sp.xy + o)); }
+  `;
+const TORCH = `
+    uniform vec4 uTorch;
+    vec3 torchLight(vec3 wp, vec3 n, float wrap) {
+      if (uTorch.w < .001) return vec3(0.0);
+      vec3 l = uTorch.xyz - wp;
+      float d2 = dot(l, l);
+      float a = clamp(1.0 - d2 / 74.0, 0.0, 1.0);
+      a = a * a / (2.1 + d2 * .135);
+      return vec3(1.0, .60, .29) * uTorch.w * a * (wrap + (1.0 - wrap) * max(dot(n, l) / sqrt(d2 + .0001), 0.0));
+    }
+  `;
+const LIGHT_CONST = `
+    const vec3 MOON_COL = vec3(.88, 1.27, 1.55);
+    const vec3 WARM_COL = vec3(2.70, 1.26, .43);
+    const vec3 FOX_COL = vec3(.18, 1.18, .92);
+    vec3 skyAmbient(float ny) { return mix(vec3(.068,.097,.097), vec3(.225,.350,.385), ny * .5 + .5); }
+  `;
+const LINEAR_DEPTH = `
+    uniform sampler2D uDepth; uniform vec2 uClip;
+    float linearDepth(vec2 uv) { float z = texture2D(uDepth, uv).r * 2.0 - 1.0; return 2.0 * uClip.x * uClip.y / (uClip.y + uClip.x - z * (uClip.y - uClip.x)); }
+  `;
+
+/**
+ * Fog march. Output: rgb = light scattered towards the eye, a = transmittance.
+ * Air map: ground height, lantern light, foxfire, and how much mist the hollow holds.
+ */
+export const airMarchShader = (moon) => `${COMMON_FOR(moon)}
+    varying vec2 vUV;
+    uniform vec3 uFwd; uniform vec3 uRight; uniform vec3 uUp; uniform mat4 uLightVP;
+    uniform sampler2D uNoise; uniform sampler2D uAirMap; uniform vec4 uRect; uniform vec2 uGround; uniform float uFlick; uniform float uHush;
+    ${LINEAR_DEPTH} ${FOG} ${SHADOW_FETCH} ${TORCH} ${LIGHT_CONST}
+    float bayer2(vec2 p) { p = mod(p, 2.0); return 2.0 * p.x + 3.0 * p.y - 4.0 * p.x * p.y; }
+    void main() {
+      vec2 q = vUV * 2.0 - 1.0;
+      vec3 ray = uFwd + uRight * q.x + uUp * q.y; float rl = length(ray); vec3 rd = ray / rl;
+      float tEnd = min(linearDepth(vUV) * rl, 50.0);
+      vec2 px = floor(gl_FragCoord.xy);
+      float j = (4.0 * bayer2(px) + bayer2(floor(px * .5)) + .5) / 16.0;   // the 4x4 filter removes this exactly
+      float m = max(dot(rd, MOON), 0.0);
+      float beamPhase = .20 + .55 * m * m + .60 * pow(m, 7.0);
+      vec3 fog = mistColor(vec3(rd.x, clamp(rd.y, -.05, .06), rd.z)) * 1.18 + vec3(.006, .016, .018);
+      vec3 S = vec3(0.0); float T = 1.0;
+      float turn = 6.2832 * fract(j * 6.854);
+      for (int i = 0; i < 18; i++) {
+        float a = (float(i) + j) / 18.0;
+        float t = tEnd * a * sqrt(a), dt = tEnd * 1.5 * sqrt(a) / 18.0;
+        vec3 p = uCam + rd * t;
+        vec4 g = texture2D(uAirMap, (p.xz - uRect.xy) * uRect.zw);
+        float h = p.y - (g.r * uGround.y + uGround.x);
+        float n = texture2D(uNoise, p.xz * .023 + vec2(uTime * .0052, uTime * .0031) + p.y * .021).r * .62
+                + texture2D(uNoise, p.xz * .067 - vec2(uTime * .0076, -uTime * .0048) - p.y * .06).g * .38;
+        // Mist hugs the relief, thins upwards and drifts in soft banks.
+        float mist = g.a * smoothstep(.30, .80, n) * exp(-max(h, 0.0) * 1.15) * smoothstep(.5, 8.0, t);
+        vec3 sp = (uLightVP * vec4(p, 1.0)).xyz;
+        // Every pixel of the 4x4 block probes another spot of a metre-wide disc: once filtered,
+        // the beams get a true penumbra instead of a cut edge.
+        float w = turn + float(i) * 2.4;
+        float lit = .16 + .84 * shadowTap(vec3(sp.xy, sp.z - .0015), vec2(cos(w), sin(w)) * .0125 * sqrt(j));
+        // Dust in the beams: only under the canopy, so open sky never turns milky.
+        float dust = smoothstep(21.0, 7.0, h) * (.30 + 1.05 * n) * smoothstep(.4, 5.0, t);
+        float od = mist * .092;
+        vec3 c = fog + MOON_COL * lit * (.022 + .10 * m * m) + WARM_COL * g.g * uFlick * .20 + FOX_COL * g.b * (.10 + .16 * uHush);
+        c += torchLight(p, vec3(0.0, 1.0, 0.0), 1.0) * .12;
+        float seg = 1.0 - exp(-od * dt);
+        S += T * (seg * c + MOON_COL * lit * dust * beamPhase * .0046 * dt);
+        S += T * WARM_COL * g.g * uFlick * exp(-max(h - 1.0, 0.0) * .9) * .0042 * dt;
+        T *= 1.0 - seg;
+      }
+      gl_FragColor = vec4(S, T);
+    }
+  `;
+
+/** One axis of a depth-aware 4-tap box: removes the ordered jitter without bleeding over trunks. */
+export const airBlurShader = () => `
+    precision highp float;
+    varying vec2 vUV; uniform sampler2D uSource; uniform vec2 uStep;
+    ${LINEAR_DEPTH}
+    void main() {
+      float z0 = linearDepth(vUV); vec4 s = vec4(0.0); float w = 0.0;
+      for (int i = 0; i < 4; i++) {
+        vec2 uv = vUV + uStep * (float(i) - 1.0);
+        float k = .0008 + 1.0 / (1.0 + 60.0 * abs(linearDepth(uv) - z0) / z0);
+        s += texture2D(uSource, uv) * k; w += k;
+      }
+      gl_FragColor = s / w;
+    }
+  `;
+
+export function registerForestShaders(moon) {
+  if (Effect.ShadersStore.wbSolidVertexShader) return;
+  const S = Effect.ShadersStore, COMMON = COMMON_FOR(moon);
   const WIND = `
     float gustAt(vec2 p) {
       float g = .5 + .5 * sin(dot(p, vec2(.068, .047)) - uTime * .62 + 1.6 * sin(p.y * .031 + uTime * .11));
@@ -47,29 +142,6 @@ export function registerForestShaders(moon) {
       return vec3(slow * .78 + quick, -(slow * slow) * .22 + quick * .5, slow * .5 - quick * .7) * sway;
     }
   `;
-  const SHADOW_FETCH = `
-    uniform sampler2D uShadow;
-    float shadowDepth(vec2 uv) { return dot(texture2D(uShadow, uv), vec4(1.0, 1.0/255.0, 1.0/65025.0, 0.0)); }
-    float shadowTap(vec3 sp, vec2 o) { return step(sp.z, shadowDepth(sp.xy + o)); }
-  `;
-  const TORCH = `
-    uniform vec4 uTorch;
-    vec3 torchLight(vec3 wp, vec3 n, float wrap) {
-      if (uTorch.w < .001) return vec3(0.0);
-      vec3 l = uTorch.xyz - wp;
-      float d2 = dot(l, l);
-      float a = clamp(1.0 - d2 / 74.0, 0.0, 1.0);
-      a = a * a / (2.1 + d2 * .135);
-      return vec3(1.0, .60, .29) * uTorch.w * a * (wrap + (1.0 - wrap) * max(dot(n, l) / sqrt(d2 + .0001), 0.0));
-    }
-  `;
-  const LIGHT_CONST = `
-    const vec3 MOON_COL = vec3(.88, 1.27, 1.55);
-    const vec3 WARM_COL = vec3(2.70, 1.26, .43);
-    const vec3 FOX_COL = vec3(.18, 1.18, .92);
-    vec3 skyAmbient(float ny) { return mix(vec3(.068,.097,.097), vec3(.225,.350,.385), ny * .5 + .5); }
-  `;
-
   // ---------------------------------------------------------------- solids
   S.wbSolidVertexShader = `${COMMON}
     attribute vec3 position; attribute vec3 normal; attribute vec2 uv; attribute vec4 color; attribute vec4 aux;
@@ -101,37 +173,46 @@ export function registerForestShaders(moon) {
     void main() {
       vec3 rd = vP - uCam; float d = length(rd); rd /= d;
       vec3 n = normalize(vN);
-      vec3 t = texture2D(uMap, vUV * uSurf.x).rgb;
+      vec2 uv = vUV * uSurf.x;
+      vec3 t = texture2D(uMap, uv).rgb;
       float mossMask = clamp(vC.a * 1.9 - .55 + n.y * .72 + (dot(t, vec3(.33)) - .3) * -.9, 0.0, 1.0) * step(.004, vC.a);
       float h = dot(t, vec3(.35, .4, .25));
       vec3 alb = t * vC.rgb * uSurf.y;
+      vec3 px = dFdx(vP), py = dFdy(vP);
       if (mossMask > .01) {
-        vec3 side = texture2D(uMoss, vec2(vN.x * vN.z > 0.0 ? vP.x - vP.z : vP.x + vP.z, vP.y * 1.25) * .36).rgb;
+        // Project along the real face, not the smoothed normal: on fluted roots the two disagree
+        // and the wrong diagonal smears the moss into stripes.
+        vec3 gn = cross(px, py); float diag = gn.x * gn.z / max(dot(gn.xz, gn.xz), 1e-12);
+        vec3 side = mix(texture2D(uMoss, vec2(vP.x + vP.z, vP.y * 1.25) * .36).rgb, texture2D(uMoss, vec2(vP.x - vP.z, vP.y * 1.25) * .36 + .43).rgb, smoothstep(-.16, .16, diag));
         vec3 mo = mix(side, texture2D(uMoss, vP.xz * .43).rgb, smoothstep(.45, .80, abs(vN.y)));
         alb = mix(alb, mo * vec3(1.75, 2.45, 1.45), mossMask);
         h = mix(h, dot(mo, vec3(.6)), mossMask);
       }
-      // Height-from-albedo relief; fades before it can shimmer.
-      float bump = uSurf.z * clamp(1.4 - d * .055, 0.0, 1.0);
-      if (bump > .001) {
-        vec3 dx = dFdx(vP), dy = dFdy(vP);
-        vec3 r1 = cross(dy, n), r2 = cross(n, dx);
-        float det = dot(dx, r1);
-        vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-        n = normalize(abs(det) * n - g * bump);
+      // Height-from-albedo relief, sloped in texture space so it never breaks into 2x2 blocks.
+      vec2 ux = dFdx(uv), uy = dFdy(uv);
+      vec2 hs = vec2(dot(texture2D(uMap, uv + vec2(.0042, 0.0)).rgb, vec3(.35, .4, .25)), dot(texture2D(uMap, uv + vec2(0.0, .0042)).rgb, vec3(.35, .4, .25)));
+      float bump = uSurf.z * clamp(1.4 - d * .055, 0.0, 1.0) * (1.0 - .8 * mossMask);
+      float det = ux.x * uy.y - ux.y * uy.x;
+      if (bump > .001 && abs(det) > 1e-14) {
+        vec3 Tu = (px * uy.y - py * ux.y) / det, Tv = (py * ux.x - px * uy.x) / det;
+        vec2 dh = (hs - dot(t, vec3(.35, .4, .25))) / .0042;
+        vec3 g = Tu * dh.x / max(dot(Tu, Tu), 1e-6) + Tv * dh.y / max(dot(Tv, Tv), 1e-6);
+        n = normalize(n - g * bump);
       }
       float ndl = dot(n, MOON);
       float sh = ndl > -.15 ? moonShadow(vS) : 0.0;
       float ndv = max(-dot(n, rd), 0.0);
-      vec3 L = MOON_COL * max(ndl, 0.0) * sh;
-      L += skyAmbient(n.y) * vA.x;
+      // The moon stands low, so upright faces catch it square on: roll pale lichen off before it burns out.
+      vec3 mAlb = alb / (1.0 + 1.5 * dot(alb, vec3(.33)));
+      vec3 Lm = MOON_COL * max(ndl, 0.0) * sh * .86;
+      vec3 L = skyAmbient(n.y) * vA.x;
       // Silver edge where the moonlit mist wraps a silhouette.
       float rim = pow(1.0 - ndv, 3.0) * max(dot(rd, MOON), 0.0);
       L += vec3(.26, .43, .48) * rim * (.25 + .75 * sh) * vA.x;
       L += WARM_COL * vA.w * uFlick;
       L += FOX_COL * vA.z * (.55 + .9 * uHush);
       L += torchLight(vP, n, .12) * (.5 + .5 * vA.x);
-      vec3 c = alb * L;
+      vec3 c = alb * L + mAlb * Lm;
       vec3 hv = normalize(MOON - rd);
       c += vec3(.72, .92, 1.0) * uSurf.w * pow(max(dot(n, hv), 0.0), 42.0) * sh * (1.0 - mossMask);
       c = mix(c, mistColor(rd), mistAmount(vP, d, rd.y));
@@ -188,21 +269,25 @@ export function registerForestShaders(moon) {
       float slope = 1.0 - n.y;
       alb = mix(alb, alb * vec3(.80, .74, .72), smoothstep(.12, .4, slope));
 
-      float bump = .050 * clamp(1.2 - d * .075, 0.0, 1.0);
+      float bump = .034 * clamp(1.25 - d * .075, 0.0, 1.0);
       if (bump > .001) {
-        vec3 dx = dFdx(vP), dy = dFdy(vP);
-        vec3 r1 = cross(dy, n), r2 = cross(n, dx);
-        float det = dot(dx, r1);
-        vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-        n = normalize(abs(det) * n - g * bump);
+        // Slope of whichever layer lies on top, sampled a few millimetres apart in world space.
+        const float E = .009; vec2 gx = vec2(E, 0.0), gz = vec2(0.0, E); float lod = max(log2(d * .34), 0.0) + soft * .5; vec3 k = vec3(.4), hh;
+        if (kT > .5) hh = vec3(dot(texture2DLodEXT(uTrail, p * .285, lod).rgb, k), dot(texture2DLodEXT(uTrail, (p + gx) * .285, lod).rgb, k), dot(texture2DLodEXT(uTrail, (p + gz) * .285, lod).rgb, k)) * 1.25;
+        else if (kM > .5) hh = vec3(dot(texture2DLodEXT(uMoss, R * p * .39, lod).rgb, k), dot(texture2DLodEXT(uMoss, R * (p + gx) * .39, lod).rgb, k), dot(texture2DLodEXT(uMoss, R * (p + gz) * .39, lod).rgb, k)) * 1.6;
+        else hh = vec3(dot(texture2DLodEXT(uLitter, p * .335, lod).rgb, k), dot(texture2DLodEXT(uLitter, (p + gx) * .335, lod).rgb, k), dot(texture2DLodEXT(uLitter, (p + gz) * .335, lod).rgb, k));
+        vec2 g = (hh.yz - hh.x) / E;
+        n = normalize(n - vec3(g.x, 0.0, g.y) * bump);
       }
       float sh = moonShadow(vS);
-      vec3 L = MOON_COL * max(dot(n, MOON), 0.0) * 1.30 * sh;
+      // A hard moon flattens bleached needles into salt: compress the brightest straws first.
+      vec3 mAlb = alb / (1.0 + .85 * dot(alb, vec3(.33)));
+      vec3 L = MOON_COL * max(dot(n, MOON), 0.0) * 1.18 * sh;
       L += skyAmbient(n.y) * sp.b;
       L += WARM_COL * sp.a * 1.25 * uFlick;
       L += FOX_COL * fx.r * (.55 + .9 * uHush);
       L += torchLight(vP, n, .18) * (.4 + .6 * sp.b);
-      vec3 c = alb * L;
+      vec3 c = mix(alb, mAlb, sh) * L;
       vec3 hv = normalize(MOON - rd);
       // Wet sheen follows the terrain, not the per-texel relief, or it breaks into glitter.
       float spec = pow(max(dot(normalize(mix(normalize(vN), n, .22)), hv), 0.0), 26.0);
@@ -217,7 +302,7 @@ export function registerForestShaders(moon) {
     attribute vec3 position; attribute vec3 normal; attribute vec2 uv; attribute vec4 color; attribute vec4 aux;
     uniform mat4 viewProjection; uniform mat4 uLightVP;
     uniform vec4 uLeaf;     // translucency, gain, fade start, fade range
-    uniform float uFlick; uniform float uHush;
+    uniform float uFlick; uniform float uHush; uniform float uSided;
     varying vec2 vUV; varying vec3 vL; varying vec4 vF; varying float vFade;
     ${WIND} ${FOG} ${SHADOW_FETCH} ${TORCH} ${LIGHT_CONST}
     void main() {
@@ -230,9 +315,19 @@ export function registerForestShaders(moon) {
         : .25 * (shadowTap(s.xyz, vec2(.0012, .0004)) + shadowTap(s.xyz, vec2(-.0004, .0012)) + shadowTap(s.xyz, vec2(-.0012, -.0004)) + shadowTap(s.xyz, vec2(.0004, -.0012)));
       float ndl = dot(n, MOON);
       float back = max(dot(rd, MOON), 0.0); back *= back; back *= back;
-      vec3 L = MOON_COL * (max(ndl, 0.0) * .72 + .15) * sh;
-      L += MOON_COL * vec3(.66, 1.02, .74) * uLeaf.x * back * (.18 + .82 * sh) * mix(.35, 1.0, aux.x);
-      L += skyAmbient(n.y) * aux.x;
+      vec3 L;
+      if (uSided > .5) {
+        // Dense spruce: moonlight lands on the upper side of a bough. Whoever stands beneath sees
+        // the shaded underside, with only a breath of green leaking through the needles.
+        float up = dot(n, -rd), face = up / (abs(up) + .16);
+        float refl = max(ndl * face, 0.0), through = max(-ndl * face, 0.0);
+        L = MOON_COL * vec3(.80, 1.0, .92) * sh * (refl * .46 + vec3(.62, 1.0, .70) * uLeaf.x * (through + .55 * back * aux.x));
+        L += skyAmbient(n.y * face * .85) * aux.x * mix(.62, 1.0, face * .5 + .5);
+      } else {
+        L = MOON_COL * (max(ndl, 0.0) * .72 + .15) * sh;
+        L += MOON_COL * vec3(.66, 1.02, .74) * uLeaf.x * back * (.18 + .82 * sh) * mix(.35, 1.0, aux.x);
+        L += skyAmbient(n.y) * aux.x;
+      }
       L += WARM_COL * aux.w * uFlick;
       L += FOX_COL * aux.z * (.55 + .9 * uHush);
       L += torchLight(p, n, .55) * mix(.55, 1.0, aux.x);
@@ -247,7 +342,7 @@ export function registerForestShaders(moon) {
   S.wbLeafFragmentShader = `
     precision highp float;
     varying vec2 vUV; varying vec3 vL; varying vec4 vF; varying float vFade;
-    uniform sampler2D uMap; uniform float uTexSize; uniform float uCut;
+    uniform sampler2D uMap; uniform vec2 uTexSize; uniform float uCut; uniform float uSided;
     void main() {
       vec4 t = texture2D(uMap, vUV);
       // Keep alpha coverage as mips shrink: distant needles stay a crown, not a wire.
@@ -255,7 +350,35 @@ export function registerForestShaders(moon) {
       float lod = max(0.0, .5 * log2(max(dot(dx, dx), dot(dy, dy))));
       float a = t.a * (1.0 + lod * .27);
       if (a < uCut + vFade) discard;
-      gl_FragColor = vec4(mix(t.rgb * vL, vF.rgb, vF.a), 1.0);
+      vec3 c = t.rgb * vL;
+      c /= 1.0 + uSided * 1.3 * dot(c, vec3(.33));   // needles are dark even in full moonlight, never frosted
+      gl_FragColor = vec4(mix(c, vF.rgb, vF.a), 1.0);
+    }
+  `;
+
+  // ---------------------------------------------------------------- lantern panes: sooty blown glass lit from inside
+  S.wbPaneVertexShader = S.wbSolidVertexShader;
+  S.wbPaneFragmentShader = `${COMMON}
+    varying vec3 vP; varying vec3 vN; varying vec2 vUV; varying vec4 vC; varying vec4 vA; varying vec3 vS;
+    uniform sampler2D uMap; uniform float uFlick;
+    ${FOG} ${LIGHT_CONST}
+    void main() {
+      vec3 rd = vP - uCam; float d = length(rd); rd /= d;
+      vec3 t = texture2D(uMap, vUV).rgb; float lum = dot(t, vec3(.40, .45, .15));
+      vec3 n = normalize(vN); n = dot(n, rd) > 0.0 ? -n : n;
+      n = normalize(n + (vec3(lum) - .32) * vec3(.22, .10, -.18));                    // wavy blown surface
+      float lit = smoothstep(.45, .95, vA.w);
+      vec2 q = (vUV - vec2(.5, .40)) * vec2(1.1, 1.7);
+      float glow = exp(-dot(q, q) * 3.4) * uFlick;
+      vec3 c = lit * t * t * (.35 + 2.5 * glow) * vec3(1.55, 1.12, .78);
+      c += (1.0 - lit) * vec3(lum) * vec3(.10, .15, .14);
+      float fr = .05 + .95 * pow(1.0 - max(dot(-rd, n), 0.0), 4.0);
+      vec3 r = reflect(rd, n);
+      c += (mistColor(r) * 1.6 + MOON_COL * .9 * pow(max(dot(r, MOON), 0.0), 60.0)) * fr;
+      float grime = smoothstep(.42, .08, lum);
+      float a = clamp(mix(.34, .30, lit) + .58 * grime + fr * .5, 0.0, .97);
+      c = mix(c, mistColor(rd), mistAmount(vP, d, rd.y));
+      gl_FragColor = vec4(c, a);
     }
   `;
 
@@ -305,7 +428,7 @@ export function registerForestShaders(moon) {
       vec2 so = (vec2(h21(id + 3.1), h21(id + 7.7)) - .5) * .6;
       float st = step(.80, hs) * smoothstep(.13, .0, length(f - so)) * (.35 + .65 * h21(id + 1.3));
       st *= .72 + .28 * sin(uTime * (1.2 + hs * 2.4) + hs * 40.0);
-      c += vec3(.72, .88, 1.0) * st * smoothstep(.04, .30, rd.y) * smoothstep(1.4, 4.6, mr);
+      c += vec3(.72, .88, 1.0) * st * smoothstep(.14, .36, rd.y) * smoothstep(1.4, 4.6, mr);
       // Moon: cratered silver disc, limb falloff, tight corona and wide teal halo.
       if (md > 0.0) {
         float disc = smoothstep(1.0, .965, mr);
@@ -325,7 +448,7 @@ export function registerForestShaders(moon) {
       c = mix(c, cc, cl * .74 * (1.0 - .45 * smoothstep(1.2, .5, mr)));
       // Horizon dissolves into exactly the same mist as the trees.
       vec3 hz = mistColor(rd);
-      c = mix(c, hz, exp(-max(rd.y + .015, 0.0) * 6.5));
+      c = mix(c, hz, exp(-max(rd.y - .10, 0.0) * 6.5));
       gl_FragColor = vec4(c, 1.0);
     }
   `;
@@ -372,59 +495,6 @@ export function registerForestShaders(moon) {
       c = mix(c, mistColor(rd), mistAmount(vP, d, rd.y));
       float edge = smoothstep(0.0, .22, depth);
       gl_FragColor = vec4(c, edge * mix(mix(.80, .90, flow), 1.0, fr));
-    }
-  `;
-
-  // ---------------------------------------------------------------- moon shafts: every streak is a real gap in the canopy
-  S.wbShaftVertexShader = `${COMMON}
-    attribute vec3 position; attribute vec3 normal; attribute vec2 uv; uniform mat4 viewProjection; uniform mat4 uLightVP;
-    varying vec2 vUV; varying vec3 vS; varying float vK; varying vec3 vP;
-    void main() {
-      float len = normal.y;
-      vec3 base = position + MOON * (uv.y * len - 1.2);
-      vec3 toC = normalize(uCam - (position + MOON * len * .4));
-      vec3 side = cross(MOON, toC); float sl = length(side); side /= max(sl, .001);
-      vec3 p = base + side * (uv.x - .5) * normal.x;
-      vec3 rd = p - uCam; float d = length(rd);
-      float look = max(dot(rd / d, MOON), 0.0);
-      vK = (.16 + .84 * look * look) * smoothstep(1.2, 6.5, d) * exp(-d * .021) * smoothstep(.08, .45, sl);
-      vK *= .72 + .28 * sin(uTime * .23 + normal.z * 6.28);
-      vUV = uv; vP = p; vS = (uLightVP * vec4(p, 1.0)).xyz;
-      gl_Position = viewProjection * vec4(p, 1.0);
-    }
-  `;
-  S.wbShaftFragmentShader = `${COMMON}
-    varying vec2 vUV; varying vec3 vS; varying float vK; varying vec3 vP; uniform sampler2D uNoise;
-    ${SHADOW_FETCH}
-    void main() {
-      float e = vUV.x * (1.0 - vUV.x) * 4.0; e *= e;
-      float v = smoothstep(0.0, .16, vUV.y) * smoothstep(1.0, .35, vUV.y);
-      vec3 s = vec3(vS.xy, vS.z - .0015);
-      float lit = .25 * (shadowTap(s, vec2(.0026, .0007)) + shadowTap(s, vec2(-.0026, -.0007)) + shadowTap(s, vec2(-.0009, .0024)) + shadowTap(s, vec2(.0009, -.0024)));
-      float dust = texture2D(uNoise, vP.xy * .06 + vec2(uTime * .009, -uTime * .006)).r;
-      float k = e * v * lit * vK * (.35 + 1.1 * dust);
-      gl_FragColor = vec4(vec3(.30, .47, .50) * k * .62, 1.0);
-    }
-  `;
-
-  // ---------------------------------------------------------------- ground mist: pools exactly where the terrain is low
-  S.wbMistVertexShader = `${COMMON}
-    attribute vec3 position; attribute vec4 color; uniform mat4 viewProjection; varying vec3 vP; varying float vA;
-    void main() { vP = position; vP.y += .10 * sin(uTime * .21 + position.x * .17 + position.z * .13); vA = color.a; gl_Position = viewProjection * vec4(vP, 1.0); }
-  `;
-  S.wbMistFragmentShader = `${COMMON}
-    varying vec3 vP; varying float vA; uniform sampler2D uNoise;
-    ${FOG} ${TORCH}
-    void main() {
-      vec3 rd = vP - uCam; float d = length(rd); rd /= d;
-      vec2 p = vP.xz;
-      float n = texture2D(uNoise, p * .021 + vec2(uTime * .0052, uTime * .0031) + vP.y * .13).r * .65
-              + texture2D(uNoise, p * .063 - vec2(uTime * .0074, -uTime * .0048)).g * .35;
-      float a = vA * smoothstep(.36, .74, n) * smoothstep(.6, 5.0, d);
-      a *= mix(1.0, .42, smoothstep(.10, .55, abs(rd.y)));
-      vec3 c = mistColor(vec3(rd.x, .05, rd.z)) * 1.28 + vec3(.010, .022, .025);
-      c += torchLight(vP, vec3(0.0, 1.0, 0.0), 1.0) * .10;
-      gl_FragColor = vec4(c, a * .62 * (1.0 - mistAmount(vP, d, rd.y) * .6));
     }
   `;
 

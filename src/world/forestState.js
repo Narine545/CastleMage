@@ -438,6 +438,49 @@ export function getForestPlan() {
   return plan;
 }
 
+// ---- Undergrowth placement ----
+let footHash = null;
+/** Metres between (x, z) and the nearest flared trunk foot; negative inside the wood of a tree. */
+export function forestTrunkClearance(x, z) {
+  if (!footHash) {
+    footHash = new Map();
+    const feet = getForestPlan().trees.map((t) => [t.x, t.z, t.kind === 'titan' ? t.r * 1.75 : t.kind === 'snag' ? t.r * 1.6 : t.kind === 'thin' ? t.r * 1.5 : 0.08]);
+    feet.push([ELDER.x, ELDER.z, ELDER.trunkR * 1.45]);
+    for (const f of feet) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const k = `${Math.floor(f[0] / 6) + i}_${Math.floor(f[1] / 6) + j}`;
+      if (!footHash.has(k)) footHash.set(k, []);
+      footHash.get(k).push(f);
+    }
+  }
+  let d = 6;
+  for (const f of footHash.get(`${Math.floor(x / 6)}_${Math.floor(z / 6)}`) || []) d = Math.min(d, Math.hypot(x - f[0], z - f[1]) - f[2]);
+  return d;
+}
+
+let brambles = null;
+/** Bramble thickets: { x, z, h, w, yaw, rnd }. Each keeps its whole width clear of trunks, logs and stones. */
+export function getForestBrambles() {
+  if (brambles) return brambles;
+  brambles = [];
+  const rng = createRng(60607), { rocks } = getForestPlan(), C = FOREST.CLEARINGS;
+  for (let i = 0; i < 24000 && brambles.length < 190; i++) {
+    const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * 58, x = OX - 1 + Math.cos(a) * d, z = OZ - 20 + Math.sin(a) * d;
+    const h = 1.1 + rng() * 1.4, w = h * 1.35, keep = w * 0.5, yaw = rng() * Math.PI, rnd = rng(), pick = rng();
+    if (forestRimDistance(x, z) > 4 || forestTrailInfo(x, z) < keep + 0.15) continue;
+    if (pick > 0.12 + 0.8 * smooth(0.5, 0.7, forestNoise(x / 8 - 40, z / 8 + 8))) continue;
+    if (forestTrunkClearance(x, z) < keep) continue;
+    if (Object.values(C).some((c) => Math.hypot(x - c.x, z - c.z) < c.r - 0.4 + keep)) continue;
+    if (forestPoolDistance(x, z) < 1.12) continue;
+    const st = forestStreamInfo(x, z); if (st && st.d < st.hw + keep * 0.6) continue;
+    if (rocks.some((r) => Math.hypot(r.x - x, r.z - z) < r.r + keep * 0.6)) continue;
+    if (FALLEN_LOGS.some(({ a: p, b: q, r }) => { const ex = q.x - p.x, ez = q.z - p.z, t = Math.min(1, Math.max(0, ((x - p.x) * ex + (z - p.z) * ez) / (ex * ex + ez * ez))); return Math.hypot(x - p.x - ex * t, z - p.z - ez * t) < r + keep; })) continue;
+    if (FOREST_LANTERNS.some((l) => Math.hypot(l.x - x, l.z - z) < 0.4 + keep)) continue;
+    if (brambles.some((b) => Math.hypot(b.x - x, b.z - z) < (b.w + w) * 0.26)) continue;
+    brambles.push({ x, z, h, w, yaw, rnd });
+  }
+  return brambles;
+}
+
 // ---- Collision layer ----
 let hash = null;
 const HC = 4;

@@ -1,10 +1,11 @@
 // «Шепчущий Бор» — assembly, atmosphere and per-frame state.
 //
 // One static moon shadow map (rendered once on arrival) feeds the ground, trunks,
-// foliage, dust and the volumetric shafts, so every beam is a real gap in the canopy.
+// foliage, dust and the volumetric air (forestAir.js), so every beam is a real gap in
+// the canopy. Every tree keeps its full geometry at any distance: the glade is small.
 // A one-shot cube probe gives the spring true reflections. Both cost nothing afterwards.
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
-import { Matrix, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector.js';
+import { Matrix, Vector2, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector.js';
 import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
@@ -19,6 +20,7 @@ import {
   getForestPlan, getForestSoilHeight, forestTrailInfo, forestStreamInfo, forestPoolDistance, forestRimDistance, forestNoise,
 } from './forestState.js';
 import { registerForestShaders } from './forest/forestShaders.js';
+import { ForestAir, AIR_HEIGHT } from './forest/forestAir.js';
 import { Batch, CellSet, LightField } from './forest/forestBatch.js';
 import { growTrees, growUndergrowth, layLogs, scatterStone } from './forest/forestFlora.js';
 import { buildLandmarks } from './forest/forestLandmarks.js';
@@ -26,8 +28,6 @@ import { buildLandmarks } from './forest/forestLandmarks.js';
 const TAU = Math.PI * 2, OX = FOREST_ORIGIN.x, OZ = FOREST_ORIGIN.z;
 const smooth = (a, b, v) => { const u = Math.min(1, Math.max(0, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
 const SHADOW_SIZE = 2048;
-/** Tree cells closer than this keep full geometry; beyond it the mist hides painted spires. */
-const LOD_NEAR = 30;
 
 /** World → moon-space matrices: `uv` maps to 0..1 (sampling), `clip` to -1..1 (rendering). */
 function moonMatrices() {
@@ -63,7 +63,10 @@ function noiseTexture(scene) {
   return t;
 }
 
-/** Ground control maps: (trail, moss, contact AO, lantern light) and (foxfire, wetness, variation, –). */
+/**
+ * Ground control maps: (trail, moss, contact AO, lantern light), (foxfire, wetness, variation, –)
+ * and the air map for the fog march: (ground height, lantern light, foxfire, mist held by the hollow).
+ */
 function bakeGroundMaps(scene, lights) {
   const N = 512, size = (FOREST_GRID.N - 1) * FOREST_GRID.STEP, x0 = OX + FOREST_GRID.X0, z0 = OZ + FOREST_GRID.Z0, px = size / N;
   const A = new Float32Array(N * N * 4), B = new Float32Array(N * N * 4);
@@ -117,7 +120,14 @@ function bakeGroundMaps(scene, lights) {
     const d = new Uint8Array(F.length); for (let i = 0; i < F.length; i++) d[i] = Math.max(0, Math.min(255, F[i] * 255));
     const t = RawTexture.CreateRGBATexture(d, N, N, scene, false, false, Texture.BILINEAR_SAMPLINGMODE); t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; return t;
   };
-  return { splat: pack(A), fox: pack(B), rect: new Vector4(x0, z0, 1 / size, 1 / size) };
+  const C = new Float32Array(N * N * 4);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const k = (j * N + i) * 4, x = x0 + (i + 0.5) * px, z = z0 + (j + 0.5) * px, y = getForestSoilHeight(x, z);
+    C[k] = (y - AIR_HEIGHT.min) / AIR_HEIGHT.span; C[k + 1] = A[k + 3]; C[k + 2] = B[k];
+    // Cold air drains into the low ground and lies over water; the high ring and the bank stay clear.
+    C[k + 3] = Math.min(1, 0.10 + 0.62 * smooth(1.9, -0.9, y) + 0.30 * B[k + 1]) * smooth(9, -3, forestRimDistance(x, z));
+  }
+  return { splat: pack(A), fox: pack(B), air: pack(C), rect: new Vector4(x0, z0, 1 / size, 1 / size) };
 }
 
 export function buildForest(scene, sharedTex) {
@@ -136,7 +146,7 @@ export function buildForest(scene, sharedTex) {
     bark: load('forest_oldbark.jpg'), litter: load('forest_litter.jpg'), trail: load('forest_trail.jpg'), moss: load('necro_grave_moss.jpg'),
     stone: load('necro_carved_limestone.jpg'), masonry: load('necropolis_ashlar.jpg'), frieze: load('necro_carved_frieze.jpg'),
     bough: load('forest_bough.webp', true), frond: load('forest_frond.webp', true), sedge: load('forest_sedge.webp', true), bramble: load('forest_bramble.webp', true),
-    vine: load('forest_vine.webp', true), lichen: load('forest_lichen.webp', true), spruce: load('forest_spruce_far.webp', true), flower: load('necro_night_flowers.png', true),
+    vine: load('forest_vine.webp', true), lichen: load('forest_lichen.webp', true), shelf: load('forest_shelf.jpg'), osseous: load('forest_bone.jpg'), pane: load('forest_pane.jpg', true), flower: load('necro_night_flowers.png', true),
     glass: load('stained_glass.png'), iron: share('necroWroughtIron', 'necro_wrought_iron.jpg'), bronze: share('necroBell', 'necropolis_bell.jpg'),
     frame: share('necroPortalFrame', 'necro_portal_frame.jpg'), glyphs: share('necroPortalGlyphs', 'necro_portal_glyphs.jpg', true), slate: share('necroSlate', 'necropolis_paving.jpg'),
     white: RawTexture.CreateRGBATexture(new Uint8Array(16).fill(255), 2, 2, scene, false, false, Texture.NEAREST_SAMPLINGMODE), noise: noiseTexture(scene),
@@ -172,48 +182,47 @@ export function buildForest(scene, sharedTex) {
     m.setTexture('uMap', map); m.setTexture('uMoss', T.moss); m.setVector4('uSurf', new Vector4(...surf));
     return m;
   };
-  const leaf = (name, map, { trans = 1, gain = 2, fade = [0, 1], size = 512, cut = 0.42 } = {}) => {
-    const m = make(`mat_forest_${name}`, 'wbLeaf', { uniforms: ['uLeaf', 'uTexSize', 'uCut'], samplers: ['uMap', 'uShadow'], twoSided: true });
-    m.setTexture('uMap', map); m.setVector4('uLeaf', new Vector4(trans, gain, fade[0], fade[1])); m.setFloat('uTexSize', size); m.setFloat('uCut', cut);
+  const leaf = (name, map, { trans = 1, gain = 2, fade = [0, 1], size = [512, 512], cut = 0.42, sided = false } = {}) => {
+    const m = make(`mat_forest_${name}`, 'wbLeaf', { uniforms: ['uLeaf', 'uTexSize', 'uCut', 'uSided'], samplers: ['uMap', 'uShadow'], twoSided: true });
+    m.setTexture('uMap', map); m.setVector4('uLeaf', new Vector4(trans, gain, fade[0], fade[1])); m.setVector2('uTexSize', new Vector2(...size)); m.setFloat('uCut', cut); m.setFloat('uSided', sided ? 1 : 0);
     return m;
   };
   const mat = {
-    bark: solid('bark', T.bark, [1, 2.5, 0.048, 0.0]), stone: solid('stone', T.stone, [1, 3.5, 0.045, 0.02]), masonry: solid('masonry', T.masonry, [1, 2.6, 0.035, 0.015]),
-    frieze: solid('frieze', T.frieze, [1, 1.75, 0.05, 0.05]), iron: solid('iron', T.iron, [1, 2.4, 0.03, 0.30]), bronze: solid('bronze', T.bronze, [1, 2.6, 0.02, 0.5]),
+    bark: solid('bark', T.bark, [1, 2.5, 0.036, 0.0]), stone: solid('stone', T.stone, [1, 3.5, 0.022, 0.02]), masonry: solid('masonry', T.masonry, [1, 2.6, 0.026, 0.015]),
+    frieze: solid('frieze', T.frieze, [1, 1.25, 0.05, 0.04]), iron: solid('iron', T.iron, [1, 2.4, 0.03, 0.30]), bronze: solid('bronze', T.bronze, [1, 2.6, 0.02, 0.5]),
     wax: solid('wax', T.white, [1, 0.80, 0, 0.03]), portalFrame: solid('portalFrame', T.frame, [1, 2.7, 0.05, 0.10]), portalGlyphs: solid('portalGlyphs', T.glyphs, [1, 2.7, 0.05, 0.10]), portalSlate: solid('portalSlate', T.slate, [1, 2.5, 0.06, 0.06]),
-    leaf: leaf('needles', T.bough, { trans: 0.26, gain: 2.05 }), farLeaf: leaf('spires', T.spruce, { trans: 0.16, gain: 1.9, cut: 0.38, size: 720 }),
-    lichen: leaf('lichen', T.lichen, { trans: 0.30, gain: 1.3, cut: 0.36 }), fern: leaf('fern', T.frond, { trans: 0.55, gain: 2.3, fade: [25, 12], size: 360 }), sedge: leaf('sedge', T.sedge, { trans: 0.42, gain: 1.55, fade: [21, 11] }),
+    leaf: leaf('needles', T.bough, { trans: 0.24, gain: 2.7, size: [1024, 512], sided: true }),
+    lichen: leaf('lichen', T.lichen, { trans: 0.30, gain: 1.3, cut: 0.36 }), fern: leaf('fern', T.frond, { trans: 0.55, gain: 2.3, fade: [25, 12], size: [256, 512] }), sedge: leaf('sedge', T.sedge, { trans: 0.42, gain: 1.55, fade: [21, 11] }),
     bramble: leaf('bramble', T.bramble, { trans: 0.0, gain: 1.4, cut: 0.40 }), vine: leaf('ivy', T.vine, { trans: 0.40, gain: 2.4 }), flower: leaf('moonflower', T.flower, { trans: 0.5, gain: 2.0, fade: [24, 10] }),
     cloth: leaf('ribbons', T.white, { trans: 0.5, gain: 1.0 }), glass: leaf('glass', T.glass, { trans: 1.9, gain: 2.3, cut: 0.02 }),
   };
-  mat.bone = mat.wax; mat.fungi = mat.wax;
+  mat.fungi = mat.wax;
+  mat.bone = solid('bone', T.osseous, [1, 1.95, 0.010, 0.05]); mat.shelf = solid('shelfFungus', T.shelf, [1, 2.2, 0.012, 0.03]);
+  mat.pane = make('mat_forest_pane', 'wbPane', { samplers: ['uMap'], blend: Constants.ALPHA_COMBINE, twoSided: true, depthWrite: false }); mat.pane.setTexture('uMap', T.pane);
 
   // ---- grow the forest into batches ----
   const lights = new LightField(), glows = [];
-  const cellSet = () => new CellSet(26, OX - 104, OZ - 124);
-  const cells = Object.fromEntries(['bark', 'leaf', 'lichen', 'farBark', 'farLeaf', 'rimBark', 'rimLeaf', 'stone', 'fern', 'sedge', 'bramble', 'flower', 'fungi', 'vine'].map((k) => [k, cellSet()]));
-  const single = Object.fromEntries(['bark', 'stone', 'masonry', 'frieze', 'iron', 'bronze', 'wax', 'bone', 'cloth', 'glass', 'vine', 'lichen', 'sedge', 'portalFrame', 'portalGlyphs', 'portalSlate'].map((k) => [k, new Batch()]));
+  const cellSet = (size) => new CellSet(size, OX - 104, OZ - 124), COARSE = new Set(['shelf', 'lichen', 'vine', 'rimBark', 'rimLeaf']);
+  const cells = Object.fromEntries(['bark', 'leaf', 'lichen', 'rimBark', 'rimLeaf', 'stone', 'fern', 'sedge', 'bramble', 'flower', 'fungi', 'shelf', 'vine'].map((k) => [k, cellSet(COARSE.has(k) ? 42 : 26)]));
+  const single = Object.fromEntries(['bark', 'stone', 'masonry', 'frieze', 'iron', 'bronze', 'wax', 'bone', 'cloth', 'glass', 'pane', 'shelf', 'fungi', 'vine', 'lichen', 'sedge', 'portalFrame', 'portalGlyphs', 'portalSlate'].map((k) => [k, new Batch()]));
   const { veil } = buildLandmarks(single, cells, lights, glows);
   growTrees(cells, lights, glows);
   layLogs(cells);
   scatterStone(cells);
   growUndergrowth(cells, lights, glows);
 
-  const nearLod = [], farLod = [], casters = { solid: [], bough: [], spruce: [], bramble: [], vine: [], lichen: [], glass: [] };
-  const matOf = { farBark: mat.bark, rimBark: mat.bark, rimLeaf: mat.farLeaf };
-  const LEAFY = new Set(['leaf', 'lichen', 'farLeaf', 'rimLeaf', 'fern', 'sedge', 'bramble', 'flower', 'vine', 'cloth', 'glass']);
-  const castAs = { bark: 'solid', stone: 'solid', masonry: 'solid', frieze: 'solid', iron: 'solid', bronze: 'solid', portalFrame: 'solid', portalSlate: 'solid', leaf: 'bough', rimLeaf: 'spruce', bramble: 'bramble', vine: 'vine', lichen: 'lichen', cloth: 'solid', glass: null };
+  const casters = { solid: [], bough: [], bramble: [], vine: [], lichen: [] };
+  const matOf = { rimBark: mat.bark, rimLeaf: mat.leaf };
+  const LEAFY = new Set(['leaf', 'lichen', 'rimLeaf', 'fern', 'sedge', 'bramble', 'flower', 'vine', 'cloth', 'glass']);
+  const castAs = { bark: 'solid', stone: 'solid', masonry: 'solid', frieze: 'solid', iron: 'solid', bronze: 'solid', portalFrame: 'solid', portalSlate: 'solid', leaf: 'bough', rimLeaf: 'bough', bone: 'solid', shelf: 'solid', bramble: 'bramble', vine: 'vine', lichen: 'lichen', cloth: 'solid', glass: null };
   const register = (k, list) => {
     for (const m of list) {
       meshes.push(m);
       if (castAs[k]) casters[castAs[k]].push(m);
-      if (k === 'farBark' || k === 'farLeaf') farLod.push(m);
-      if (k === 'bark' || k === 'leaf') nearLod.push(m);
     }
   };
   for (const [k, set] of Object.entries(cells)) register(k, set.toMeshes(`forest_${k}`, scene, matOf[k] ?? mat[k], { lights, wrap: LEAFY.has(k) ? 0.55 : 0.12 }));
-  const landmark = [];
-  for (const [k, b] of Object.entries(single)) { const m = b.toMesh(`forest_mark_${k}`, scene, mat[k], { lights, wrap: LEAFY.has(k) ? 0.55 : 0.12 }); if (m) { meshes.push(m); landmark.push(m); if (castAs[k]) casters[castAs[k]].push(m); } }
+  for (const [k, b] of Object.entries(single)) { const m = b.toMesh(`forest_mark_${k}`, scene, mat[k], { lights, wrap: LEAFY.has(k) ? 0.55 : 0.12 }); if (m) { meshes.push(m); if (k === 'pane') m.alphaIndex = 9; if (castAs[k]) casters[castAs[k]].push(m); } }
 
   // ---- forest floor ----
   const maps = bakeGroundMaps(scene, lights);
@@ -266,35 +275,7 @@ export function buildForest(scene, sharedTex) {
     const w = b.toMesh('forest_water', scene, waterMat); w.alphaIndex = 1; meshes.push(w);
   }
 
-  // ---- moon shafts ----
   const rng = createRng(88017);
-  const shaftMat = make('mat_forest_shafts', 'wbShaft', { attributes: ['position', 'normal', 'uv'], samplers: ['uShadow', 'uNoise'], blend: Constants.ALPHA_ADD, twoSided: true, depthWrite: false });
-  {
-    const pos = [], nor = [], uv = [], idx = [];
-    const add = (x, y, z, w, len) => { const b = pos.length / 3, ph = rng(); for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { pos.push(x, y, z); nor.push(w, len, ph); uv.push(u, v); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
-    for (const t of FOREST_TRAILS) for (let i = 2; i < t.line.length; i += 4) { const p = t.line[i], a = rng() * TAU, d = 0.5 + rng() * 5; const x = p[0] + Math.cos(a) * d, z = p[1] + Math.sin(a) * d; add(x, getForestSoilHeight(x, z), z, 2.6 + rng() * 2.6, 19 + rng() * 8); }
-    for (const c of Object.values(FOREST.CLEARINGS)) for (let i = 0; i < 4; i++) { const a = rng() * TAU, d = c.r * (0.3 + rng() * 0.8), x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d; add(x, getForestSoilHeight(x, z), z, 2.8 + rng() * 3, 20 + rng() * 8); }
-    // Five beams fall through the great window onto the altar floor.
-    for (const [u, h] of [[-1.6, 3.8], [0, 4.0], [1.6, 3.8], [-0.4, 6.6], [0.5, 6.4]]) { const [x, z] = chapelToWorld(u, CHAPEL.v1), k = h / FOREST_MOON[1]; add(x - FOREST_MOON[0] * k, 0.95, z - FOREST_MOON[2] * k, 1.9, k + 7); }
-    const m = new Mesh('forest_moonShafts', scene), vd = new VertexData(); vd.positions = pos; vd.normals = nor; vd.uvs = uv; vd.indices = idx; vd.applyToMesh(m);
-    m.material = shaftMat; m.alphaIndex = 6; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.freezeWorldMatrix(); meshes.push(m);
-  }
-
-  // ---- mist lying in the hollows ----
-  const mistMat = make('mat_forest_mist', 'wbMist', { attributes: ['position', 'color'], samplers: ['uNoise'], blend: Constants.ALPHA_COMBINE, twoSided: true, depthWrite: false });
-  {
-    const pos = [], col = [], idx = [], ST = 2.4;
-    for (const [level, power] of [[-1.7, 0.9], [-1.2, 0.9], [-0.72, 0.85], [-0.28, 0.75], [0.2, 0.6], [0.72, 0.42], [1.35, 0.26]]) {
-      const id = new Map(), at = (i, j) => {
-        const k = i * 1000 + j; if (id.has(k)) return id.get(k);
-        const x = OX - 62 + i * ST, z = OZ - 82 + j * ST, d = level - getForestSoilHeight(x, z), v = pos.length / 3;
-        pos.push(x, level, z); col.push(1, 1, 1, power * smooth(0, 0.6, d) * Math.exp(-Math.max(0, d) * 0.45) * smooth(8, -4, forestRimDistance(x, z))); id.set(k, v); return v;
-      };
-      for (let j = 0; j < 52; j++) for (let i = 0; i < 52; i++) { const q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]; if (q.some((v) => col[v * 4 + 3] > 0.01)) idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); }
-    }
-    const m = new Mesh('forest_mist', scene), vd = new VertexData(); vd.positions = pos; vd.colors = col; vd.indices = idx; vd.applyToMesh(m);
-    m.material = mistMat; m.alphaIndex = 4; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.freezeWorldMatrix(); meshes.push(m);
-  }
 
   // ---- flames, halos, fireflies, wisps, eyes and drifting dust in one additive batch ----
   const glowMat = make('mat_forest_glow', 'wbGlow', { attributes: ['position', 'normal', 'uv', 'color'], uniforms: ['uLampOn'], samplers: ['uShadow'], blend: Constants.ALPHA_ADD, twoSided: true, depthWrite: false });
@@ -329,9 +310,13 @@ export function buildForest(scene, sharedTex) {
     m.backFaceCulling = false; m.setMatrix('uLightClip', M.clip); m.setFloat('uCut', cut); m.setTexture('uMap', tex);
     shadow.setMaterialForRendering(list, m); shadow.renderList.push(...list); castMats.push([m, list[0]]);
   };
-  caster('solid', T.white, 0, casters.solid); caster('bough', T.bough, 0.45, casters.bough); caster('spruce', T.spruce, 0.45, casters.spruce);
+  caster('solid', T.white, 0, casters.solid); caster('bough', T.bough, 0.45, casters.bough);
   caster('bramble', T.bramble, 0.45, casters.bramble); caster('vine', T.vine, 0.45, casters.vine); caster('lichen', T.lichen, 0.5, casters.lichen);
   probe.renderList.push(...meshes.filter((m) => /_(bark|leaf|rimBark|rimLeaf|ground|mark|skyDome|stone)/.test(m.name)));
+
+  // Ground plants have dissolved completely by the end of their fade: stop submitting those cells there.
+  const REACH = { fern: 37.5, sedge: 32.5, flower: 34.5 };
+  const lowGrowth = meshes.filter((m) => REACH[m.name.split('_')[1]]).map((m) => { const b = m.getBoundingInfo().boundingBox; return { m, x0: b.minimum.x, x1: b.maximum.x, z0: b.minimum.z, z1: b.maximum.z, r2: REACH[m.name.split('_')[1]] ** 2 }; });
 
   const torch = new Vector4(0, 0, 0, 0), cam = new Vector3();
   const setAll = (fn) => { for (const m of live) fn(m); };
@@ -344,8 +329,9 @@ export function buildForest(scene, sharedTex) {
   for (const m of meshes) if (m.material && !warmed.has(m.material)) { warmed.add(m.material); m.material.forceCompilation?.(m); }
   for (const [m, first] of castMats) m.forceCompilation(first);
 
-  let stage = 0, wait = 0, lodClock = 0, hush = 0, last = null;
-  const gate = [T.bough, T.spruce, T.bramble, T.vine, T.lichen];
+  let stage = 0, wait = 0, hush = 0, last = null;
+  const air = new ForestAir(scene, { shadow, noise: T.noise, map: maps.air, rect: maps.rect, lightVP: M.uv, moon: FOREST_MOON });
+  const gate = [T.bough, T.bramble, T.vine, T.lichen];
   const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
 
   function prepare() {
@@ -359,22 +345,8 @@ export function buildForest(scene, sharedTex) {
     }
   }
 
-  function updateLod(p) {
-    const dist = (m) => { const b = m.getBoundingInfo().boundingBox, dx = Math.max(b.minimumWorld.x - p.x, 0, p.x - b.maximumWorld.x), dz = Math.max(b.minimumWorld.z - p.z, 0, p.z - b.maximumWorld.z); return Math.hypot(dx, dz); };
-    const near = new Set();
-    for (const m of nearLod) { const cell = m.name.split('_').slice(-2).join('_'); m.isVisible = lodCell(cell, dist, near); }
-    for (const m of farLod) m.isVisible = !near.has(m.name.split('_').slice(-2).join('_'));
-  }
-  // A cell switches as a whole: trunks and crowns never disagree.
-  const cellBox = new Map();
-  for (const m of nearLod) { const c = m.name.split('_').slice(-2).join('_'); if (!cellBox.has(c) || m.name.includes('bark')) cellBox.set(c, m); }
-  function lodCell(cell, dist, near) {
-    if (near.has(cell)) return true;
-    const ok = dist(cellBox.get(cell)) < LOD_NEAR; if (ok) near.add(cell); return ok;
-  }
-
   return {
-    meshes, returnVeilMat,
+    meshes, returnVeilMat, air,
     stats: { triangles, drawCalls: meshes.length },
     /** 0..1: how deeply the wood listens. Rises when the torch is put out. */
     get hush() { return hush; },
@@ -383,13 +355,14 @@ export function buildForest(scene, sharedTex) {
       prepare();
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, time - last)); last = time;
       cam.copyFrom(cameraPos);
+      for (const g of lowGrowth) { const dx = Math.max(g.x0 - cam.x, 0, cam.x - g.x1), dz = Math.max(g.z0 - cam.z, 0, cam.z - g.z1); g.m.isVisible = dx * dx + dz * dz < g.r2; }
       if (light) torch.set(light.x, light.y, light.z, light.intensity * 0.92); else torch.w = Math.max(0, torch.w - dt * 7);
       hush += ((light ? 0 : 1) - hush) * (1 - Math.exp(-dt * (light ? 2.2 : 0.42)));
       const flick = 0.95 + 0.035 * Math.sin(time * 9.1) + 0.03 * Math.sin(time * 5.3 + 1.2) + 0.02 * Math.sin(time * 17.7);
       setAll((m) => { m.setFloat('uTime', time); m.setVector3('uCam', cam); m.setVector4('uTorch', torch); m.setFloat('uFlick', flick); m.setFloat('uHush', hush); });
       glowMat.setFloat('uLampOn', light ? 1 : 0);
       returnVeilMat.setFloat('uTime', time); returnVeilMat.setVector3('uCameraPos', cam);
-      if (stage >= 3 && (lodClock -= dt) <= 0) { lodClock = 0.25; updateLod(cam); }
+      if (stage >= 1) air.sync(time, dt, torch, flick, hush);
     },
   };
 }

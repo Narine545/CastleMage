@@ -101,6 +101,7 @@ export class Batch {
       const slope = i < N - 1 ? (radii[i] - radii[i + 1]) / (Math.hypot(...sub(path[i + 1], path[i])) || 1) : 0;
       const t = i / (N - 1);
       const ao = o.ao ? o.ao(i, t) : this.ao, sw = o.sway ? o.sway(t) : this.sway;
+      if (o.tint) this.tint = o.tint(t);
       for (let s = 0; s <= S; s++) {
         const a = ((s % S) / S) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
         const r = radii[i] * (o.wob ? o.wob(i, a) : 1);
@@ -159,6 +160,30 @@ export class Batch {
       if (profile[i][0] > 1e-4) this.t(a, b, c);
       if (profile[i + 1][0] > 1e-4) this.t(a, c, d);
     }
+  }
+  /**
+   * Smooth skin over a grid of points: `at(i, j)` returns { p, uv, ao?, moss?, shade?, fox?, tint? }.
+   * Normals come from the surface itself; `out(p)` only tells which side is outside.
+   */
+  skin(rows, cols, at, out, { wrap = false } = {}) {
+    const g = [], N = [], base = this.n, id = (i, j) => i * (cols + 1) + j;
+    for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) { g.push(at(i, j)); N.push([0, 0, 0]); }
+    const tris = [];
+    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) for (const t of [[id(i, j), id(i, j + 1), id(i + 1, j + 1)], [id(i, j), id(i + 1, j + 1), id(i + 1, j)]]) {
+      const [A, B, C] = t.map((k) => g[k].p); let n = cross(sub(C, A), sub(B, A)); if (Math.hypot(...n) < 1e-10) continue;
+      const m = [(A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3, (A[2] + B[2] + C[2]) / 3], o = out(m);
+      if (n[0] * o[0] + n[1] * o[1] + n[2] * o[2] < 0) { n = n.map((v) => -v); t.reverse(); }
+      for (const k of t) for (let q = 0; q < 3; q++) N[k][q] += n[q];
+      tris.push(t);
+    }
+    if (wrap) for (let i = 0; i <= rows; i++) { const a = N[id(i, 0)], b = N[id(i, cols)]; for (let q = 0; q < 3; q++) a[q] = b[q] = a[q] + b[q]; }
+    // Collapsed rows (a pole) share one normal.
+    for (let i = 0; i <= rows; i += rows) { const a = g[id(i, 0)].p, b = g[id(i, cols >> 1)].p; if (Math.hypot(...sub(a, b)) < 1e-6) { const s = [0, 0, 0]; for (let j = 0; j <= cols; j++) for (let q = 0; q < 3; q++) s[q] += N[id(i, j)][q]; for (let j = 0; j <= cols; j++) N[id(i, j)] = s; } }
+    g.forEach((v, k) => {
+      if (v.fox !== undefined) this.fox = v.fox; if (v.tint) this.tint = v.tint;
+      this.v(...v.p, ...N[k], v.uv[0], v.uv[1], v.ao ?? this.ao, this.sway, v.moss ?? this.moss, v.shade ?? 1);
+    });
+    for (const t of tris) this.t(base + t[0], base + t[1], base + t[2]);
   }
   /** Copy a legacy GeoBuilder (portal arch) into this batch. */
   absorb(g) {

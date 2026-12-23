@@ -1,4 +1,5 @@
 import { sceneRenderRatio } from './graphicsPreferences.js';
+import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess.js';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
@@ -20,6 +21,32 @@ function registerPostShader() {
     uniform float uBloom;
     uniform float uFxaa;
     uniform float uTime;
+    uniform sampler2D uAir;
+    uniform sampler2D uAirDepth;
+    uniform float uAirOn;
+    uniform vec2 uAirRes;
+    uniform vec2 uAirClip;
+
+    float airDepth(vec2 uv) {
+      float z = texture2D(uAirDepth, uv).r * 2.0 - 1.0;
+      return 2.0 * uAirClip.x * uAirClip.y / (uAirClip.y + uAirClip.x - z * (uAirClip.y - uAirClip.x));
+    }
+    // Depth-aware upsample of the half-resolution fog: a trunk never wears the haze of the glade behind it.
+    vec4 sampleAir(vec2 uv) {
+      vec2 p = uv * uAirRes - 0.5, b = floor(p), f = p - b;
+      float z0 = airDepth(uv);
+      vec4 s = vec4(0.0);
+      float w = 0.0;
+      for (int i = 0; i < 4; i++) {
+        vec2 o = vec2(i == 1 || i == 3 ? 1.0 : 0.0, i > 1 ? 1.0 : 0.0);
+        vec2 q = (b + o + 0.5) / uAirRes;
+        vec2 l = mix(1.0 - f, f, o);
+        float k = (l.x * l.y + 0.002) / (0.02 + abs(airDepth(q) - z0) / z0);
+        s += texture2D(uAir, q) * k;
+        w += k;
+      }
+      return s / w;
+    }
 
     // Classic 4x4 Sony/Bayer ordered dither matrix (0..15)
     float bayer2(vec2 p) {
@@ -85,6 +112,11 @@ function registerPostShader() {
       vec2 suv = uFxaa > 0.5 ? vUV : (floor(vUV * uVirtualRes) + 0.5) * texel;
       vec3 hdr = uFxaa > 0.5 ? sampleFxaa(suv, texel) : texture2D(textureSampler, suv).rgb;
 
+      if (uAirOn > 0.001) {
+        vec4 air = sampleAir(suv);
+        hdr = hdr * mix(1.0, air.a, uAirOn) + air.rgb * uAirOn;
+      }
+
       // Lightweight dreamy 5-tap halation bloom around bright stained glass, moon & flames
       if (uBloom > 0.005) {
         vec2 o1 = texel * 2.2;
@@ -145,6 +177,21 @@ export class RetroPipeline {
     this.virtualRes = new Vector2(640, 360);
     this.time = 0;
     this.renderScale = 1;
+    this.air = null;
+    this._airOn = 0;
+  }
+
+  /** Volumetric pass that needs the scene depth (see forestAir.js); idle outside its realm. */
+  attachAir(air) {
+    if (!air?.supported) return;
+    this.air = air;
+    this._rebuild();
+    // The scene target is complete here and no longer written: march before the final pass.
+    this.camera.getScene().onAfterDrawPhaseObservable.add((scene) => {
+      if (scene.activeCamera !== this.camera || !this.post) return;
+      const rt = this.post.inputTexture;
+      this._airOn = air.render(this.camera, rt?._depthStencilTexture, rt?.width, rt?.height) ? air.strength : 0;
+    });
   }
 
   applyPreset(preset) {
@@ -181,15 +228,27 @@ export class RetroPipeline {
     const pp = new PostProcess(
       'psxFinal',
       'psxFinal',
-      ['uVirtualRes', 'uColorSteps', 'uDither', 'uScanlines', 'uBloom', 'uFxaa', 'uTime'],
-      null,
+      ['uVirtualRes', 'uColorSteps', 'uDither', 'uScanlines', 'uBloom', 'uFxaa', 'uTime', 'uAirOn', 'uAirRes', 'uAirClip'],
+      ['uAir', 'uAirDepth'],
       ratio,
       this.camera,
       useFxaa ? Texture.BILINEAR_SAMPLINGMODE : Texture.NEAREST_SAMPLINGMODE,
       this.engine,
       false
     );
+    if (this.air) pp.onSizeChangedObservable.add(() => {
+      const rt = pp.inputTexture;
+      if (rt && !rt._depthStencilTexture) rt.createDepthStencilTexture(0, false, false, 1, Constants.TEXTUREFORMAT_DEPTH24);
+    });
     pp.onApply = (effect) => {
+      const air = this._airOn > 0 ? this.air : null;
+      effect.setFloat('uAirOn', this._airOn);
+      if (air) {
+        effect.setTexture('uAir', air.texture);
+        effect._bindTexture('uAirDepth', pp.inputTexture._depthStencilTexture);
+        effect.setFloat2('uAirRes', air.width, air.height);
+        effect.setFloat2('uAirClip', this.camera.minZ, this.camera.maxZ);
+      }
       // Keep the pixel lattice exactly aligned with the source framebuffer.
       this.virtualRes.set(pp.width, pp.height);
       effect.setVector2('uVirtualRes', this.virtualRes);

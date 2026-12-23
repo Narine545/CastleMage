@@ -7,6 +7,7 @@ import {
   FOREST, ELDER, MENHIRS, CHAPEL, CHAPEL_FRAME, chapelToWorld, FOREST_LANTERNS, PILGRIM_GRAVES, FOREST_MOON,
   getForestSoilHeight, forestNoise,
 } from '../forestState.js';
+import { lanternPost, stagSkull } from './forestRelics.js';
 import { trunk, groundRoot, bough, hanging, bracket, boulder, mushroom, cards } from './forestFlora.js';
 
 const PI = Math.PI, TAU = PI * 2, soil = getForestSoilHeight;
@@ -27,38 +28,13 @@ const tilted = (yaw, a, b) => {
 
 function candle(B, glows, lights, x, y, z, h, { r = 0.032, lit = true, power = 0 } = {}) {
   B.wax.set({ tint: [1.7, 1.5, 1.12], warm: lit ? 0.5 : 0 });
-  B.wax.lathe(x, y, z, [[r * 1.5, 0], [r, 0.02], [r * 0.92, h - 0.01], [r * 0.6, h], [0.0001, h - 0.008]], 6);
+  B.wax.lathe(x, y, z, [[r * 1.22, 0], [r * 1.12, 0.006], [r, 0.014], [r * 0.94, h - 0.012], [r * 0.80, h], [r * 0.42, h - 0.004], [0.0001, h - 0.010]], 8);
+  B.wax.set({ tint: [0.10, 0.08, 0.07] }); B.wax.lathe(x + r * 0.1, y + h - 0.012, z, [[0.0032, 0], [0.0026, 0.026], [0.0001, 0.028]], 4);
   B.wax.set({});
   if (!lit) return;
   glows.push({ x, y: y + h + 0.045, z, size: 0.055, kind: 0, c: [1, 1, 1] });
   glows.push({ x, y: y + h + 0.05, z, size: 0.42, kind: 1, c: [0.34, 0.16, 0.05] });
   if (power) lights.addWarm(x, y + h + 0.25, z, 6.5, power);
-}
-
-/** Shepherd's-crook iron post with a hanging horn lantern. */
-function lanternPost(B, glows, lights, p, rng) {
-  const y = soil(p.x, p.z) - 0.08, ax = Math.cos(p.yaw), az = Math.sin(p.yaw), I = B.iron;
-  const tilt = (rng() - 0.5) * 0.10, P = (r, h) => [p.x + ax * r + az * tilt * h, y + h, p.z + az * r - ax * tilt * h];
-  B.stone.set({ tint: [0.7, 0.72, 0.72], moss: 0.75 });
-  B.stone.lathe(p.x, y - 0.1, p.z, [[0.30, 0], [0.26, 0.20], [0.15, 0.27], [0.0001, 0.28]], 6, { rot: p.yaw });
-  I.set({ tint: [0.95, 0.92, 0.9] });
-  I.tube([P(0, 0), P(0, 1.3), P(0, 2.28), P(0.06, 2.62), P(0.24, 2.84), P(0.46, 2.82), P(0.56, 2.66)], [0.042, 0.032, 0.028, 0.026, 0.023, 0.02, 0.014], { sides: 6, u: 1, v: 0.6 });
-  I.tube([P(0.02, 2.08), P(0.20, 2.22), P(0.32, 2.52), P(0.42, 2.74)], [0.012, 0.014, 0.012, 0.01], { sides: 4, u: 1, v: 0.6 });
-  for (const h of [0.55, 1.45, 2.1]) I.lathe(...P(0, h), [[0.034, -0.03], [0.055, -0.012], [0.055, 0.012], [0.034, 0.03]], 6);
-  const [lx, ly, lz] = P(0.56, 2.62);
-  I.tube([[lx, ly, lz], [lx, ly - 0.10, lz]], [0.008, 0.008], { sides: 3 });
-  const top = ly - 0.10;
-  I.lathe(lx, top - 0.115, lz, [[0.165, 0], [0.15, 0.022], [0.055, 0.085], [0.028, 0.115]], 6);
-  I.lathe(lx, top - 0.46, lz, [[0.05, -0.045], [0.135, 0], [0.135, 0.022], [0.10, 0.03]], 6);
-  for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, c = Math.cos(a) * 0.118, s = Math.sin(a) * 0.118; I.tube([[lx + c, top - 0.445, lz + s], [lx + c * 1.1, top - 0.28, lz + s * 1.1], [lx + c, top - 0.11, lz + s]], [0.008, 0.008, 0.008], { sides: 3 }); }
-  if (p.lit) {
-    candle(B, glows, lights, lx, top - 0.43, lz, 0.13, { r: 0.035 });
-    glows.push({ x: lx, y: top - 0.27, z: lz, size: 1.25, kind: 1, c: [0.42, 0.185, 0.055] });
-    lights.addWarm(lx, top - 0.35, lz, 11.5, 1.05);
-  } else {
-    // Cold lantern: a moth-grey cocoon of lichen where the flame used to be.
-    hanging(B.lichen, [lx - 0.12, top - 0.40, lz], [lx + 0.12, top - 0.40, lz], 0.5, [0.2, 0.02, 0.45, 0.99], { tint: [0.6, 0.7, 0.64], sway: 0.05 });
-  }
 }
 
 const archY = (x, half, spring, apex, k = 0.55) => {
@@ -273,11 +249,11 @@ function buildElder(B, cells, lights, glows, rng) {
     b.set({ tint: [0.92, 0.88, 0.85], moss: 0.5 }); b.tube(pts, rad, { sides: 7, u: 2, v: 1.6, under: 0.4 });
     for (let q = 1; q <= 6; q++) for (let k = 0; k < 4; k++) {
       const p = pts[q], len = (1.9 + rng() * 1.7) * (q === 6 ? 0.9 : 1);
-      bough(cells.leaf.at(p[0], p[2]), [p[0], p[1] + 0.1, p[2]], a + (k - 1.5) * 1.15 + (rng() - 0.5) * 0.6, len, len * 0.95, { rise: 0.2, droop: 0.42 + rng() * 0.16, rows: 3, ao: 0.62 + 0.3 * rng(), sway: 0.16, shade: 0.8 + 0.4 * rng(), tint: [0.86, 1.0, 0.92] });
+      bough(cells.leaf.at(p[0], p[2]), [p[0], p[1] + 0.1, p[2]], a + (k - 1.5) * 1.15 + (rng() - 0.5) * 0.6, len, len * 0.95, { rise: 0.2, droop: 0.42 + rng() * 0.16, rows: 3, curtain: 0.34, roll: (rng() - 0.5) * 0.4, ao: 0.62 + 0.3 * rng(), sway: 0.16, shade: 0.8 + 0.4 * rng(), tint: [0.86, 1.0, 0.92] });
       if (q > 1 && rng() < 0.34) { const w = 0.7 + rng() * 0.6, u = rng() * 0.6; hanging(cells.lichen.at(p[0], p[2]), [p[0] - dx * w / 2, p[1] - rad[q] * 0.7, p[2] - dz * w / 2], [p[0] + dx * w / 2, p[1] - rad[q] * 0.7, p[2] + dz * w / 2], 1.0 + rng() * 1.5, [u, 0.02, u + 0.4, 0.99], { sway: 0.22, tint: [0.66, 0.78, 0.70] }); }
     }
   }
-  for (let i = 0; i < 70; i++) { const q = (i + rng()) / 70, h = lerp(24, H, q), [cx, cz] = tr.centre(h), len = lerp(5.6, 0.8, q ** 0.8) * (0.8 + rng() * 0.4); bough(cells.leaf.at(cx, cz), [cx, y + h, cz], i * 2.39996, len, len * 0.85, { rise: 0.12, droop: 0.42, rows: 3, ao: 0.6 + 0.4 * q, sway: 0.2, shade: 0.85 + 0.3 * rng(), tint: [0.86, 1.0, 0.92] }); }
+  for (let i = 0; i < 70; i++) { const q = (i + rng()) / 70, h = lerp(24, H, q), [cx, cz] = tr.centre(h), len = lerp(5.6, 0.8, q ** 0.8) * (0.8 + rng() * 0.4); bough(cells.leaf.at(cx, cz), [cx, y + h, cz], i * 2.39996, len, len * 0.85, { rise: 0.12, droop: 0.42, rows: 3, curtain: 0.3, roll: (rng() - 0.5) * 0.4, ao: 0.6 + 0.4 * q, sway: 0.2, shade: 0.85 + 0.3 * rng(), tint: [0.86, 1.0, 0.92] }); }
   // Hollow shrine: a wooden niche-icon, resin embers and pilgrims' candles.
   const hx = x - R * 0.86, hy = soil(x - R, z) - 0.02;
   B.stone.set({ tint: [0.92, 0.92, 0.92], moss: 0.35 });
@@ -300,7 +276,7 @@ function buildElder(B, cells, lights, glows, rng) {
     const t = PI + (i / 25 - 0.5) * 4.2, h = 3.7 + 0.10 * Math.sin(t * 5), r = tr.radius(t, h) + 0.13, [cx, cz] = tr.centre(h), px = cx + Math.cos(t) * r, pz = cz + Math.sin(t) * r;
     ribbon(B.cloth, px, y + h, pz, t, 0.10 + rng() * 0.05, 0.55 + rng() * 0.75, [[1.5, 0.34, 0.28], [1.35, 1.25, 1.05], [0.5, 0.62, 0.62]][i % 3]);
   }
-  for (let i = 0; i < 9; i++) { const a = 2.0 + rng() * 2.4, h = 4.4 + rng() * 5, [cx, cz] = tr.centre(h), r = tr.radius(a, h); b.set({ tint: [1.4, 1.08, 0.74] }); bracket(b, [cx + Math.cos(a) * r * 0.96, y + h, cz + Math.sin(a) * r * 0.96], a, 0.26 + rng() * 0.3); }
+  for (let i = 0; i < 9; i++) { const a = 2.0 + rng() * 2.4, h = 4.4 + rng() * 5, [cx, cz] = tr.centre(h), r = tr.radius(a, h); const k = 0.8 + rng() * 0.3; bracket(B.shelf, [cx + Math.cos(a) * r * 0.95, y + h, cz + Math.sin(a) * r * 0.95], a, 0.24 + rng() * 0.26, { tint: [k, k, k], thick: 0.6 + rng() * 0.5, seed: rng() * 9, sides: 14 }); }
 }
 
 function ribbon(b, x, y, z, a, w, len, tint) {
@@ -337,16 +313,15 @@ function buildCircle(B, lights, glows, rng) {
   for (let i = 0; i < 3; i++) { const a = i * 2.09 + 0.4; st.set({ tint: [0.86, 0.86, 0.9], moss: 0.5 }); st.box([c.x + Math.cos(a) * 0.48, y + 0.24, c.z + Math.sin(a) * 0.48], [0.17, 0.36, 0.26], tilted(a, 0.08, 0.05), 1.4); }
   st.set({ tint: [1.04, 1.04, 1.08], moss: 0.34 });
   st.lathe(c.x, y + 0.56, c.z, [[0.78, 0], [0.92, 0.07], [0.88, 0.19], [0.34, 0.225], [0.27, 0.18], [0.0001, 0.14]], 11, { sz: 0.82, rot: 0.3, u: 3, v: 1.4 });
-  // Skull of a stag with a broken antler, laid across the stone.
-  const bn = B.bone.set({ tint: [1.55, 1.48, 1.28] }), sy2 = y + 0.79, sx = c.x + 0.10, sz = c.z + 0.42;
-  bn.tube([[sx - 0.10, sy2 + 0.07, sz - 0.12], [sx, sy2 + 0.085, sz], [sx + 0.10, sy2 + 0.06, sz + 0.13], [sx + 0.20, sy2 + 0.035, sz + 0.27]], [0.05, 0.10, 0.075, 0.03], { sides: 7, capEnd: true, capStart: true, u: 1, v: 0.5 });
-  for (const s of [-1, 1]) {
-    const L = s > 0 ? 1 : 0.55, ax = -0.62, az = 0.78, px = az * s, pz = -ax * s * -1, q = (t, o, h) => [sx + (ax * -0.2 + px * o) * 1, sy2 + 0.12 + h, sz - 0.05 + (pz * o - 0.35 * t)];
-    const beam = [q(0, 0.05, 0), q(0.2, 0.22, 0.14), q(0.6, 0.36, 0.34 * L), q(1.0, 0.36, 0.66 * L)];
-    bn.set({ tint: [1.15, 0.98, 0.78] }); bn.tube(beam, [0.022, 0.02, 0.015, 0.005], { sides: 5 });
-    if (s > 0) { bn.tube([beam[1], q(0.0, 0.34, 0.36)], [0.014, 0.003], { sides: 4 }); bn.tube([beam[2], q(0.3, 0.52, 0.60)], [0.012, 0.003], { sides: 4 }); }
-  }
-  bn.set({});
+  // The stag: skull resting on its teeth behind the rain cup, muzzle towards whoever climbs the trail.
+  const deck = y + 0.775, stag = stagSkull(B.bone, { x: c.x - 0.18, y: deck - 0.002, z: c.z + 0.02, yaw: 0.34, pitch: 0.05, roll: 0.05, size: 0.60 });
+  // Red prayer ribbons on the tines, and what other visitors left behind.
+  for (const [p, len, t] of [[[0.36, 0.86, -0.33], 0.34, [1.35, 0.26, 0.20]], [[0.57, 1.36, -0.29], 0.42, [1.25, 0.22, 0.18]], [[0.30, 0.71, 0.0], 0.20, [1.1, 0.98, 0.8]], [[-0.20, 0.58, -0.22], 0.24, [1.3, 0.25, 0.2]]]) { const [px, py, pz] = stag.point(p); ribbon(B.cloth, px, py, pz, 0.2 + len * 3, 0.030, len, t); }
+  for (const [dx, dz, h, lean] of [[0.46, 0.40, 0.10, 1], [0.56, 0.30, 0.055, 1], [0.30, -0.56, 0.12, 1], [0.42, -0.50, 0.04, 1], [-0.44, 0.50, 0.07, 1]]) candle(B, glows, lights, c.x + dx * lean, deck - 0.012, c.z + dz, h, { lit: false, r: 0.020 });
+  // Rowan berries in a cold bronze dish.
+  B.bronze.set({ tint: [0.62, 0.60, 0.56] }); B.bronze.lathe(c.x + 0.08, deck - 0.012, c.z - 0.52, [[0.05, 0], [0.085, 0.012], [0.105, 0.036], [0.098, 0.036], [0.07, 0.016], [0.0001, 0.012]], 10); B.bronze.set({});
+  for (let i = 0; i < 15; i++) { const a = i * 2.4, q = 0.013 * Math.sqrt(i) * 1.35, k = 0.8 + rng() * 0.4; B.fungi.set({ tint: [1.15 * k, 0.17 * k, 0.11 * k] }); const bx = c.x + 0.08 + Math.cos(a) * q, bz = c.z - 0.52 + Math.sin(a) * q; B.fungi.lathe(bx, deck + 0.004 + (i < 5 ? 0.012 : 0), bz, [[0.0001, 0], [0.011, 0.005], [0.012, 0.013], [0.007, 0.021], [0.0001, 0.023]], 6); }
+  B.fungi.set({});
   void lights; void glows;
 }
 
@@ -407,7 +382,7 @@ export function buildLandmarks(B, cells, lights, glows) {
   buildCircle(B, lights, glows, rng);
   buildElder(B, cells, lights, glows, rng);
   buildGraves(B, rng);
-  for (const p of FOREST_LANTERNS) lanternPost(B, glows, lights, p, rng);
+  for (const p of FOREST_LANTERNS) lanternPost(B, glows, lights, p, rng, candle);
 
   // Return portal: the exact twin of the necropolis arch, standing in its own ruined niche.
   const RP = FOREST.RETURN_PORTAL, g = {};
