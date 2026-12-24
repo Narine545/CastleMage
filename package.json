@@ -13,7 +13,8 @@
     "world:check": "node tools/world-map.mjs --check",
     "check:ao": "node tools/check-world-ao.mjs",
     "profile:cloister": "node tools/profile-cloister.mjs",
-    "package:windows": "node tools/package-portable.mjs"
+    "package:windows": "node tools/package-portable.mjs",
+    "size": "node tools/web-size.mjs"
   },
   "repository": {
     "type": "git",
@@ -28,6 +29,7 @@
   "homepage": "https://github.com/Narine545/CastleMage#readme",
   "dependencies": {
     "@babylonjs/core": "^9.40.0",
+    "meshoptimizer": "1.3.0",
     "vite": "^8.4.4"
   },
   "type": "module",

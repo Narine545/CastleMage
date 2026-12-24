@@ -1,4 +1,4 @@
-"""python build_knight.py → public/models/knight.glb and public/textures/knight_face.jpg (needs FIGURE_SRC, see docs)."""
+"""python build_knight.py → public/models/knight.glb.gz and public/textures/knight_face.jpg (needs FIGURE_SRC, see docs)."""
 import os, sys
 import numpy as np
 from bake import *
@@ -29,4 +29,4 @@ gearmesh('gear', G, ao['gear']); gearmesh('sword', S, np.ones(len(S['v']))); hai
 fig.mesh('head', head['v'], head['n'], head['f'], H['uv'], head['j'], head['w'], np.c_[H['w'], ao['head'], H['lash'], 0 * H['w']], morphs={k: (H['d'][k], H['dn'][k]) for k in H['d']})
 fig.mesh('eyes', eyes['v'], eyes['n'], eyes['f'], eyes['uv'] / 4 + .5, eyes['j'], eyes['w'], np.c_[eyes['edge'] * 0, ao['eyes'], eyes['edge'] * 0, eyes['edge'] * 0]); h = K.halo.merged(); fig.mesh('halo', h['v'], h['n'], h['f'], h['uv'], h['j'], h['w'], np.c_[h['edge'], h['edge'] * 0 + 1, h['kind'], h['flex']])
 for c in D.CLIPS: t, p = D.bake(c); fig.clip(c, t, p)
-fig.g['asset']['extras'] = dict(source='MakeHuman base mesh and rig, CC0', floor=0.0); fig.save(OUT + '/models/knight.glb'); print('knight.glb', os.path.getsize(OUT + '/models/knight.glb') // 1024, 'KB')
+fig.g['asset']['extras'] = dict(source='MakeHuman base mesh and rig, CC0', floor=0.0); fig.save(OUT + '/models/knight.glb.gz'); print('knight.glb.gz', os.path.getsize(OUT + '/models/knight.glb.gz') // 1024, 'KB')

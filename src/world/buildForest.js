@@ -142,12 +142,12 @@ export function buildForest(scene, sharedTex) {
   };
   const share = (key, url, clamp) => sharedTex?.[key] ?? load(url, clamp);
   const T = {
-    bark: load('forest_oldbark.jpg'), litter: load('forest_litter.jpg'), trail: load('forest_trail.jpg'), moss: load('necro_grave_moss.jpg'),
-    stone: load('necro_carved_limestone.jpg'), masonry: load('necropolis_ashlar.jpg'), frieze: load('necro_carved_frieze.jpg'),
+    bark: load('forest_oldbark.avif'), litter: load('forest_litter.avif'), trail: load('forest_trail.avif'), moss: load('necro_grave_moss.avif'),
+    stone: load('necro_carved_limestone.avif'), masonry: load('necropolis_ashlar.avif'), frieze: load('necro_carved_frieze.avif'),
     bough: load('forest_bough.webp', true), frond: load('forest_frond.webp', true), sedge: load('forest_sedge.webp', true), bramble: load('forest_bramble.webp', true),
-    vine: load('forest_vine.webp', true), lichen: load('forest_lichen.webp', true), shelf: load('forest_shelf.jpg'), osseous: load('forest_bone.jpg'), pane: load('forest_pane.jpg', true), idol: load('forest_idol.jpg'), rushnyk: load('forest_rushnyk.webp', true), flower: load('necro_night_flowers.png', true),
-    glass: load('stained_glass.png'), iron: share('necroWroughtIron', 'necro_wrought_iron.jpg'), bronze: share('necroBell', 'necropolis_bell.jpg'),
-    frame: share('necroPortalFrame', 'necro_portal_frame.jpg'), glyphs: share('necroPortalGlyphs', 'necro_portal_glyphs.jpg', true), slate: share('necroSlate', 'necropolis_paving.jpg'),
+    vine: load('forest_vine.webp', true), lichen: load('forest_lichen.webp', true), shelf: load('forest_shelf.avif'), osseous: load('forest_bone.avif'), pane: load('forest_pane.avif', true), idol: load('forest_idol.avif'), rushnyk: load('forest_rushnyk.webp', true), flower: load('necro_night_flowers.avif', true),
+    glass: load('stained_glass.avif'), iron: share('necroWroughtIron', 'necro_wrought_iron.avif'), bronze: share('necroBell', 'necropolis_bell.avif'),
+    frame: share('necroPortalFrame', 'necro_portal_frame.avif'), glyphs: share('necroPortalGlyphs', 'necro_portal_glyphs.avif', true), slate: share('necroSlate', 'necropolis_paving.avif'),
     white: RawTexture.CreateRGBATexture(new Uint8Array(16).fill(255), 2, 2, scene, false, false, Texture.NEAREST_SAMPLINGMODE), noise: noiseTexture(scene),
   };
 

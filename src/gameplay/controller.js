@@ -135,7 +135,7 @@ export class WalkController {
     }
   }
 
-  teleport(x, z, yaw, layer = null) {
+  teleport(x, z, yaw, layer = null, pitch = 0) {
     if (this.movementLayer?.riding) return false;
     const [px,pz] = layer ? layer.move(x,z,{posX:x,posZ:z}) : this._resolveCollisions(x,z);
     const y = layer ? layer.floor(px,pz) : getFloorHeight(px,pz);
@@ -146,8 +146,8 @@ export class WalkController {
     this.posZ = pz;
     this.floorY = y;
     this.stepEyeOffset = 0;
-    this.velX = this.velZ = this.pitch = 0;
-    this.yaw = yaw;
+    this.velX = this.velZ = 0;
+    this.yaw = yaw; this.pitch = pitch;
     this._applyCamera(0,0);
     return true;
   }

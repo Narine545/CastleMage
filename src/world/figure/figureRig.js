@@ -3,13 +3,24 @@
 const TYPES = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 
-/** Parse a GLB: vertex streams stay as views into the file, clips become per-bone tracks. */
-export function parseFigure(buffer) {
+/** Read raw or meshopt-packed GLB: decode each compressed view once, then share its buffer across streams. */
+export function parseFigure(buffer, decoder) {
   const head = new DataView(buffer); if (head.getUint32(0, true) !== 0x46546c67) throw new Error('figure: not a GLB');
   const jl = head.getUint32(12, true), g = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, jl))), bin = 28 + jl;
+  const unpacked = new Map();
   const read = (i) => {
     const a = g.accessors[i], v = g.bufferViews[a.bufferView], T = TYPES[a.componentType], w = WIDTH[a.type], stride = v.byteStride ? v.byteStride / T.BYTES_PER_ELEMENT : w;
-    return { data: new T(buffer, bin + (v.byteOffset ?? 0) + (a.byteOffset ?? 0), a.count * stride), size: w, stride, count: a.count, type: a.componentType, normalized: !!a.normalized, min: a.min, max: a.max };
+    let store = buffer, start = bin + (v.byteOffset ?? 0);
+    const ext = v.extensions?.EXT_meshopt_compression;
+    if (ext) {
+      if (!unpacked.has(v)) {
+        const bytes = new Uint8Array(v.byteLength), source = new Uint8Array(buffer, bin + ext.byteOffset, ext.byteLength);
+        decoder.decodeGltfBuffer(bytes, ext.count, ext.byteStride, source, ext.mode, ext.filter);
+        unpacked.set(v, bytes.buffer);
+      }
+      store = unpacked.get(v); start = 0;
+    }
+    return { data: new T(store, start + (a.byteOffset ?? 0), a.count * stride), size: w, stride, count: a.count, type: a.componentType, normalized: !!a.normalized, min: a.min, max: a.max };
   };
   const joints = g.skins[0].joints, bones = joints.map((n) => ({ name: g.nodes[n].name, parent: -1, offset: g.nodes[n].translation ?? [0, 0, 0] })), index = new Map(bones.map((b, i) => [b.name, i]));
   joints.forEach((n, i) => { for (const c of g.nodes[n].children ?? []) { const k = joints.indexOf(c); if (k >= 0) bones[k].parent = i; } });

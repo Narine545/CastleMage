@@ -176,6 +176,8 @@ body.playing .zone-label {
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85);
 }
 
+.intro-actions { display: flex; align-items: stretch; flex-wrap: wrap; gap: 8px; }
+
 .intro-note {
   margin-top: 14px;
   font: 10px/1.4 var(--sans);

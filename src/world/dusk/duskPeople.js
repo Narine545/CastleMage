@@ -6,7 +6,16 @@ import { parseFigure } from '../figure/figureRig.js';
 import { FIGURE_VTX, figureMesh } from '../figure/figureMesh.js';
 import { registerPeopleShaders } from './peopleShaders.js';
 
-export const fetchFigure = async (name) => { const file = await fetch(`./models/${name}.glb`); if (!file.ok) throw new Error(`${name}.glb: ${file.status}`); return parseFigure(await file.arrayBuffer()); };
+export async function fetchFigure(name) {
+  const [file, { MeshoptDecoder }] = await Promise.all([fetch(`./models/${name}.glb.gz`), import('meshoptimizer/decoder')]);
+  if (!file.ok) throw new Error(`${name}.glb.gz: ${file.status}`);
+  const [data] = await Promise.all([file.arrayBuffer(), MeshoptDecoder.ready]);
+  // Some static hosts serve .gz as Content-Encoding: gzip (already decoded by fetch).
+  const compressed = new Uint8Array(data, 0, 2);
+  const glb = compressed[0] === 31 && compressed[1] === 139
+    ? await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : data;
+  return parseFigure(glb, MeshoptDecoder);
+}
 
 /** `make` is buildDusk's material factory, `palette()` returns the bone matrices of this frame. */
 export function createStage(scene, make, name, palette, drag) {

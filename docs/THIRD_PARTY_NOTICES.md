@@ -6,11 +6,15 @@ Research references and their reuse restrictions are recorded in [`SCRIPTORIUM_R
 
 ## Characters of «Алый Предел»
 
-`public/models/knight.glb` and `public/models/bearer.glb` are built by `tools/figures/` from two public-domain sources. Armour, clothes, hair, props and shaders are the project's own; the knight's face paint is a generated image projected onto the mesh.
+`public/models/knight.glb.gz` and `public/models/bearer.glb.gz` are built by `tools/figures/` from two public-domain sources. Armour, clothes, hair, props and shaders are the project's own; the knight's face paint is a generated image projected onto the mesh.
 
 - MakeHuman base mesh, targets and rig — CC0 1.0 (`LICENSE.ASSETS.md`) — https://github.com/makehumancommunity/makehuman
 - Universal Animation Library, free Standard version, by Quaternius — CC0 1.0 — taken from https://github.com/J-Ponzo/gltf-universal-animation-library
 - Changes made: body reshaped, clips retargeted to our rig, re-posed with inverse kinematics and trimmed into loops. License checked on 2026-12-23.
+
+The development source directories are `FIGURE_SRC/mh` (MakeHuman `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`) and `FIGURE_SRC/ual` (UAL `e24c23cf2a1323488a3faa226ea7ea21f644b73e`). They are not runtime assets. They are only needed to re-bake the characters; `npm ci` installs the figure packer. A normal web build uses the two checked-in packed files.
+
+**meshoptimizer 1.3.0** by Arseny Kapoulkine: build-time encoder and locally shipped, on-demand mesh decoder (MIT). The license travels with the game in `public/licenses/meshoptimizer.txt`.
 
 ## Audio recordings
 

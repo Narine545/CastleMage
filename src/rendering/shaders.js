@@ -2,6 +2,8 @@ import { GROTTO as G } from '../world/grottoState.js';
 import { PLANTER_BEDS as PB, CONS_FOUNTAIN as CF, CONS_TREE_BED as CT, CONS_BENCH as CB, CONS_FLOOR_POTS as CP, CONS_POT_FOOT_RATIO as PR, CONS_LANTERN_POSTS as LP } from '../world/conservatoryPlanters.js';
 import { CLOISTER as C } from '../world/cloisterState.js';
 import { NECROPOLIS as NEC, NECROPOLIS_RECTS as NR, NECROPOLIS_CRYPT_BAYS } from '../world/necropolisState.js';
+import { WATCH_CLOUDS } from './watchSky.js';
+import { WARD_VERTEX, wardFragment } from './wardShaders.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
 
 import { LIGHT_CELL, LIGHT_SLOTS } from './lightGrid.js';
@@ -10,22 +12,23 @@ import { LIGHT_CELL, LIGHT_SLOTS } from './lightGrid.js';
 // Below the last bank, opacity reaches one: pier ends cannot silhouette
 // against the lower hemisphere. The top is below all walkable floors here.
 const ABYSS_GLSL = `
+float bankHash(vec2 v){vec3 q=fract(vec3(v.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float bankNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(bankHash(i),bankHash(i+vec2(1.,0.)),f.x),mix(bankHash(i+vec2(0.,1.)),bankHash(i+1.),f.x),f.y);}
 vec4 abyssMist(vec3 eye, vec3 ray, float depth, float time) {
   float down=max(-ray.y,.0001);
   float hit=clamp((eye.y+12.0)/down,0.0,depth);
-  vec2 p=(eye+ray*hit).xz;
-  float t=time*.18;
-  float a=sin(p.x*.27+p.y*.14+t+1.7*sin(p.y*.16-t*.61));
-  float b=sin(p.y*.32-p.x*.18-t*.84+1.1*sin(p.x*.22+t*.46));
-  float drift=a*.62+b*.38;
+  vec2 p=(eye+ray*hit).xz,wind=vec2(.044,-.012)*time;
+  float a=bankNoise(p*.044+wind),b=bankNoise(p*.113+vec2(5.8,-4.1)+a*2.3-wind*.71);
+  float drift=a*1.33+b*.67-1.;
   float below=-(eye.y+ray.y*depth);
-  // Bridge footings end at -32 m, skyline towers at -48 m, ridges
-  // at -220 m. Hide all cutoffs well before the nearest footing ends.
+  // Hide the foot of each escarpment before the end of its geometry.
   float layer=smoothstep(7.8,17.0,below+drift*.6);
   float deep=smoothstep(13.0,20.0,below);
   float opaque=1.0-(1.0-layer*.96)*(1.0-deep);
-  float wisps=sin(p.x*.56+p.y*.29-t*.95+2.1*b);
-  vec3 ink=mix(vec3(.036,.051,.089),vec3(.154,.196,.269),.50+.29*drift+.075*wisps);
+  float rind=bankNoise(p*.26+vec2(a,b)*2.+wind*.32);
+  float fold=smoothstep(.08,.81,a*.59+b*.33+rind*.08);
+  vec3 ink=mix(vec3(.038,.054,.104),vec3(.229,.238,.317),fold);
+  ink+=vec3(.094,.060,.045)*smoothstep(.45,.71,fold)*(1.-smoothstep(.71,.88,fold));
   return vec4(ink,opaque);
 }
 `;
@@ -900,14 +903,16 @@ export function registerShaders() {
     uniform float uClipY;
     varying vec3 vDir;
     ${SKY_CLOUD_GLSL}
+    ${WATCH_CLOUDS}
     ${ABYSS_GLSL}
     void main() {
       vec3 d=normalize(vDir);
       if(uClipY>.5 && d.y<-.02) discard;
       float height=max(d.y,0.);
-      vec3 horizon=vec3(.078,.116,.205);
-      vec3 zenith=vec3(.012,.022,.066);
-      vec3 col=mix(horizon,zenith,smoothstep(0.,.79,height));
+      float west=.5+.5*dot(d.xz,normalize(vec2(.60,-.80)));
+      vec3 horizon=mix(vec3(.28,.195,.303),vec3(.54,.29,.24),west*west);
+      vec3 zenith=vec3(.026,.058,.118);
+      vec3 col=mix(mix(horizon,vec3(.106,.143,.232),smoothstep(.00,.22,height)),zenith,smoothstep(.10,.78,height));
       col=mix(vec3(.018,.031,.060),col,smoothstep(-.28,.018,d.y));
       // A great-circle dust band: stationary relative to the moon and sky,
       // with no azimuth wrap and no pole compression.
@@ -917,7 +922,17 @@ export function registerShaders() {
       float dust=skyFbm(g*8.7+vec2(17.,-19.));
       float ribbon=exp(-pow((plane+(dust-.5)*.09)*6.6,2.));
       float split=1.-.53*exp(-pow((plane+(dust-.41)*.13)*22.,2.));
-      col+=vec3(.055,.069,.12)*ribbon*split*(.37+.76*dust)*smoothstep(.01,.19,height);
+      col+=vec3(.071,.155,.205)*ribbon*split*(.37+.76*dust)*smoothstep(.01,.19,height);
+      // A narrow turquoise veil runs behind the eastern needle, not across every view.
+      vec3 beacon=normalize(vec3(.47,.392,.81));
+      vec3 east=normalize(cross(vec3(0.,1.,0.),beacon)); vec3 north=cross(beacon,east);
+      vec2 arc=vec2(dot(d,east),dot(d,north));float cloudDust=skyFbm(arc*14.+vec2(8.,19.));
+      vec2 band=arc*vec2(4.9,2.3)+vec2((cloudDust-.5)*.95,0.);
+      float veil=exp(-dot(band,band)*2.)*smoothstep(.60,.94,dot(d,beacon));
+      col+=vec3(.030,.172,.202)*veil*smoothstep(.30,.72,cloudDust)*smoothstep(.03,.28,height);
+      float aa=max(.0007,fwidth(arc.x));
+      float crossLight=exp(-abs(arc.x)/(aa+.0007)-abs(arc.y)*68.)+exp(-abs(arc.y)/(aa+.00055)-abs(arc.x)*100.);
+      col+=vec3(.65,.68,.67)*(.64*crossLight+exp(-length(arc)*180.)*.77)*smoothstep(.93,.99,dot(d,beacon));
       vec3 moon=normalize(uMoonSkyDir);
       float dist=length(d-moon);
       col+=vec3(.35,.47,.66)*(exp(-dist*12.)*.32+exp(-dist*3.1)*.075);
@@ -930,8 +945,21 @@ export function registerShaders() {
         vec2 p=vec2(dot(d,right),dot(d,up))/radius;
         float mare=skyFbm(p*2.25+vec2(2.7,-4.6));
         float micro=skyNoise(p*16.+2.1);
-        vec3 rock=mix(vec3(.60,.67,.82),vec3(.99,.94,.84),smoothstep(.23,.70,mare));
+        vec3 rock=mix(vec3(.48,.41,.56),vec3(.99,.85,.68),smoothstep(.23,.70,mare));
         col=mix(col,rock*(.92+.26*micro)*(1.06-.19*dot(p,p)),disc);
+      }
+      // A small banded planet, modelled on the ray rather than painted into a
+      // cloud texture. Curvature bends the ruby bands towards the terminator.
+      vec3 planet=normalize(vec3(.274,.525,.804));float pr=.026,pd=length(d-planet);
+      if(pd<pr+edge){
+        vec3 ex=normalize(cross(vec3(0.,1.,0.),planet)),ey=cross(planet,ex);
+        vec2 p=vec2(dot(d,ex),dot(d,ey))/pr;
+        vec3 normal=vec3(p,sqrt(max(0.,1.-dot(p,p))));
+        float sun=max(0.,dot(normal,normalize(vec3(.74,.46,.29))));
+        float lat=dot(normal,normalize(vec3(-.44,.88,.17))),bands=sin(lat*9.+skyFbm(p*2.7)*2.1)+.32*sin(lat*22.+skyNoise(p*5.)*.94);
+        vec3 surface=mix(vec3(.60,.32,.39),vec3(.82,.53,.43),smoothstep(-.93,.98,bands));
+        vec3 body=mix(surface*.21+vec3(.055,.066,.115),surface,sun);
+        col=mix(col,body,1.-smoothstep(pr-edge,pr+edge,pd));
       }
       // Rare meteors on a tangent plane, independent of longitude seams.
       float event=floor((uTime+6.)/19.);
@@ -949,9 +977,12 @@ export function registerShaders() {
         float streak=exp(-off*off/.000007)*(1.-smoothstep(0.,.067,tail));
         col+=vec3(.69,.82,1.)*streak*sin(age/.92*3.14159)*smoothstep(.84,.99,dot(d,origin));
       }
-      float cloud=nightCloud(d,uTime);
-      vec3 rim=mix(vec3(.021,.033,.072),vec3(.23,.30,.42),exp(-dist*4.6));
-      col=mix(col,rim,cloud*.88);
+      vec4 relief=cloudChart(d,uCameraPos,uTime);float cover=relief.a;
+      vec3 stone=relief.rgb/max(cover,.001);
+      vec3 shadow=mix(vec3(.110,.096,.207),vec3(.237,.232,.381),stone.g);
+      vec3 nightBank=shadow+stone.r*vec3(.365,.223,.238)+stone.b*vec3(.37,.233,.145);
+      nightBank=mix(horizon*.86,nightBank,smoothstep(-.04,.19,d.y)*.80+.20);
+      col=mix(col,nightBank,cover);
       if(d.y<-.025) {
         vec4 abyss=abyssMist(uCameraPos,d,210.,uTime);
         col=mix(col,abyss.rgb,abyss.a);
@@ -977,23 +1008,24 @@ export function registerShaders() {
   Effect.ShadersStore.skyStarsFragmentShader = `
     precision highp float;
     uniform float uTime;
-    uniform vec3 uMoonSkyDir;
+    uniform vec3 uMoonSkyDir,uCameraPos;
     uniform float uClipY;
     varying vec2 vUV;
     varying vec3 vDir;
     varying vec3 vColor;
-    ${SKY_CLOUD_GLSL}
+    ${WATCH_CLOUDS}
     void main(){
       vec3 d=normalize(vDir);
       if(uClipY>.5&&d.y<-.02)discard;
       float rr=length(vUV*2.-1.);
       if(rr>=1.)discard;
       float m=length(d-normalize(uMoonSkyDir));
-      float absorb=(1.-nightCloud(d,uTime)*.91)*smoothstep(.054,.24,m)*smoothstep(.015,.18,d.y);
+      float absorb=(1.-cloudChart(d,uCameraPos,uTime).a)*smoothstep(.054,.24,m)*smoothstep(.015,.18,d.y);
+      absorb*=smoothstep(.025,.030,length(d-normalize(vec3(.274,.525,.804))));
       float phase=dot(floor(d*400.+.5),vec3(.96,1.55,2.23));
       float twinkle=.78+.22*sin(phase+uTime*(1.1+.95*fract(phase*.71)));
       float core=exp(-rr*rr*4.4)*(1.-smoothstep(.65,1.,rr));
-      gl_FragColor=vec4(vColor,core*twinkle*absorb*.81);
+      gl_FragColor=vec4(vColor,core*twinkle*absorb*1.13);
     }
   `;
 
@@ -1026,7 +1058,8 @@ export function registerShaders() {
     uniform vec3 uCameraPos;
     uniform vec3 uMoonSkyDir;
     uniform float uTime;
-    uniform float uIsRose;
+    uniform float uIsRose,uChancel;
+    ${WATCH_CLOUDS}
     uniform float uClipY;
     varying vec3 vWorldPos;
     varying vec2 vUV;
@@ -1148,6 +1181,19 @@ export function registerShaders() {
         return;
       }
 
+      // The apse and nave keep the painted highlights of the old grisaille,
+      // but the surrounding cuts are ruby, lapis and honey rather than white.
+      // Lead does not transmit the sky; nearby wings still cannot bleed through.
+      vec4 bank=cloudChart(viewDir,uCameraPos,uTime);
+      if(uChancel>.5){
+        vec2 panel=(uv-vec2(.5,.51))*vec2(1.,1.47);
+        float r=length(panel),facet=floor((atan(panel.y,panel.x)+3.142)*1.91);
+        float warm=.5+.5*cos(facet*1.73+floor(r*6.)*1.94);
+        vec3 enamel=mix(vec3(.35,.51,.92),vec3(.91,.31,.35),smoothstep(.31,.80,warm));
+        enamel=mix(enamel,vec3(1.,.65,.26),smoothstep(.73,.90,warm));
+        float stain=.74*(1.-.46*smoothstep(.50,.83,luma));
+        tex*=mix(vec3(1.),enamel,stain);
+      }
       // Luminous stained-glass glow
       vec3 jewel = tex * (1.15 + 1.05 * moonAlign) * shimmer;
       // Add subtle cool nocturnal frost sheen along pane edges
@@ -1160,7 +1206,9 @@ export function registerShaders() {
       float skyH = clamp(viewDir.y * 0.85 + 0.18, 1e-4, 1.0);
       vec3 nightSky = mix(vec3(0.055, 0.095, 0.20), vec3(0.015, 0.025, 0.065), pow(skyH, 0.72));
       float moonGlow = pow(max(dot(viewDir, normalize(uMoonSkyDir)), 1e-4), 10.0);
-      nightSky += vec3(0.32, 0.44, 0.68) * moonGlow * 0.75;
+      nightSky += vec3(.30,.36,.53)*moonGlow*.70;
+      vec3 lanternSky=mix(vec3(.15,.133,.254),vec3(.60,.405,.37),clamp(bank.r+bank.b*.56,0.,1.));
+      nightSky=mix(nightSky,lanternSky,bank.a*.70);
       // Crisp twinkling star specks viewed through pale diamond panes (horizon-faded)
       vec2 sUv = vec2(atan(viewDir.z, viewDir.x + 1e-5) * 0.6366, asin(clamp(viewDir.y, -1.0, 1.0)) * 0.6366) * 28.0;
       vec2 sId = floor(sUv);
@@ -1175,7 +1223,7 @@ export function registerShaders() {
       }
 
       // Pale clear panes show more starlit indigo sky; saturated jewel panes stay richly tinted.
-      float clearPane = smoothstep(0.16, 0.04, sat) * smoothstep(0.22, 0.55, luma);
+      float clearPane = (1.0-smoothstep(0.04, 0.16, sat)) * smoothstep(0.22, 0.55, luma);
       float glassMix = mix(0.78, 0.42, clearPane);
       if (uIsRose > 0.5) glassMix = mix(0.84, 0.52, clearPane);
       vec3 paneCol = mix(nightSky, jewel, glassMix);
@@ -1534,101 +1582,36 @@ export function registerShaders() {
   // ---------------------------------------------------------------------------
   // 11. DISTANT SILHOUETTE (exterior castle spires & mountain crags with fog haze)
   // ---------------------------------------------------------------------------
+  Effect.ShadersStore.highWardVertexShader = WARD_VERTEX;
+  Effect.ShadersStore.highWardFragmentShader = wardFragment(ABYSS_GLSL);
+  // Ridges and ravens do not need the ward's three surface samplers or shadow bake.
   Effect.ShadersStore.silhouetteVertexShader = `
-    precision highp float;
-    attribute vec3 position;
-    attribute vec3 normal;
-    attribute vec4 color;
-    attribute vec2 uv;
-    uniform mat4 world;
-    uniform mat4 viewProjection;
-    varying vec3 vWorldPos;
-    varying vec3 vNormal;
-    varying vec4 vColor;
-    varying vec2 vUV;
-    void main() {
-      vec4 wp = world * vec4(position, 1.0);
-      vWorldPos = wp.xyz;
-      vNormal = normalize(mat3(world) * normal);
-      vColor = color;
-      vUV=uv;
-      gl_Position = viewProjection * wp;
-    }
+    precision highp float; attribute vec3 position,normal;attribute vec2 uv;attribute vec4 color;
+    uniform mat4 world,viewProjection;uniform float uTextured,uTime; varying vec3 vP,vN,vTint;varying vec2 vUV;
+    void main(){vec3 p=position;
+      if(uTextured<.5){float w=smoothstep(.08,.78,abs(p.x)),t=uTime*4.8+world[3].x*.61; p.y+=w*.19*sin(t-w*1.14);}
+      vec4 wp=world*vec4(p,1.);vP=wp.xyz;vN=mat3(world)*normal;vTint=color.rgb;vUV=uv;gl_Position=viewProjection*wp;}
   `;
-
   Effect.ShadersStore.silhouetteFragmentShader = `
-    precision highp float;
-    uniform vec3 uMoonSkyDir;
-    uniform float uClipY;
-    uniform float uTextured;
-    uniform sampler2D uSurface;
-    uniform vec3 uCameraPos;
-    uniform float uTime;
+    precision highp float;uniform vec3 uCameraPos,uKey;uniform sampler2D uSurface;uniform float uTextured,uClipY,uTime;
+    varying vec3 vP,vN,vTint;varying vec2 vUV;
     ${ABYSS_GLSL}
-    varying vec3 vWorldPos;
-    varying vec3 vNormal;
-    varying vec4 vColor;
-    varying vec2 vUV;
-    void main() {
-      if (uClipY > 0.5 && vWorldPos.y < -0.5) discard;
-      // The exterior silhouette batch extends to abyss depth. The sealed
-      // annex and grotto do not see it: a distant ridge used to cut across
-      // the right-hand shore and appear as a solid wedge of blue fog.
-      vec3 eye=uCameraPos;
-      bool grottoApproach=eye.x>-23.31&&eye.x<1.10&&abs(eye.z+59.92)<2.48&&eye.y< -8.00;
-      bool grottoBasin=eye.x>=1.10&&eye.x<41.07&&abs(eye.z+59.92)<14.05&&eye.y< -19.0;
-      if(grottoApproach||grottoBasin) discard;
-      // Glowing tiny distant amber window pinprick flag stored in alpha < 0.5
-      if (vColor.a < 0.5) {
-        gl_FragColor = vec4(vec3(1.21, .77, .30), 1.0);
-        return;
-      }
-      float dist = length(vWorldPos.xz);
-      float haze = smoothstep(22.0, 145.0, dist);
-      float rim = pow(max(dot(normalize(vNormal), normalize(uMoonSkyDir)), 0.0), 2.5);
-      vec3 base = mix(vec3(0.032, 0.048, 0.095), vec3(0.11, 0.17, 0.30), haze) * vColor.rgb;
-      base += vec3(0.18, 0.27, 0.44) * rim * (1.0 - haze * 0.6);
-      if(uTextured>1.5) {
-        // The exterior massif previously pierced the underground return bend.
-        if(vWorldPos.x > -49.0 && vWorldPos.x < -22.3 &&
-           vWorldPos.z > -74.0 && vWorldPos.z < -56.9 &&
-           vWorldPos.y > -13.1 && vWorldPos.y < -7.4) discard;
-        vec3 n=normalize(vNormal);
-        float grain=dot(texture2D(uSurface,vUV).rgb,vec3(.2126,.7152,.0722));
-        float face=.68+.32*max(dot(n,normalize(uMoonSkyDir)),0.);
-        float layer=smoothstep(94.,173.,length(vWorldPos.xz));
-        vec3 rock=mix(vec3(.045,.057,.086),vec3(.062,.080,.121),layer);
-        base=rock*mix(.71,1.38,grain)*face*vColor.rgb;
-      } else if(uTextured>.5) {
-        // Treat the albedo as surface detail, not a light source. Preserve a
-        // low silhouette value and let only lunar-facing edges catch light.
-        vec3 n=normalize(vNormal);
-        vec3 moonDir=normalize(uMoonSkyDir);
-        vec3 viewDir=normalize(uCameraPos-vWorldPos);
-        float grain=dot(texture2D(uSurface,vUV).rgb,vec3(.2126,.7152,.0722));
-        float detail=mix(.84,1.15,grain);
-        float lit=max(dot(n,moonDir),0.);
-        float grazing=pow(1.-clamp(dot(n,viewDir),0.,1.),3.);
-        float edge=grazing*lit;
-        // Looking south, the moon is behind the viewer: the visible
-        // facets can read without lifting the backlit north panorama.
-        float frontLight=smoothstep(.15,.80,dot(viewDir,moonDir));
-        vec3 stone=(vec3(.019,.027,.056)+lit*vec3(.015,.019,.029))*detail*vColor.rgb;
-        stone+=vec3(.037,.053,.074)*edge;
-        stone+=vec3(.061,.076,.104)*frontLight*lit*mix(.42,1.1,grain);
-        float distanceHaze=smoothstep(36.,160.,length(vWorldPos-uCameraPos));
-        base=mix(stone,vec3(.054,.077,.133),distanceHaze*.46);
-      }
-      if(vWorldPos.y < -7.35) {
-        vec3 delta=vWorldPos-uCameraPos;
-        float range=length(delta);
-        vec4 abyss=abyssMist(uCameraPos,delta/max(range,.001),range,uTime);
-        base=mix(base,abyss.rgb,abyss.a);
-      }
-      gl_FragColor = vec4(base, 1.0);
+    void main(){
+      if(uClipY>.5 && vP.y<-.02)discard;
+      if(uTextured<.5){gl_FragColor=vec4(.024,.022,.041,1.);return;}
+      vec3 n=normalize(vN);float distanceToEye=length(uCameraPos-vP);
+      float stone=dot(texture2D(uSurface,vUV).rgb,vec3(.28,.51,.21));
+      float high=smoothstep(2.,32.,vP.y),sun=max(0.,dot(n,uKey));
+      vec3 facet=normalize(cross(dFdx(vP),dFdy(vP)));if(dot(facet,n)<0.)facet=-facet;
+      n=normalize(n+facet*.85);
+      sun=smoothstep(-.07,.8,dot(n,normalize(vec3(.86,.48,-.28))));
+      vec3 blue=mix(vec3(.038,.048,.097),vec3(.083,.094,.155),n.y*.5+.5);
+      vec3 col=(blue+vec3(.55,.186,.108)*sun*(.14+.86*high))*(.20+stone*2.02)*vTint*2.;
+      col=mix(col,vec3(.161,.123,.213),smoothstep(85.,210.,distanceToEye)*.36);
+      if(vP.y< -7.35){vec3 ray=vP-uCameraPos;vec4 m=abyssMist(uCameraPos,normalize(ray),length(ray),uTime);col=mix(col,m.rgb,m.a);}
+      gl_FragColor=vec4(col,1.);
     }
   `;
-
   // ---------------------------------------------------------------------------
   // 12. ANIMATED FOUNTAIN WATER (concentric jet ripples, caustics, Fresnel & foam)
   // ---------------------------------------------------------------------------

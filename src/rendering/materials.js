@@ -8,6 +8,9 @@ import { Vector2, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { MOON_DIR, MOON_SKY_DIR } from '../config.js';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
 import { buildLightGrid, encodeWorldLights } from './lightGrid.js';
+import { createWatchSky } from './watchSky.js';
+import { LAST_LIGHT } from '../world/exteriorState.js';
+import { createCastleTiles } from './castleTiles.js';
 import { registerShaders } from './shaders.js';
 import {
   createBrassTexture,
@@ -48,157 +51,158 @@ function loadTex(scene, url, { repeat = true, bilinear = false, hasAlpha = false
 export function createMaterialLibrary(scene) {
   registerShaders();
 
-  // Load curated PS1 PNG textures from public/textures/
+  // Shared, mipmapped quarry surfaces. Only figurative and location-specific art comes over the wire.
+  const quarry = createCastleTiles(scene);
   const tex = {
-    ashlar: loadTex(scene, './textures/stone_ashlar.png'),
-    dressed: loadTex(scene, './textures/stone_dressed.png'),
-    frieze: loadTex(scene, './textures/stone_frieze.png'),
-    vault: loadTex(scene, './textures/stone_vault.png'),
-    vaultPlain: loadTex(scene, './textures/stone_vault_plain.png'),
-    soot: loadTex(scene, './textures/stone_soot.png'),
-    floor: loadTex(scene, './textures/stone_floor.png'),
-    floorPolish: loadTex(scene, './textures/stone_floor_polish.png'),
-    wood: loadTex(scene, './textures/wood_oak.png'),
-    bookshelf: loadTex(scene, './textures/bookshelf.png'),
-    rug: loadTex(scene, './textures/rug.png', { repeat: false }),
-    banner: loadTex(scene, './textures/banner.png', { repeat: false }),
-    tapestry: loadTex(scene, './textures/tapestry.png', { repeat: false }),
-    stainedGlass: loadTex(scene, './textures/stained_glass.png', { repeat: false }),
-    stainedRose: loadTex(scene, './textures/stained_glass_rose.png', { repeat: false }),
+    ashlar: quarry.ashlar,
+    dressed: quarry.dressed,
+    frieze: loadTex(scene, './textures/stone_frieze.avif'),
+    vault: quarry.vault,
+    vaultPlain: quarry.dressed,
+    soot: loadTex(scene, './textures/stone_soot.avif'),
+    floor: quarry.paving,
+    floorPolish: quarry.polish,
+    wood: loadTex(scene, './textures/wood_oak.avif'),
+    bookshelf: loadTex(scene, './textures/bookshelf.avif'),
+    rug: loadTex(scene, './textures/rug.avif', { repeat: false }),
+    banner: loadTex(scene, './textures/banner.avif', { repeat: false }),
+    tapestry: loadTex(scene, './textures/tapestry.avif', { repeat: false }),
+    stainedGlass: loadTex(scene, './textures/stained_glass.avif', { repeat: false }),
+    stainedRose: loadTex(scene, './textures/stained_glass_rose.avif', { repeat: false }),
     // Antique oil painting replacing procedural placeholder over Hall 1 hearth
-    painting: loadTex(scene, './textures/painting_spire.png', { repeat: false, bilinear: true }),
+    painting: loadTex(scene, './textures/painting_spire.avif', { repeat: false, bilinear: true }),
     // Unique textures for Hall 2: Moondew Conservatory (Оранжерея Лунной Росы)
-    consStone: loadTex(scene, './textures/cons_stone_moss.png'),
-    consCobble: loadTex(scene, './textures/cons_cobble.png'),
-    consMosaic: loadTex(scene, './textures/cons_mosaic.png'),
-    consVerdigris: loadTex(scene, './textures/cons_verdigris.png'),
-    consVerdigrisPanel: loadTex(scene, './textures/cons_verdigris_panel.png', { repeat: false }),
-    consMarble: loadTex(scene, './textures/cons_marble.png'),
-    consTerracotta: loadTex(scene, './textures/cons_terracotta.png'),
-    consSoil: loadTex(scene, './textures/cons_soil.png'),
-    consGardeningDecals: loadTex(scene, './textures/cons_gardening_decals.png', { repeat: false }),
-    consFern: loadTex(scene, './textures/cons_foliage_fern.png', { repeat: false }),
-    consIvy: loadTex(scene, './textures/cons_ivy_vine.png', { repeat: false }),
-    consNightrose: loadTex(scene, './textures/cons_nightrose.png', { repeat: false }),
+    consStone: loadTex(scene, './textures/cons_stone_moss.avif'),
+    consCobble: quarry.cobble,
+    consMosaic: loadTex(scene, './textures/cons_mosaic.avif'),
+    consVerdigris: loadTex(scene, './textures/cons_verdigris.avif'),
+    consVerdigrisPanel: loadTex(scene, './textures/cons_verdigris_panel.avif', { repeat: false }),
+    consMarble: loadTex(scene, './textures/cons_marble.avif'),
+    consTerracotta: loadTex(scene, './textures/cons_terracotta.avif'),
+    consSoil: loadTex(scene, './textures/cons_soil.avif'),
+    consGardeningDecals: loadTex(scene, './textures/cons_gardening_decals.avif', { repeat: false }),
+    consFern: loadTex(scene, './textures/cons_foliage_fern.avif', { repeat: false }),
+    consIvy: loadTex(scene, './textures/cons_ivy_vine.avif', { repeat: false }),
+    consNightrose: loadTex(scene, './textures/cons_nightrose.avif', { repeat: false }),
     consGlass: createConservatoryGlassTexture(scene),
     consLilyPad: createLilyPadTexture(scene),
     // Unique textures for the Grand East-West Connecting Corridor (Галерея Сводов)
-    corrStone: loadTex(scene, './textures/corr_stone.png'),
-    corrFloor: loadTex(scene, './textures/corr_floor.png'),
-    corrRug: loadTex(scene, './textures/corr_rug.png', { repeat: true }),
-    corrPainting1: loadTex(scene, './textures/corr_painting_1.png', { repeat: false, bilinear: true }),
-    corrPainting2: loadTex(scene, './textures/corr_painting_2.png', { repeat: false, bilinear: true }),
+    corrStone: quarry.ashlar,
+    corrFloor: quarry.paving,
+    corrRug: loadTex(scene, './textures/corr_rug.avif', { repeat: true }),
+    corrPainting1: loadTex(scene, './textures/corr_painting_1.avif', { repeat: false, bilinear: true }),
+    corrPainting2: loadTex(scene, './textures/corr_painting_2.avif', { repeat: false, bilinear: true }),
     // Unique textures for the East Wing: Gothic Viaduct & Eclipse Observatory Tower (Башня Затмений)
-    viaductCobble: loadTex(scene, './textures/viaduct_cobble.png'),
-    obsStone: loadTex(scene, './textures/obs_stone.png'),
-    obsFloor: loadTex(scene, './textures/obs_floor.png', { repeat: false }),
-    obsDome: loadTex(scene, './textures/obs_dome.png'),
-    obsCopper: loadTex(scene, './textures/obs_copper.png'),
-    obsClockRose: loadTex(scene, './textures/obs_clock_rose.png', { repeat: false }),
-    obsBanner: loadTex(scene, './textures/obs_banner.png', { repeat: false }),
-    obsStarchart: loadTex(scene, './textures/obs_starchart.png', { repeat: false, bilinear: true }),
+    viaductCobble: quarry.cobble,
+    obsStone: quarry.ashlar,
+    obsFloor: loadTex(scene, './textures/obs_floor.avif', { repeat: false }),
+    obsDome: loadTex(scene, './textures/obs_dome.avif'),
+    obsCopper: loadTex(scene, './textures/obs_copper.avif'),
+    obsClockRose: loadTex(scene, './textures/obs_clock_rose.avif', { repeat: false }),
+    obsBanner: loadTex(scene, './textures/obs_banner.avif', { repeat: false }),
+    obsStarchart: loadTex(scene, './textures/obs_starchart.avif', { repeat: false, bilinear: true }),
     // Unique textures for the West Wing: Great Hall of Ash & Oaths + Sunken Crypt Stairwell
-    cwPipeBronze: loadTex(scene, './textures/cw_pipe_bronze.jpg'),
-    cwPipeIron: loadTex(scene, './textures/cw_pipe_iron.jpg'),
-    cwCisternStone: loadTex(scene, './textures/cw_cistern_stone.jpg'),
-    grottoDoor: loadTex(scene, './textures/grotto_door_slate.jpg'),
-    grottoInlay: loadTex(scene, './textures/grotto_door_inlay.png',{repeat:false,bilinear:true,hasAlpha:true}),
-    grottoLimestone: loadTex(scene, './textures/grotto_limestone_broken.jpg'),
-    grottoGravel: loadTex(scene, './textures/grotto_wet_gravel.jpg'),
-    grottoStair: loadTex(scene, './textures/grotto_stair_basalt.jpg'),
-    grottoSchist: loadTex(scene, './textures/grotto_schist.jpg'),
-    grottoRuin: loadTex(scene, './textures/grotto_ruin.jpg'),
-    grottoShore: loadTex(scene, './textures/grotto_shore.jpg'),
-    grottoQuartz: loadTex(scene, './textures/grotto_quartz_smoke.jpg'),
-    grottoSelenite: loadTex(scene, './textures/grotto_selenite.jpg'),
-    grottoCalcite: loadTex(scene, './textures/grotto_rose_calcite.jpg'),
-    grottoCrystal: loadTex(scene, './textures/grotto_crystal.jpg'),
-    grottoOpal: loadTex(scene, './textures/grotto_opal.jpg'),
-    cwServiceMasonry: loadTex(scene, './textures/cw_service_masonry.jpg'),
-    cwGrate: loadTex(scene, './textures/cw_service_grate.png', { repeat: false }),
-    cwWorkTraces: loadTex(scene, './textures/cw_work_traces.png', { repeat: false }),
-    cwGuide: loadTex(scene, './textures/cw_guide_steel.jpg'),
-    cwService: loadTex(scene, './textures/cw_service_door.jpg'),
-    cwTunnel: loadTex(scene, './textures/cw_tunnel.jpg'),
-    cwRibs: loadTex(scene, './textures/cw_ribs.jpg'),
-    cwWall: loadTex(scene, './textures/cw_wall.jpg'),
-    cwTreads: loadTex(scene, './textures/cw_treads_dark.jpg'),
-    cwOak: loadTex(scene, './textures/cw_oak.jpg'),
-    cwIron: loadTex(scene, './textures/cw_mechanism.jpg'),
-    cwBronze: loadTex(scene, './textures/cw_fittings.jpg'),
-    cwBallast: loadTex(scene, './textures/cw_rubble_blocks.jpg'),
-    ghStone: loadTex(scene, './textures/gh_stone.png'),
-    ghFloor: loadTex(scene, './textures/gh_floor.png'),
-    ghTimber: loadTex(scene, './textures/gh_timber.png'),
-    ghCarpet: loadTex(scene, './textures/gh_carpet.png', { repeat: true }),
-    ghBanner: loadTex(scene, './textures/gh_banner.png', { repeat: false, bilinear: true }),
-    ghGlass: loadTex(scene, './textures/gh_glass.png', { repeat: true }),
-    ghCryptStone: loadTex(scene, './textures/gh_crypt_stone.png'),
-    ghRoofSlate: loadTex(scene, './textures/gh_roof_slate.png'),
+    cwPipeBronze: loadTex(scene, './textures/cw_pipe_bronze.avif'),
+    cwPipeIron: loadTex(scene, './textures/cw_pipe_iron.avif'),
+    cwCisternStone: quarry.damp,
+    grottoDoor: loadTex(scene, './textures/grotto_door_slate.avif'),
+    grottoInlay: loadTex(scene, './textures/grotto_door_inlay.avif',{repeat:false,bilinear:true,hasAlpha:true}),
+    grottoLimestone: loadTex(scene, './textures/grotto_limestone_broken.avif'),
+    grottoGravel: loadTex(scene, './textures/grotto_wet_gravel.avif'),
+    grottoStair: loadTex(scene, './textures/grotto_stair_basalt.avif'),
+    grottoSchist: loadTex(scene, './textures/grotto_schist.avif'),
+    grottoRuin: loadTex(scene, './textures/grotto_ruin.avif'),
+    grottoShore: loadTex(scene, './textures/grotto_shore.avif'),
+    grottoQuartz: loadTex(scene, './textures/grotto_quartz_smoke.avif'),
+    grottoSelenite: loadTex(scene, './textures/grotto_selenite.avif'),
+    grottoCalcite: loadTex(scene, './textures/grotto_rose_calcite.avif'),
+    grottoCrystal: loadTex(scene, './textures/grotto_crystal.avif'),
+    grottoOpal: loadTex(scene, './textures/grotto_opal.avif'),
+    cwServiceMasonry: quarry.damp,
+    cwGrate: loadTex(scene, './textures/cw_service_grate.avif', { repeat: false }),
+    cwWorkTraces: loadTex(scene, './textures/cw_work_traces.avif', { repeat: false }),
+    cwGuide: loadTex(scene, './textures/cw_guide_steel.avif'),
+    cwService: loadTex(scene, './textures/cw_service_door.avif'),
+    cwTunnel: loadTex(scene, './textures/cw_tunnel.avif'),
+    cwRibs: loadTex(scene, './textures/cw_ribs.avif'),
+    cwWall: loadTex(scene, './textures/cw_wall.avif'),
+    cwTreads: loadTex(scene, './textures/cw_treads_dark.avif'),
+    cwOak: loadTex(scene, './textures/cw_oak.avif'),
+    cwIron: loadTex(scene, './textures/cw_mechanism.avif'),
+    cwBronze: loadTex(scene, './textures/cw_fittings.avif'),
+    cwBallast: loadTex(scene, './textures/cw_rubble_blocks.avif'),
+    ghStone: quarry.dark,
+    ghFloor: quarry.paving,
+    ghTimber: loadTex(scene, './textures/gh_timber.avif'),
+    ghCarpet: loadTex(scene, './textures/gh_carpet.avif', { repeat: true }),
+    ghBanner: loadTex(scene, './textures/gh_banner.avif', { repeat: false, bilinear: true }),
+    ghGlass: loadTex(scene, './textures/gh_glass.avif', { repeat: true }),
+    ghCryptStone: quarry.damp,
+    ghRoofSlate: quarry.slate,
     // Unique textures for the Open-Air Cloister (Открытый Клуатр — strictly stone, iron, weathered oak & muted foliage)
-    cloisterStone: loadTex(scene, './textures/cloister_stone.png'),
-    cloisterNightflowers: loadTex(scene, './textures/cloister_nightflowers.png', { repeat: false }),
-    cloisterLilac: loadTex(scene, './textures/cloister_lilac.png', { repeat: false }),
-    cloisterFern: loadTex(scene, './textures/cloister_fern.png', { repeat: false }),
-    cloisterFallenTwig: loadTex(scene, './textures/cloister_fallen_twig.png', { repeat: false }),
-    cloisterWhiteCanopy: loadTex(scene, './textures/cloister_white_canopy.png', { repeat: false }),
-    cloisterLilacCanopy: loadTex(scene, './textures/cloister_lilac_canopy.png', { repeat: false }),
-    cloisterGrassCanopy: loadTex(scene, './textures/cloister_grass_canopy.png', { repeat: false }),
-    cloisterIvyRunner: loadTex(scene, './textures/cloister_ivy_runner.png', { repeat: false }),
-    cloisterDriedWhite: loadTex(scene, './textures/cloister_dried_white.png', { repeat: false }),
-    cloisterDriedLavender: loadTex(scene, './textures/cloister_dried_lavender.png', { repeat: false }),
-    cloisterDriedRose: loadTex(scene, './textures/cloister_dried_rose.png', { repeat: false }),
-    cloisterOfferingCoin: loadTex(scene, './textures/cloister_offering_coin.jpg', { repeat: false }),
-    cloisterIvy: loadTex(scene, './textures/cloister_ivy.png', { repeat: false }),
-    cloisterSilverShrub: loadTex(scene, './textures/cloister_silver_shrub.png', { repeat: false }),
-    cloisterPrayer: loadTex(scene, './textures/cloister_prayer.jpg', { repeat: false }),
-    cloisterGarthStone: loadTex(scene, './textures/cloister_garth_stone.jpg'),
-    cloisterPortal: loadTex(scene, './textures/cloister_portal_trim.jpg'),
-    cloisterRope: loadTex(scene, './textures/cloister_well_rope.jpg'),
-    cloisterCarved: loadTex(scene, './textures/cloister_carved.png'),
-    cloisterFlagstone: loadTex(scene, './textures/cloister_flagstone.png'),
-    cloisterGravel: loadTex(scene, './textures/cloister_gravel.png'),
-    cloisterMoss: loadTex(scene, './textures/cloister_moss.png'),
-    cloisterSlate: loadTex(scene, './textures/cloister_slate.png'),
-    cloisterTimber: loadTex(scene, './textures/cloister_timber.png'),
-    cloisterIron: loadTex(scene, './textures/cloister_iron.png'),
-    cloisterBark: loadTex(scene, './textures/cloister_yew_bark.jpg'),
-    cloisterYew: loadTex(scene, './textures/cloister_yew_spray.png', { repeat: false }),
-    cloisterHerb: loadTex(scene, './textures/cloister_foliage_herb.png', { repeat: false }),
+    cloisterStone: quarry.damp,
+    cloisterNightflowers: loadTex(scene, './textures/cloister_nightflowers.avif', { repeat: false }),
+    cloisterLilac: loadTex(scene, './textures/cloister_lilac.avif', { repeat: false }),
+    cloisterFern: loadTex(scene, './textures/cloister_fern.avif', { repeat: false }),
+    cloisterFallenTwig: loadTex(scene, './textures/cloister_fallen_twig.avif', { repeat: false }),
+    cloisterWhiteCanopy: loadTex(scene, './textures/cloister_white_canopy.avif', { repeat: false }),
+    cloisterLilacCanopy: loadTex(scene, './textures/cloister_lilac_canopy.avif', { repeat: false }),
+    cloisterGrassCanopy: loadTex(scene, './textures/cloister_grass_canopy.avif', { repeat: false }),
+    cloisterIvyRunner: loadTex(scene, './textures/cloister_ivy_runner.avif', { repeat: false }),
+    cloisterDriedWhite: loadTex(scene, './textures/cloister_dried_white.avif', { repeat: false }),
+    cloisterDriedLavender: loadTex(scene, './textures/cloister_dried_lavender.avif', { repeat: false }),
+    cloisterDriedRose: loadTex(scene, './textures/cloister_dried_rose.avif', { repeat: false }),
+    cloisterOfferingCoin: loadTex(scene, './textures/cloister_offering_coin.avif', { repeat: false }),
+    cloisterIvy: loadTex(scene, './textures/cloister_ivy.avif', { repeat: false }),
+    cloisterSilverShrub: loadTex(scene, './textures/cloister_silver_shrub.avif', { repeat: false }),
+    cloisterPrayer: loadTex(scene, './textures/cloister_prayer.avif', { repeat: false }),
+    cloisterGarthStone: loadTex(scene, './textures/cloister_garth_stone.avif'),
+    cloisterPortal: loadTex(scene, './textures/cloister_portal_trim.avif'),
+    cloisterRope: loadTex(scene, './textures/cloister_well_rope.avif'),
+    cloisterCarved: loadTex(scene, './textures/cloister_carved.avif'),
+    cloisterFlagstone: quarry.paving,
+    cloisterGravel: loadTex(scene, './textures/cloister_gravel.avif'),
+    cloisterMoss: loadTex(scene, './textures/cloister_moss.avif'),
+    cloisterSlate: loadTex(scene, './textures/cloister_slate.avif'),
+    cloisterTimber: loadTex(scene, './textures/cloister_timber.avif'),
+    cloisterIron: loadTex(scene, './textures/cloister_iron.avif'),
+    cloisterBark: loadTex(scene, './textures/cloister_yew_bark.avif'),
+    cloisterYew: loadTex(scene, './textures/cloister_yew_spray.avif', { repeat: false }),
+    cloisterHerb: loadTex(scene, './textures/cloister_foliage_herb.avif', { repeat: false }),
     // Pass 16 bespoke single-panel textures: inscription-field epitaph stele & engraved ledger slabs
-    cloisterEpitaph: loadTex(scene, './textures/cloister_epitaph.png', { repeat: false }),
-    cloisterLedger: loadTex(scene, './textures/cloister_ledger.png', { repeat: false }),
-    skylineCrag: loadTex(scene, './textures/skyline_crag.jpg'),
-    skylineStone: loadTex(scene, './textures/skyline_ashlar.jpg'),
-    skylineSlate: loadTex(scene, './textures/skyline_slate.jpg'),
-    necroCeramic: loadTex(scene, './textures/necro_votive_ceramic.jpg'),
-    necroStone: loadTex(scene, './textures/necropolis_ashlar.jpg'),
-    necroPortal: loadTex(scene, './textures/necro_portal_limestone.jpg'),
-    necroCopper: loadTex(scene, './textures/necro_copper_tiles.jpg'),
-    necroFrieze: loadTex(scene, './textures/necro_carved_frieze.jpg'),
-    necroSlate: loadTex(scene, './textures/necropolis_paving.jpg'),
-    necroRelief: loadTex(scene, './textures/necropolis_relief.jpg', { repeat: false }),
-    bellOak: loadTex(scene, './textures/bell_headstock_oak.jpg'),
-    necroBell: loadTex(scene, './textures/necropolis_bell.jpg'),
-    necroVotive: loadTex(scene, './textures/necropolis_votive.png', { repeat: false, hasAlpha: true }),
-    necroRoots: loadTex(scene, './textures/necropolis_roots.png', { repeat: false, hasAlpha: true }),
-    necroBanner: loadTex(scene, './textures/necro_banner.jpg', { repeat: false }),
-    necroBannerTall: loadTex(scene, './textures/necro_banner_tall.jpg', { repeat: false }),
-    necroOculus: loadTex(scene, './textures/necro_stained_oculus.jpg', { repeat: false }),
-    necroMonumentStone: loadTex(scene, './textures/necro_monument_stone.jpg'),
-    necroCarvedLimestone: loadTex(scene, './textures/necro_carved_limestone.jpg'),
-    necroWroughtIron: loadTex(scene, './textures/necro_wrought_iron.jpg'),
-    necroPortalFrame: loadTex(scene, './textures/necro_portal_frame.jpg'),
-    necroPortalGlyphs: loadTex(scene, './textures/necro_portal_glyphs.jpg', { repeat: false }),
-    necroEpitaph: loadTex(scene, './textures/necro_epitaph.jpg', { repeat: false }),
-    necroLedger: loadTex(scene, './textures/necro_ledger.jpg', { repeat: false }),
-    necroBark: loadTex(scene, './textures/necro_bark.jpg'),
-    necroGraveMoss: loadTex(scene, './textures/necro_grave_moss.jpg'),
-    necroVerdigrisUrn: loadTex(scene, './textures/necro_verdigris_urn.jpg'),
-    necroNightFlowers: loadTex(scene, './textures/necro_night_flowers.png', { repeat: false, hasAlpha: true }),
-    necroFern: loadTex(scene, './textures/necro_fern.png', { repeat: false, hasAlpha: true }),
-    necroWitheredShrub: loadTex(scene, './textures/necro_withered_shrub.png', { repeat: false, hasAlpha: true }),
-    necroDeadIvy: loadTex(scene, './textures/necro_dead_ivy.png', { repeat: false, hasAlpha: true }),
+    cloisterEpitaph: loadTex(scene, './textures/cloister_epitaph.avif', { repeat: false }),
+    cloisterLedger: loadTex(scene, './textures/cloister_ledger.avif', { repeat: false }),
+    skylineCrag: quarry.crag,
+    skylineStone: quarry.ashlar,
+    skylineSlate: quarry.slate,
+    necroCeramic: loadTex(scene, './textures/necro_votive_ceramic.avif'),
+    necroStone: loadTex(scene, './textures/necropolis_ashlar.avif'),
+    necroPortal: loadTex(scene, './textures/necro_portal_limestone.avif'),
+    necroCopper: loadTex(scene, './textures/necro_copper_tiles.avif'),
+    necroFrieze: loadTex(scene, './textures/necro_carved_frieze.avif'),
+    necroSlate: loadTex(scene, './textures/necropolis_paving.avif'),
+    necroRelief: loadTex(scene, './textures/necropolis_relief.avif', { repeat: false }),
+    bellOak: loadTex(scene, './textures/bell_headstock_oak.avif'),
+    necroBell: loadTex(scene, './textures/necropolis_bell.avif'),
+    necroVotive: loadTex(scene, './textures/necropolis_votive.avif', { repeat: false, hasAlpha: true }),
+    necroRoots: loadTex(scene, './textures/necropolis_roots.avif', { repeat: false, hasAlpha: true }),
+    necroBanner: loadTex(scene, './textures/necro_banner.avif', { repeat: false }),
+    necroBannerTall: loadTex(scene, './textures/necro_banner_tall.avif', { repeat: false }),
+    necroOculus: loadTex(scene, './textures/necro_stained_oculus.avif', { repeat: false }),
+    necroMonumentStone: loadTex(scene, './textures/necro_monument_stone.avif'),
+    necroCarvedLimestone: loadTex(scene, './textures/necro_carved_limestone.avif'),
+    necroWroughtIron: loadTex(scene, './textures/necro_wrought_iron.avif'),
+    necroPortalFrame: loadTex(scene, './textures/necro_portal_frame.avif'),
+    necroPortalGlyphs: loadTex(scene, './textures/necro_portal_glyphs.avif', { repeat: false }),
+    necroEpitaph: loadTex(scene, './textures/necro_epitaph.avif', { repeat: false }),
+    necroLedger: loadTex(scene, './textures/necro_ledger.avif', { repeat: false }),
+    necroBark: loadTex(scene, './textures/necro_bark.avif'),
+    necroGraveMoss: loadTex(scene, './textures/necro_grave_moss.avif'),
+    necroVerdigrisUrn: loadTex(scene, './textures/necro_verdigris_urn.avif'),
+    necroNightFlowers: loadTex(scene, './textures/necro_night_flowers.avif', { repeat: false, hasAlpha: true }),
+    necroFern: loadTex(scene, './textures/necro_fern.avif', { repeat: false, hasAlpha: true }),
+    necroWitheredShrub: loadTex(scene, './textures/necro_withered_shrub.avif', { repeat: false, hasAlpha: true }),
+    necroDeadIvy: loadTex(scene, './textures/necro_dead_ivy.avif', { repeat: false, hasAlpha: true }),
     // Procedural companion textures
     brass: createBrassTexture(scene),
     iron: createIronTexture(scene),
@@ -307,19 +311,22 @@ export function createMaterialLibrary(scene) {
   mirrorClipMats.push(floorMat);
 
   // Sky dome shader
+  const cloudRelief=createWatchSky(scene);
   const skyMat = new ShaderMaterial('mat_sky', scene, { vertex: 'skyDome', fragment: 'skyDome' }, {
-    attributes: ['position'],
+    attributes: ['position'], samplers:['uCloudRelief'],
     uniforms: ['world', 'viewProjection', 'uTime', 'uMoonSkyDir', 'uClipY', 'uCameraPos'],
   });
+  skyMat.setTexture('uCloudRelief',cloudRelief);
   skyMat.setVector3('uMoonSkyDir', moonSkyDir);
   skyMat.setFloat('uClipY', 0.0);
   skyMat.backFaceCulling = false;
   skyMat.disableDepthWrite = true;
   const starsMat = new ShaderMaterial('mat_stars', scene, { vertex: 'skyStars', fragment: 'skyStars' }, {
-    attributes: ['position','uv','color'],
-    uniforms: ['world','viewProjection','uTime','uMoonSkyDir','uClipY'],
+    attributes: ['position','uv','color'], samplers:['uCloudRelief'],
+    uniforms: ['world','viewProjection','uTime','uMoonSkyDir','uClipY','uCameraPos'],
     needAlphaBlending: true,
   });
+  starsMat.setTexture('uCloudRelief',cloudRelief);
   starsMat.setVector3('uMoonSkyDir',moonSkyDir);
   starsMat.backFaceCulling=false;
   starsMat.disableDepthWrite=true;
@@ -331,11 +338,13 @@ export function createMaterialLibrary(scene) {
   function makeGlassMat(name, glassTex, isRose, transparent = false) {
     const m = new ShaderMaterial(name, scene, { vertex: 'stainedGlass', fragment: 'stainedGlass' }, {
       attributes: ['position', 'normal', 'uv'],
-      uniforms: ['world', 'viewProjection', 'uCameraPos', 'uMoonSkyDir', 'uTime', 'uIsRose', 'uClipY'],
-      samplers: ['uDiffuseTex'],
+      uniforms: ['world', 'viewProjection', 'uCameraPos', 'uMoonSkyDir', 'uTime', 'uIsRose','uChancel', 'uClipY'],
+      samplers: ['uDiffuseTex','uCloudRelief'],
       needAlphaBlending: transparent,
     });
     m.setTexture('uDiffuseTex', glassTex);
+    m.setTexture('uCloudRelief',cloudRelief);
+    m.setFloat('uChancel', +(name==='mat_glass' || name==='mat_glassRose'));
     m.setVector3('uMoonSkyDir', moonSkyDir);
     m.setFloat('uIsRose', isRose ? 1.0 : 0.0);
     m.setFloat('uClipY', 0.0);
@@ -432,22 +441,20 @@ export function createMaterialLibrary(scene) {
   necroWater.setColor3('uTintB', Color3.FromHexString('#36c8e8'));
   necroWater.setTexture('uPortalTex', tex.necroSlate);
 
-  function skylineMat(name, texture, mode=1) {
-    const m = new ShaderMaterial(name, scene, { vertex: 'silhouette', fragment: 'silhouette' }, {
-      attributes: ['position', 'normal', 'color','uv'],
-      uniforms: ['world', 'viewProjection', 'uMoonSkyDir', 'uClipY','uCameraPos','uTime','uTextured'],
-      samplers: ['uSurface'],
+  function horizonMat(name, shader, samplers, attributes) {
+    const m = new ShaderMaterial(name, scene, { vertex:shader, fragment:shader }, {
+      attributes, samplers, uniforms:['world','viewProjection','uClipY','uCameraPos','uTime','uTextured','uKey'],
     });
-    m.setVector3('uMoonSkyDir', moonSkyDir);
-    m.setFloat('uClipY', 0);
-    m.setFloat('uTextured', mode);
-    m.setTexture('uSurface',texture);
-    m.backFaceCulling=false;
+    m.setVector3('uKey',new Vector3(...LAST_LIGHT)); m.setFloat('uClipY',0); m.backFaceCulling=false;
     return m;
   }
-  const silMat=skylineMat('mat_mountainRidge',tex.skylineCrag,2), skylineStone=skylineMat('mat_skylineStone',tex.skylineStone),
-    skylineSlate=skylineMat('mat_skylineSlate',tex.skylineSlate);
-  const skylineMats=[silMat,skylineStone,skylineSlate];
+  const attrs=['position','normal','color','uv'];
+  const ridgeMat=horizonMat('mat_schist','silhouette',['uSurface'],attrs);
+  const silMat=horizonMat('mat_birds','silhouette',['uSurface'],attrs);
+  for(const [m,surface] of [[ridgeMat,1],[silMat,0]]){m.setTexture('uSurface',quarry.crag);m.setFloat('uTextured',surface);}
+  const wardMat=horizonMat('mat_upperWard','highWard',['uStone','uSlate','uCliff'],[...attrs,'aux']);
+  wardMat.setTexture('uStone',quarry.ashlar);wardMat.setTexture('uSlate',quarry.slate);wardMat.setTexture('uCliff',quarry.crag);
+  const skylineMats=[ridgeMat,silMat,wardMat];
 
   const mats = {
     ashlar: makeWorldMat('mat_ashlar', tex.ashlar, { tint: '#cbd0d8', bump: 0.55, spec: 0.14, specPower: 18 }),
@@ -633,7 +640,7 @@ export function createMaterialLibrary(scene) {
     scryingWater: makeArcaneMat('mat_scryingWater', 1.0, false),
     runeRing: makeArcaneMat('mat_runeRing', 2.0, true),
     dust: dustMat,
-    silhouette: silMat, skylineStone, skylineSlate,
+    silhouette:silMat, mountain:ridgeMat, upperWard:wardMat,
     necroCeramic: makeWorldMat('mat_necroCeramic',tex.necroCeramic,{tint:'#c79580',bump:.31,spec:.14,receiveCookie:false}),
   };
 
@@ -902,6 +909,7 @@ export function createMaterialLibrary(scene) {
     skyMat.setVector3('uCameraPos',cameraPos);
     for(const m of skylineMats) {m.setVector3('uCameraPos',cameraPos);m.setFloat('uTime',time);}
     starsMat.setFloat('uTime',time);
+    starsMat.setVector3('uCameraPos',cameraPos);
     mats.glass.setVector3('uCameraPos', cameraPos);
     mats.glass.setFloat('uTime', time);
     mats.glassRose.setVector3('uCameraPos', cameraPos);

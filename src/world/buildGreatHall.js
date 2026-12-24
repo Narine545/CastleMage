@@ -597,7 +597,7 @@ function addVaultLantern(b, lanternAnchors, x, ceilY, z, drop, scale = 1.0, lit 
 }
 
 /**
- * Helper: royal heraldic tapestry (`gh_banner.png`, exact 1.362:1 landscape ratio!) on a forged spear rod.
+ * Helper: royal heraldic tapestry (`gh_banner.avif`, exact 1.362:1 landscape ratio!) on a forged spear rod.
  */
 function addRoyalTapestry(b, cx, yTop, cz, faceAxis, width = 2.60) {
   const height = width / 1.362;

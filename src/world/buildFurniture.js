@@ -88,7 +88,7 @@ export function buildGothicBookcase(b, cx, cz, width, height, depth, rotY, yBase
   const pTrim = xf(0, baseH, 0.02);
   b.wood.addBox(pTrim[0], pTrim[1], pTrim[2], width + 0.14, 0.08, depth + 0.12, rotY, 1.8, 0.02);
 
-  // Textured dense-books backdrop panel recessed behind shelf front edge (1:1 aligned with 4 rows in bookshelf.png!)
+  // Textured dense-books backdrop panel recessed behind shelf front edge (1:1 aligned with 4 rows in bookshelf.avif!)
   const shelfStart = baseH + 0.04;
   const shelfH = height - shelfStart - 0.34;
   const rows = Math.max(4, Math.round(shelfH / 0.36));
@@ -98,7 +98,7 @@ export function buildGothicBookcase(b, cx, cz, width, height, depth, rotY, yBase
   const p1 = xf(hw - 0.08, shelfStart, backdropZ);
   const p2 = xf(hw - 0.08, shelfStart + shelfH, backdropZ);
   const p3 = xf(-hw + 0.08, shelfStart + shelfH, backdropZ);
-  // bookshelf.png (512x256) contains exactly 4 uniform rows -> vRep = rows / 4 matches every shelf 1:1!
+  // bookshelf.avif (512x256) contains exactly 4 uniform rows -> vRep = rows / 4 matches every shelf 1:1!
   const uRep = (width - 0.16) / (rowH * 3.85);
   const vRep = rows * 0.25;
   b.bookshelf.addQuad(p0, p1, p2, p3, fwd, [[0, 0], [uRep, 0], [uRep, vRep], [0, vRep]]);
@@ -142,7 +142,7 @@ export function buildGothicBookcase(b, cx, cz, width, height, depth, rotY, yBase
     // Clear vertical height inside this shelf compartment
     const clearH = rowH - shelfThick;
     for (let bi = 0; bi < bays; bi++) {
-      // Only pull out 0–2 slim books per bay so the richly illustrated bookshelf.png stays crisp & dominant
+      // Only pull out 0–2 slim books per bay so the richly illustrated bookshelf.avif stays crisp & dominant
       const count = rng() < 0.35 ? 0 : rng() < 0.72 ? 1 : 2;
       const bayMinX = -hw + bi * bayW + (bi === 0 ? 0.12 : 0.09);
       const bayMaxX = -hw + (bi + 1) * bayW - (bi === bays - 1 ? 0.12 : 0.09);
@@ -1096,7 +1096,7 @@ export function buildFurniture(scene, b, mats, colliders, rng) {
       : [[0, 0], [1, 0], [1, 1], [0, 1]];
     b.rug.addQuad([cx - hw2, y, cz - hd2], [cx + hw2, y, cz - hd2], [cx + hw2, y, cz + hd2], [cx - hw2, y, cz + hd2], [0, 1, 0], uvs);
   };
-  // Hearth rug centered before fireplace (rug.png is ~1.83:1 horizontal, oriented along Z via rot90!)
+  // Hearth rug centered before fireplace (rug.avif is ~1.83:1 horizontal, oriented along Z via rot90!)
   addRug(-2.95, 0.015, 0.0, 2.05, 3.65, true);
   // Central nave runners leading toward compass rose & dais (leaving compass rose unobstructed!)
   addRug(0, 0.014, -4.65, 2.05, 4.35, true);

@@ -2,7 +2,7 @@ import { buildCharacter } from './buildMagePreview.js';
 
 export const TARIN = {x:2.85,z:-19.75,height:1.91};
 // Align to the stance beneath the torso, not the asymmetric hat, staff or cape.
-const frame=(name,...alignment)=>[`${import.meta.env?.BASE_URL??'./'}textures/tarin/${name}.webp`,...alignment];
+const frame=(name,...alignment)=>[`${import.meta.env?.BASE_URL??'./'}textures/tarin/${name}.avif`,...alignment];
 
 // Keep the five author-supplied WebPs at their native size.
 const original=(url,top)=>[url.href,789,top,2701];

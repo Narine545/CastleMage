@@ -151,10 +151,10 @@ export function buildDusk(scene, sharedTex) {
   };
   const share = (key, url, cut) => sharedTex?.[key] ?? load(url, cut);
   const T = {
-    blocks: load('dusk_blocks.jpg'), flags: load('dusk_flags.jpg'), cliff: load('dusk_cliff.jpg'), grass: load('dusk_grass.jpg'), cloth: load('dusk_cloth.jpg'),
-    carved: load('necro_carved_limestone.jpg'), rubble: load('cw_rubble_blocks.jpg'), slate: load('skyline_slate.jpg'), bark: load('necro_bark.jpg'), wood: load('forest_oldbark.jpg'),
-    trail: load('forest_trail.jpg'), moss: load('necro_grave_moss.jpg'), vine: load('forest_vine.webp', true), flower: load('necro_night_flowers.png', true),
-    iron: share('necroWroughtIron', 'necro_wrought_iron.jpg'), bronze: share('necroBell', 'necropolis_bell.jpg'), frame: share('necroPortalFrame', 'necro_portal_frame.jpg'), glyphs: share('necroPortalGlyphs', 'necro_portal_glyphs.jpg', true), paving: share('necroSlate', 'necropolis_paving.jpg'),
+    blocks: load('dusk_blocks.avif'), flags: load('dusk_flags.avif'), cliff: load('dusk_cliff.avif'), grass: load('dusk_grass.avif'), cloth: load('dusk_cloth.avif'),
+    carved: load('necro_carved_limestone.avif'), rubble: load('cw_rubble_blocks.avif'), slate: sharedTex.skylineSlate, bark: load('necro_bark.avif'), wood: load('forest_oldbark.avif'),
+    trail: load('forest_trail.avif'), moss: load('necro_grave_moss.avif'), vine: load('forest_vine.webp', true), flower: load('necro_night_flowers.avif', true),
+    iron: share('necroWroughtIron', 'necro_wrought_iron.avif'), bronze: share('necroBell', 'necropolis_bell.avif'), frame: share('necroPortalFrame', 'necro_portal_frame.avif'), glyphs: share('necroPortalGlyphs', 'necro_portal_glyphs.avif', true), paving: share('necroSlate', 'necropolis_paving.avif'),
     white: RawTexture.CreateRGBATexture(new Uint8Array(16).fill(255), 2, 2, scene, false, false, Texture.NEAREST_SAMPLINGMODE), noise: noiseTexture(scene),
   };
 
@@ -282,11 +282,23 @@ export function buildDusk(scene, sharedTex) {
   };
   caster('solid', shadow, casters.solid); caster('vine', shadow, casters.vine, { tex: T.vine, cut: 0.45 });
   // Whoever is near the pilgrim, the knight or the Свечница, owns the small moving print.
-  let printed = null, arrived = 0; const printFor = (list) => { if (printed === list || !list.length) return; printed = list; print.renderList = [...list]; };
+  let printed = null; const printFor = (list) => { if (printed === list || !list.length) return; printed = list; print.renderList = [...list]; };
   const castFor = (name) => (shader, attributes, clip) => { const m = new ShaderMaterial(`mat_dusk_cast_${name}`, scene, { vertex: shader, fragment: shader }, { attributes, uniforms: ['uLightClip', 'uCut', 'uPal'], samplers: ['uMap'] }); m.backFaceCulling = false; m.setMatrix('uLightClip', clip); m.setFloat('uCut', 0); m.setTexture('uMap', T.white); return m; };
-  for (const [name, who] of [['knight', knight], ['bearer', bearer]]) who.load(castFor(name)).then(() => {
-    print.setMaterialForRendering(who.casters, who.castMaterial); const on = meshes[0].isEnabled(); meshes.push(...who.meshes); for (const m of who.meshes) m.setEnabled(on);
-  }).catch((e) => console.error(`Алый Предел: фигура «${name}» не загрузилась`, e)).finally(() => { arrived++; });
+  // Do not download either figure (or the decoder) to display the castle title screen.
+  const figures=[['knight',knight],['bearer',bearer]];
+  const loading=new Set(),failed=new Set();
+  function requestFigures() {
+    for(const [name,who] of figures){
+      if(who.ready || loading.has(name) || failed.has(name))continue;
+      loading.add(name);
+      who.load(castFor(name)).then(()=>{
+        print.setMaterialForRendering(who.casters,who.castMaterial);
+        const on=meshes[0].isEnabled();meshes.push(...who.meshes);for(const m of who.meshes)m.setEnabled(on);
+      }).catch(error=>{
+        failed.add(name);console.error(`Алый Предел: фигура «${name}» не загрузилась`,error);
+      }).finally(()=>loading.delete(name));
+    }
+  }
   probe.renderList.push(...meshes.filter((m) => !/_(water|glows|grass|flower)/.test(m.name)));
 
   const cam = new Vector3(), setAll = (fn) => { for (const m of live) fn(m); };
@@ -314,16 +326,17 @@ export function buildDusk(scene, sharedTex) {
   return {
     meshes, returnVeilMat, air, knight, bearer, clouds, candle, wade,
     stats: { triangles, drawCalls: meshes.length },
-    get ready() { return stage === 3 && arrived === 2 && clouds.ready; },
+    get ready() { return stage === 3 && knight.ready && bearer.ready && clouds.ready; },
     get meadowTriangles() { return meadow.triangles; },
     /** How brightly the bowl burns, 0..1. */
     get glow() { return glow; }, set glow(v) { glow = v; },
     /** The first sky is painted while the pilgrim is still elsewhere, a sliver a frame. */
     idle() { if (!clouds.ready) clouds.work(CLOUD_MAP.strip * 2); },
     /** Whoever leaves before the first prints are done finds the queue clean; they are drawn again on return. */
-    leave() { drop(print); drop(shadow); drop(probe.cubeTexture); if (stage < 3) stage = wait = 0; last = null; },
+    leave() { failed.clear(); drop(print); drop(shadow); drop(probe.cubeTexture); if (stage < 3) stage = wait = 0; last = null; },
     /** `pose` is what the encounter decided for this frame (see duskEncounter.js). */
     update(time, camera, light = null, pose = null) {
+      requestFigures();
       clouds.update(time, skyMat);
       prepare();
       const dt = last === null ? 0 : clamp(time - last, 0, 0.1); last = time;

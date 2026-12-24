@@ -14,7 +14,7 @@ const mime = {
   '.html':'text/html; charset=utf-8', '.css':'text/css; charset=utf-8',
   '.js':'text/javascript; charset=utf-8', '.json':'application/json',
   '.svg':'image/svg+xml', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg',
-  '.webp':'image/webp', '.ico':'image/x-icon', '.ogg':'audio/ogg', '.opus':'audio/ogg',
+  '.avif':'image/avif', '.webp':'image/webp', '.ico':'image/x-icon', '.ogg':'audio/ogg', '.opus':'audio/ogg',
   '.wav':'audio/wav', '.mp3':'audio/mpeg', '.m4a':'audio/mp4', '.woff2':'font/woff2',
 };
 let files;

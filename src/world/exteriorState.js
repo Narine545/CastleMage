@@ -1,18 +1,15 @@
-export const EXTERIOR_TOWERS=[
-  [34, 18, -48, 3.8, 61, 18, [[8.8, Math.PI * 1.18]]],
-  [48, 22, -48, 2.9, 55, 16, []],
-  [64, -22, -48, 4.4, 64, 22, [[11.5, Math.PI * 0.92]]],
-  [58, 34, -48, 5.2, 68, 25, [[14.8, Math.PI * 1.25]]],
-  [-22, 46, -48, 4.6, 66, 26, [[13.5, -Math.PI * 0.38], [6.5, -Math.PI * 0.38]]],
-  [-15, 50, -48, 2.6, 56, 16, []],
-  [22, 56, -48, 4.2, 68, 26, [[15.5, -Math.PI * 0.56]]],
-  [-34, -48, -48, 4.0, 62, 22, [[10.0, 0.72]]],
-  [18, -79, -48, 4.4, 64, 24, [[12.0, 2.05], [6.0, 2.05]]],
-  [-84, -18, -48, 4.2, 66, 22, [[10.5, 0.12]]],
-  [-74, 22, -48, 3.8, 62, 20, [[9.0, -0.45]]],
-  [52, -42, -48, 3.4, 60, 18, [[8.5, 2.1]]],
+// Survey of the exterior only. These masses are on the other side of the chasm,
+// not walkable rooms. x, y, z in the coordinate system of the playable castle.
+export const WARDS = [
+  { id:'high-ward', name:'Верхний замок', x:5, y:3.6, z:57, yaw:.35, scale:1, radius:44, bottom:-33, top:44 },
+  { id:'bell-ward', name:'Западная звонница', x:-47, y:1, z:-85, yaw:2.66, scale:.9, radius:33, bottom:-32, top:29 },
+  { id:'east-watch', name:'Восточная застава', x:81, y:-2, z:8, yaw:1.13, scale:.74, radius:26, bottom:-32, top:28 },
 ];
-export const EXTERIOR_RIDGES=[
-  [173,9.0,14.5,1.19,[.91,.95,1.0]],
-  [108,1.4,8.1,2.66,[.80,.88,1.0]],
+export const MOUNTAINS = [
+  {r:177, width:46, base:9, crown:52, seed:91},
+  {r:129, width:33, base:1, crown:23, seed:741},
 ];
+
+// Direction from the crag towards the last direct sunlight.
+const key=[.90,.43,-.20];
+export const LAST_LIGHT=key.map(x=>x/Math.hypot(...key));

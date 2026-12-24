@@ -99,7 +99,11 @@ test('masonry and statues are finite, wound outwards and affordable', () => {
   for (const k of ['blocks', 'flags', 'rock', 'steps', 'stoneCut']) assert.ok(sound(B[k], k) < 0.06, `${k}: ${sound(B[k], k)}`);
 });
 
-const figureFile = (name) => { const b = readFileSync(new URL(`../public/models/${name}.glb`, import.meta.url)); return parseFigure(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
+import { gunzipSync } from 'node:zlib';
+import { MeshoptDecoder } from 'meshoptimizer/decoder';
+await MeshoptDecoder.ready;
+const figureBytes = name => gunzipSync(readFileSync(new URL(`../public/models/${name}.glb.gz`, import.meta.url)));
+const figureFile = name => { const b = figureBytes(name); return parseFigure(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), MeshoptDecoder); };
 
 test('the knight is a sound, affordable figure', () => {
   const f = figureFile('knight'), tris = (n) => f.meshes.get(n).indices.length / 3;
@@ -123,7 +127,7 @@ test('the knight wakes, speaks with her hands and goes back to her vigil', () =>
 });
 
 test('the Свечница is a sound figure whose candles sit where the game lights them', () => {
-  const f = figureFile('bearer'), tris = (n) => f.meshes.get(n).indices.length / 3, raw = readFileSync(new URL('../public/models/bearer.glb', import.meta.url)), extras = JSON.parse(raw.subarray(20, 20 + raw.readUInt32LE(12)).toString()).asset.extras;
+  const f = figureFile('bearer'), tris = (n) => f.meshes.get(n).indices.length / 3, raw = figureBytes('bearer'), extras = JSON.parse(raw.subarray(20, 20 + raw.readUInt32LE(12)).toString()).asset.extras;
   assert.ok(['gear', 'hair', 'light', 'knife'].reduce((n, k) => n + tris(k), 0) < 72000); assert.ok(tris('gear_far') + tris('hair_far') < 24000);
   assert.deepEqual(CANDLE_TIPS.map((t) => [...t]), extras.tips); assert.deepEqual({ ...PACE }, extras.pace); for (const c of ['stand', 'search', 'walk', 'run', 'take', 'mourn']) assert.ok(f.clips.has(c), c);
 });

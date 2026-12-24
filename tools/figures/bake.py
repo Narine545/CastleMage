@@ -56,6 +56,13 @@ class Figure(Glb):
             if c: n['children'] = c
             g['nodes'].append(n)
         ib = np.tile(np.eye(4, dtype='f4'), (len(BONES), 1, 1)); ib[:, 3, :3] = -r; g['skins'].append(dict(joints=list(range(len(BONES))), skeleton=0, inverseBindMatrices=self.acc(ib.reshape(-1, 16), 'MAT4'))); g['scenes'][0]['nodes'] = [0]; g['materials'].append(dict(name='figure', doubleSided=True))
+    def save(self, path):
+        import os, subprocess, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = os.path.join(tmp, 'figure.glb')
+            super().save(raw)
+            subprocess.run(['node', os.path.join(os.path.dirname(__file__), 'pack.mjs'), raw, path], check=True)
+
     def mesh(self, name, v, n, f, uv, j, w, aux, flow=None, morphs=None):
         i8 = lambda a: np.clip(np.round(np.asarray(a) * 127), -127, 127).astype('i1'); u8 = lambda a: np.clip(np.round(np.asarray(a) * 255), 0, 255).astype('u1'); four = lambda a: np.c_[a, np.zeros(len(a), a.dtype)]; w = np.asarray(w) / np.sum(w, 1, keepdims=True); w8 = np.round(w * 255).astype(int); w8[np.arange(len(w8)), w8.argmax(1)] += 255 - w8.sum(1)
         # Vertices in order of use: friendlier to the vertex cache and to compression.

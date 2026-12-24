@@ -3,8 +3,6 @@ dist/
 .cache/
 shots/
 
-/release/*
-!/release/CastleMage-Windows-x64.zip
-!/release/CastleMage-Windows-x64.zip.sha256
+/release/
 
 __pycache__/

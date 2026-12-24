@@ -1,3 +1,4 @@
+import { LOGGIA_VIEW } from './world/castle/loggiaPlan.js';
 import { bindDialogue } from './ui/dialogue.js';
 import { createDevCamera } from './gameplay/devCamera.js';
 import { bindWorldMap } from './ui/worldMap.js';
@@ -320,6 +321,9 @@ function boot() {
     }
   }
 
+  $('overlook-btn').addEventListener('click', () => {
+    if (controller.teleport(...LOGGIA_VIEW)) enterBtn.click();
+  });
   enterBtn.addEventListener('click', () => {
     playing = true;
     if (autoAudio && !audio.getState().enabled) void toggleAudio(false);
@@ -411,9 +415,9 @@ function boot() {
     devCamera.clear();
     controller.setEnabled(playing && !activeLore && !open && !devCamera.active);
   }
-  const worldMap = bindWorldMap(([x,z,yaw,level])=>{
+  const worldMap = bindWorldMap(([x,z,yaw,level,pitch])=>{
     const layer = level ? world.mapLayers[level] : null;
-    if (!playing || activeLore || (level && !layer) || !controller.teleport(x,z,yaw,layer)) return false;
+    if (!playing || activeLore || (level && !layer) || !controller.teleport(x,z,yaw,layer,pitch)) return false;
     if(devCamera.active) setDevCameraEnabled(false);
     setGraphicsPanel(false);
     canvas.focus();

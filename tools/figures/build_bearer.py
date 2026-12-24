@@ -1,4 +1,4 @@
-"""python build_bearer.py → public/models/bearer.glb (needs FIGURE_SRC, see docs)."""
+"""python build_bearer.py → public/models/bearer.glb.gz (needs FIGURE_SRC, see docs)."""
 import os
 import numpy as np
 from bake import *
@@ -15,4 +15,4 @@ def gearmesh(name, d, a): fig.mesh(name, d['v'], d['n'], d['f'], d['uv'], d['j']
 def hairmesh(name, d, a): fig.mesh(name, d['v'], d['n'], d['f'], d['uv'], d['j'], d['w'], np.c_[np.clip(d['edge'] / .12, 0, 1), a, np.clip(d['kind'], 0, 1), d['flex']], np.c_[d['t'], np.clip(d['kind'], -1, 1)])
 gearmesh('gear', G, ao['gear']); hairmesh('hair', R, ao['hair']); gearmesh('light', L, np.maximum(ao['light'], .35)); gearmesh('knife', S, ao['knife']); gearmesh('gear_far', FG, ao['fg']); hairmesh('hair_far', FR, ao['fr'])
 for c in D.CLIPS: t, p = D.bake(c); fig.clip(c, t, p)
-fig.g['asset']['extras'] = dict(source='MakeHuman base mesh and rig, Quaternius walks; both CC0', tips=np.round(B.tips, 4).tolist(), pace={k: round(D.pace(k), 3) for k in ('walk', 'run')}); fig.save(OUT + '/models/bearer.glb'); print('bearer.glb', os.path.getsize(OUT + '/models/bearer.glb') // 1024, 'KB', fig.g['asset']['extras'])
+fig.g['asset']['extras'] = dict(source='MakeHuman base mesh and rig, Quaternius walks; both CC0', tips=np.round(B.tips, 4).tolist(), pace={k: round(D.pace(k), 3) for k in ('walk', 'run')}); fig.save(OUT + '/models/bearer.glb.gz'); print('bearer.glb.gz', os.path.getsize(OUT + '/models/bearer.glb.gz') // 1024, 'KB', fig.g['asset']['extras'])

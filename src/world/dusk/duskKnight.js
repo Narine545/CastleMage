@@ -53,10 +53,10 @@ export class KnightActor {
  */
 export function createKnight(scene, make, { x, y, z, yaw, scale = 0.955, clip }) {
   const state = { ready: false, failed: false, meshes: [], casters: [], castMaterial: null, actor: null, triangles: 0, palm: new Vector3(), flame: 0 }, stage = createStage(scene, make, 'knight', () => state.actor.pose.palette, Vector3.Zero());
-  const faceTex = new Texture('./textures/knight_face.jpg', scene, false, true, Texture.TRILINEAR_SAMPLINGMODE); faceTex.wrapU = faceTex.wrapV = Texture.CLAMP_ADDRESSMODE; faceTex.anisotropicFilteringLevel = 8;
   let near = [], far = [], halo = null;
   state.load = async (makeCaster) => {
     const f = await fetchFigure('knight'), actor = state.actor = new KnightActor(f); Object.assign(actor.pose.root, { x, y, z, yaw, scale }); actor.update(0, 0, { awake: false, gaze: 0, act: null, id: 0, speaking: false }); actor.face.apply();
+    const faceTex = new Texture('./textures/knight_face.jpg', scene, false, true, Texture.TRILINEAR_SAMPLINGMODE); faceTex.wrapU = faceTex.wrapV = Texture.CLAMP_ADDRESSMODE; faceTex.anisotropicFilteringLevel = 8;
     const gear = stage.material('gear', 'dkGear'), hair = stage.material('hair', 'dkHair'), skin = stage.material('skin', 'dkSkin', { samplers: ['uFace'] }), eye = stage.material('eye', 'dkEye'), star = stage.material('halo', 'dkHalo', { blend: Constants.ALPHA_COMBINE, depthWrite: false }); skin.setTexture('uFace', faceTex);
     near = [stage.mesh(f, 'gear', gear), stage.mesh(f, 'hair', hair), stage.mesh(f, 'eyes', eye)]; far = [stage.mesh(f, 'gear_far', gear), stage.mesh(f, 'hair_far', hair)]; const sword = stage.mesh(f, 'sword', gear), head = stage.mesh(f, 'head', skin, { updatable: actor.face.out }); halo = stage.mesh(f, 'halo', star); halo.alphaIndex = 6;
     stage.bound(x, y, z); state.meshes = stage.meshes; state.triangles = [...near, sword, head].reduce((n, m) => n + m.getTotalIndices() / 3, 0); state.castMaterial = stage.caster(makeCaster, clip); state.casters = [...far, sword, head]; state.ready = true;

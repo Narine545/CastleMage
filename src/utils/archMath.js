@@ -1,3 +1,4 @@
+import { LOGGIA_EDGE, loggiaFloor } from '../world/castle/loggiaPlan.js';
 import { counterweightContour, counterweightFloor } from '../world/counterweightState.js';
 import { ARCH } from '../config.js';
 import { CLOISTER, isPointInCloister } from '../world/cloisterState.js';
@@ -208,6 +209,8 @@ export function isPointInPolygon(x, z, poly) {
  * Floor elevation at (x, z) including the 3 chamfered northern dais steps and flat conservatory wing.
  */
 export function getFloorHeight(x, z) {
+  const overlook = loggiaFloor(x,z);
+  if (overlook !== null) return overlook;
   const machineFloor = counterweightFloor(x, z);
   if (machineFloor !== null) return machineFloor;
   // The hidden western room and its throat share Hall 1's flat floor. This early
@@ -368,6 +371,7 @@ export function getRoomPolygon() {
     [obsWestX, -10.86],
     [32.4, -10.86],
     [32.4, -10.48],
+    ...LOGGIA_EDGE,
     [16.4, -10.48],
     [16.4, -10.84],
     [14.8, -10.84],

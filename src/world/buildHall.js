@@ -1,3 +1,4 @@
+import { buildChancelRoof, buildCiborium } from './castle/chancel.js';
 import { ARCH } from '../config.js';
 import { naveVaultY, pointedArchY, samplePointedArch, wallFrame } from '../utils/archMath.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
@@ -891,8 +892,8 @@ export function buildHall(b, colliders) {
   b.dressed.addSweptTube([[0, ARCH.VAULT_APEX_Y - 0.06, ARCH.NORTH_Z], [hub[0], hub[1] - 0.06, hub[2]]], 0.11, { profile2D: ribProfTier, refUp: [0, 1, 0] });
   buildVaultBoss(b, hub[0], hub[1], hub[2], 1.45);
 
-  // Outer backup dark roof cap above vaults (safety shield against 1px vertex-snap cracks)
-  b.soot.addQuad([-6.6, 11.75, -9.8], [6.6, 11.75, -9.8], [6.6, 11.75, 13.4], [-6.6, 11.75, 13.4], [0, -1, 0]);
+  buildChancelRoof(b);
+  buildCiborium(b,colliders);
 
   // ---------------------------------------------------------------------------
   // 11. WEST & SOUTH UPPER MEZZANINE SCHOLAR'S GALLERY (y = 4.35m)

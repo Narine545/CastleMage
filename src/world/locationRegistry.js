@@ -10,7 +10,8 @@ import { CW } from './counterweightState.js';
 import { SERVICE_ROOMS, SERVICE } from './counterweightService.js';
 import { UTILITY } from './counterweightUtilityGallery.js';
 import { GROTTO as G, LANDING_Y, LAKE_FLOOR, shoreRings } from './grottoState.js';
-import { EXTERIOR_TOWERS, EXTERIOR_RIDGES } from './exteriorState.js';
+import { LOGGIA, LOGGIA_EDGE } from './castle/loggiaPlan.js';
+import { WARDS, MOUNTAINS } from './exteriorState.js';
 
 export const LEVELS={upper:'Верхние этажи',main:'Основной этаж',court:'Дворы и открытые переходы',lower:'Нижние помещения',deep:'Подземные уровни',outside:'Внешнее окружение'};
 const rectangle=(a,b,c,d)=>[[Math.min(a,b),Math.min(c,d)],[Math.max(a,b),Math.min(c,d)],[Math.max(a,b),Math.max(c,d)],[Math.min(a,b),Math.max(c,d)]];
@@ -52,6 +53,7 @@ const rooms=[
   record('castellan-crypt','Нижняя усыпальница кастелянов','lower',west,rects(length(H.CRYPT_XC,H.CRYPT_HALL_HW,H.CRYPT_Z_HALL0,H.CRYPT_Z_HALL1)),H.CRYPT_Y,H.CRYPT_Y+6),
   record('catacomb-alcove','Запечатанная ниша за воротами','lower',west,rects(length(H.CRYPT_XC,1.90,H.CRYPT_Z_HALL1,H.CRYPT_Z_ALCOVE)),H.CRYPT_Y,H.CRYPT_Y+5),
   record('east-portal','Восточные сени','main','buildCorridor.js / buildObservatory.js',rects(width(R.X_MAX,O.W_THROAT_X1,O.Z_MID,O.W_GATE_HW)),0,O.GATE_SPRING+O.GATE_RISE),
+  record('loggia','Северная смотровая лоджия','court','castle/loggiaPlan.js',[LOGGIA_EDGE],[LOGGIA.rise,LOGGIA.count*LOGGIA.rise],5.54),
   record('viaduct','Виадук Шепчущих Ветров','court',east,rects(width(O.VIA_X0,O.VIA_X1,O.Z_MID,O.VIA_HW)),0,null),
   record('observatory-entry','Портал Башни Затмений','main',east,rects(width(O.E_THROAT_X0,O.CX-O.APOTHEM,O.CZ,O.E_GATE_HW)),0,O.GATE_SPRING+O.GATE_RISE),
   record('observatory','Башня Затмений','main',east,[around(O.CX,O.CZ,O.RV,O.SIDES,Math.PI/O.SIDES)],[0,.28],O.WALL_H+O.DOME_H),
@@ -74,8 +76,7 @@ const rooms=[
   record('silver-lake','Серебряное озеро','deep',grotto,[shoreRings[0].map(([x,,z])=>[G.originX+x,G.originZ+z])],LAKE_FLOOR-.67,LAKE_FLOOR-.67,'feature'),
   record('lake-platform','Мост и обсерватория на озере','deep',grotto,[...gc(28.5,41.17,1.1),around(G.originX+44,G.originZ,3.63,48)],[LAKE_FLOOR-.02,LAKE_FLOOR+.045],LAKE_FLOOR+6.9,'feature'),
   record('bell-shrine','Навес погребального колокола','court',necro,rects([29.14,32.46,-38.62,-36.98]),N.COURT_FLOOR_Y,N.COURT_FLOOR_Y+4.29,'feature'),
-  record('curtain-wall','Дальняя куртина','outside','buildExterior.js',rects([61.75,66.25,-8,20]),-42,6,'scenery'),
-  ...EXTERIOR_TOWERS.map(([x,z,y,r,h,roof],i)=>record(`tower-${i+1}`,`Силуэт башни ${i+1}`,'outside','exteriorState.js',[around(x,z,r*1.18,8)],y,y+h+roof,'scenery')),
-  ...EXTERIOR_RIDGES.map(([r,h,a],i)=>record(`ridge-${i+1}`,`Горный пояс ${i+1} (гребень и подошва)`,'outside','exteriorState.js / buildExterior.js',[around(0,0,r,96),around(0,0,r-55,96)],h-a*1.115-80,h+a*1.115,'scenery')),
+  ...WARDS.map(w=>record(w.id,w.name,'outside','exteriorState.js / castle/upperWard.js',[around(w.x,w.z,w.scale*w.radius,32)],w.y+w.bottom*w.scale,w.y+w.top*w.scale,'scenery')),
+  ...MOUNTAINS.map(({r,width,base,crown},i)=>record(`ridge-${i+1}`,`Горный пояс ${i+1}`,'outside','castle/mountains.js',[around(0,0,r+3,96),around(0,0,r-width,96)],-44,base+crown,'scenery')),
 ];
 export const LOCATIONS=Object.freeze(rooms);

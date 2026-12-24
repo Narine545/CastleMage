@@ -1,5 +1,7 @@
 # CastleMage — Ночной придел
 
+**Новый вид:** на титульном экране нажмите **«На смотровую лоджию»**. На севере — крепость на заснеженном утёсе, справа от неё — алая вершина под звездой. «Войти в зал» по-прежнему начинает игру в нефе. Лоджия доступна и пешком, и с карты. [Игровые кадры](docs/qa-screenshots/high-ward/) · [Размер сборки](docs/PERFORMANCE_BUDGET.md#размер-веб-игры).
+
 Браузерный симулятор ходьбы от первого лица на **Babylon.js 9 + Vite** в эстетике **PS1 dark fantasy / Dungeon Synth**: бесшовно соединённые крылья ночного готического замка — **Ночной придел**, **Галерея Сводов**, **Оранжерея Лунной Росы** (стеклянный ботанический клуатр), открытый **Виадук Шепчущих Ветров** и **Башня Затмений** (12-гранная обсерватория с астральными курантами).
 
 ## Что внутри
@@ -37,7 +39,7 @@
 - **Нижний некрополь** (южный портал в середине Виадука): сводчатый спуск с двумя смещёнными маршами ведёт во двор **32 × 27,15 м** на отметке **−7,20 м**. Две аркадные галереи, пристенная гробница Хранителя и Крипта невидимого неба с чашей, отражающей звёзды. Кладка, плиты, резьба и альфа-карта корней — отдельные сгенерированные текстуры.
 - **Шепчущий Бор** (звёздный портал в Крипте невидимого неба, цель выбирается на пьедестале): старый ельник в лунной низине. Пять мест — Врата, Лунный родник, Древняя сосна, Часовня без кровли, Кольцо менгиров — связаны шестью тропами и чёрным ручьём с бродом. Стоит погасить факел (`T`), и лес отвечает: разгораются гнилушки, появляются блуждающие огни, в хвое слышен шёпот. Код: `src/world/forestState.js`, `src/world/buildForest.js`, `src/world/forest/`. [Кадры](docs/qa-screenshots/whisper-forest/).
 - **Алый Предел** (третья цель того же портала): багровый луг, мост над бездной и разрушенный двор, где солнце садится уже триста лет. На холме в лилиях стоит Рыцарь Заката, боевой маг в светлых латах, с красной звёздной короной над головой. Она просыпается, когда к ней подходят, следит за игроком взглядом и говорит жестами. По двору ходит Свечница: она слепа, но чует пламя. Без факела рядом с ней можно стоять; с зажжённым она пойдёт за игроком, заберёт огонь и отнесёт его к ногам рыцаря. Если трижды отдать факел каменной чаше, вода начинает светиться сама, а Свечница гасит свечи и с ней можно поговорить. Кучевые облака, дальний замок и луна полностью процедурные. Код: `src/world/duskState.js`, `src/world/buildDusk.js`, `src/world/dusk/`, `src/world/figure/`, `src/gameplay/duskEncounter.js`; сборка фигур — `tools/figures/`. [Кадры](docs/qa-screenshots/crimson-verge/).
-- **Надёжное управление** (`src/gameplay/controller.js`): независимо от FPS и раскладки клавиатуры (`e.code`), плавный шаг на ступени, вогнутый 98-вершинный контур коллизий с капсульным скольжением по углам проёмов, Pointer Lock с резервным перетаскиванием мышью и сенсорным управлением.
+- **Надёжное управление** (`src/gameplay/controller.js`): независимо от FPS и раскладки клавиатуры (`e.code`), плавный шаг на ступени, вогнутый контур коллизий с капсульным скольжением по углам проёмов, Pointer Lock с резервным перетаскиванием мышью и сенсорным управлением.
 - **Контроль качества и журнал ошибок**: см. [`docs/ART_QA_CHECKLIST.md`](docs/ART_QA_CHECKLIST.md).
 
 ## Погребальный колокол
@@ -66,6 +68,7 @@
 npm ci
 npm run dev      # локальный dev-сервер (0.0.0.0:5173)
 npm run build    # продакшн-сборка в dist/
+npm run size     # все байты свежего dist/, без node_modules и Windows-рантайма
 npm run preview -- --port 5175  # просмотр production-сборки без HMR
 ```
 
@@ -75,7 +78,7 @@ npm run preview -- --port 5175  # просмотр production-сборки бе�
 CastleMage/
 ├── index.html
 ├── vite.config.js
-├── public/textures/          # 60 бесшовных/вырезанных POT-текстур (в т.ч. 12 кастомных текстур Открытого Клуатра) PS1-формата
+├── public/textures/          # компактные живописные текстуры и маски: AVIF, WebP и портрет JPG
 └── src/
     ├── main.js               # точка входа, цикл рендера, HUD и шорткаты
     ├── config.js             # габариты зала, направление луны, пресеты, 5 текстов лора
@@ -101,11 +104,11 @@ CastleMage/
         ├── buildObservatory.js  # Виадук Шепчущих Ветров и Башня Затмений
         ├── buildFurniture.js # очаг, шкафы, пюпитр, армиллярка, телескоп, орган
         ├── buildLightingProps.js # люстры, свечи, жаровни, гало, лучи света, 30 огней
-        └── buildExterior.js  # ночное небо, силуэты башен и гор, кружащие вороны
+        └── buildExterior.js  # ночное небо, три замковых двора, горы и вороны
 ```
 
 ## Portable Windows x64 build
 
 `npm run package:windows` (Linux/macOS or WSL; Node.js, npm, curl, tar and zip) installs the locked build dependencies with `npm ci`, checks the generated maps, and writes `release/CastleMage-Windows-x64.zip` and its SHA-256 sidecar. The build pins and checks the bundled Windows runtime before packaging it; the launcher checks all game files before serving them on loopback.
 
-To play, extract the **entire** archive and double-click `Start.cmd`. Keep its console open while playing. The game runs in a WebGL browser at `http://127.0.0.1:41791/`; no build tools, separate runtime, or internet connection are required. The `game/` directory can also be deployed to a static HTTPS server for players on other platforms. The current [portable archive](release/CastleMage-Windows-x64.zip) and [SHA-256 sidecar](release/CastleMage-Windows-x64.zip.sha256) are stored in this branch. See also the [QA screenshot archive](docs/qa-screenshots/).
+To play, extract the **entire** archive and double-click `Start.cmd`. Keep its console open while playing. The game runs in a WebGL browser at `http://127.0.0.1:41791/`; no build tools, separate runtime, or internet connection are required. The `game/` directory can also be deployed to a static HTTPS server for players on other platforms. The ZIP and its sidecar are build products: publish them as release assets, not in the source tree. The old, pre-refit [archive and checksum](https://github.com/Narine545/CastleMage/tree/08480a4/release) remain in history. See also the [QA screenshot archive](docs/qa-screenshots/).

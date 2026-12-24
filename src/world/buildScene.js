@@ -1,3 +1,4 @@
+import { loggiaFloor } from './castle/loggiaPlan.js';
 import { buildTarin } from './buildTarin.js';
 import { buildMagePreview } from './buildMagePreview.js';
 import { Frustum } from '@babylonjs/core/Maths/math.frustum.js';
@@ -219,7 +220,7 @@ export function buildCastleScene(scene) {
   // 2f. Open-Air Cloister («Открытый Клуатр») opening West off the Moondew Conservatory (separate RNG!).
   const cloister = buildCloister(scene, builders, mats, colliders, lanternAnchors, createRng(0x7c105));
 
-  // 3. Build exterior starry sky dome, distant silhouetted castle spires, mountains & ravens
+  // 3. Build the star field, crag-top wards, mountain ranges and ravens.
   const exterior = buildExterior(scene, mats);
 
   // 4. Build chandeliers, floating candles, braziers, flames, halos, god rays, dust motes & flickering light rig
@@ -341,6 +342,12 @@ export function buildCastleScene(scene) {
   }
 
   // 6. Hide castle distant silhouette/sky/ravens while inside any open portal realm!
+  let showWards;
+  const wardMeshes=[exterior.silMesh,...exterior.towerMeshes];
+  function setWards(show){
+    if(show===showWards)return;
+    showWards=show;for(const mesh of wardMeshes)mesh.setEnabled(show);
+  }
   function setRealmVisibility(realm) {
     const inAstral = realm === 'astral';
     const inForest = realm === 'forest';
@@ -353,8 +360,7 @@ export function buildCastleScene(scene) {
     setRealmIsolation(inForest || inDusk);
     if (exterior.skyDome) exterior.skyDome.setEnabled(inCastle);
     if (exterior.stars) exterior.stars.setEnabled(inCastle);
-    if (exterior.silMesh) exterior.silMesh.setEnabled(inCastle);
-    for (const m of exterior.towerMeshes || []) m.setEnabled(inCastle);
+    setWards(inCastle);
     for (const rv of exterior.ravens || []) rv.node?.setEnabled(inCastle);
   }
 
@@ -421,8 +427,8 @@ export function buildCastleScene(scene) {
         rv.height + Math.sin(time * 1.1 + rv.flapPhase) * 0.45,
         Math.sin(rv.angle) * rv.radius
       );
-      rv.node.rotation.y = -rv.angle;
-      rv.node.rotation.z = Math.sin(time * 5.2 + rv.flapPhase) * 0.28;
+      rv.node.rotation.y = -rv.angle+(rv.speed<0?Math.PI:0);
+      rv.node.rotation.z = Math.sin(time * .84 + rv.flapPhase) * 0.21;
     }
 
     // Organic flickering for all 12 dynamic point lights
@@ -455,6 +461,12 @@ export function buildCastleScene(scene) {
     if (realm !== lastRealm) {
       lastRealm = realm;
       setRealmVisibility(realm);
+    }
+    if(realm==='castle'){
+      // Opaque, depth-writing cathedral panes supply their own transmitted sky.
+      // No silhouette can be visible in either the view or its floor reflection here.
+      const enclosed=Math.abs(cameraPos.x)<4.7 && cameraPos.y>0 && cameraPos.y<7.35 && cameraPos.z> -6.4 && cameraPos.z<9.4;
+      setWards(!enclosed);
     }
     if (realm !== 'dusk') dusk.idle();
     if (realm === 'astral') astralSea.update(time, cameraPos);
@@ -598,7 +610,12 @@ export function buildCastleScene(scene) {
   function syncFloorReflection(camera) {
     const floor = meshes.floor;
     let visible=false;
-    if(matLib.floorReflectionEnabled && floor?.isEnabled() && realmAt(camera.position.x, camera.position.z) === 'castle') {
+    const {x,y,z}=camera.position;
+    // Neither receiver (the nave or the hidden scriptorium floor) has a line
+    // of sight through the east masonry from the deck. Avoid rendering a whole
+    // mirror just because its AABB falls in the frustum behind the lancets.
+    const onViaduct=x>=16.4 && x<=32.4 && z>=-13.95 && z<=-5.28 && y>=0 && y<5.5;
+    if(!onViaduct && matLib.floorReflectionEnabled && floor?.isEnabled() && realmAt(x,z)==='castle') {
       camera.getViewMatrix();
       camera.getProjectionMatrix();
       visible=camera.isInFrustum(floor);
@@ -703,6 +720,7 @@ export function getZoneName(x, z) {
     if (x < 35.8 && Math.abs(z + 12.2) < 2.2) return 'ПОРТАЛ БАШНИ ЗАТМЕНИЙ';
     return 'БАШНЯ ЗАТМЕНИЙ · ОБСЕРВАТОРИЯ';
   }
+  if (loggiaFloor(x,z)!==null) return 'СЕВЕРНАЯ СМОТРОВАЯ ЛОДЖИЯ';
   if (x > 15.2) return 'ВИАДУК ШЕПЧУЩИХ ВЕТРОВ';
   if (z < -15.35) {
     if (Math.hypot(x, z + 22.2) < 3.4) return 'ФОНТАН ЛУННОЙ РОСЫ';
