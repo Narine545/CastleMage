@@ -46,7 +46,7 @@ const vertex = (kind) => `${COMMON}
     ${LIGHT}
     void main() {
       vec3 p, n, t; skin(position, normal, ${kind === 'hair' ? 'flow.xyz' : 'vec3(0.0)'}, p, n, t); vUV = uv; vA = aux; ${kind === 'hair' ? 'vT = vec4(t, flow.w);' : ''}
-      ${kind === 'gear' ? `if (aux.w > .004) {
+      ${kind === 'gear' || kind === 'rag' ? `if (aux.w > .004) {
         // Cloth: the whole sheet leans with the gust, and ripples run down it from the collar.
         float g = gustAt(p.xz, uNoise), f = aux.w, a = uv.x * 7.5 + uv.y * 3.6 - uTime * 2.3, b = uv.x * 15.0 - uv.y * 6.0 + uTime * 3.4;
         float s = .20 * sin(uTime * .9 + uv.y * 2.2) + g * 1.25 - .42, w = (.034 * sin(a) + .013 * sin(b)) * (.35 + 1.1 * g);
@@ -57,15 +57,60 @@ const vertex = (kind) => `${COMMON}
     }
   `;
 
+/** Everything the Свечница wears and carries: 1 rags, 3 leather, 6 blade, 7 shawl, 8 boots, 9 enamel, 10 skin, 11 wax, 12 felt, 13 indigo cloth, 14 iron. */
+const RAG = `
+      n = facing(n, rd); float kind = floor(vA.z * 255.0 / 16.0 + .5), e = vA.x * .030, ao = vA.y, fe = fwidth(e); vec2 m = vUV;
+      vec4 nz = texture2D(uNoise, m * 1.7 + kind * .13), nf = texture2D(uNoise, m * vec2(9.0, 7.0)); float far = smoothstep(.0130, .0035, fwidth(m.x) + fwidth(m.y));
+      float sh = 0.0, ndl = dot(n, SUN), ndv = max(-dot(n, rd), .02), fr = pow(1.0 - ndv, 5.0); if (ndl > -.4) sh = shadowSoft(vec3(vS.xy, vS.z - .0010)) * figureShadow(wp + SUN * .045 + n * .012);
+      float moon = max(dot(n, MOON), 0.0);
+      if (kind > .5 && kind < 1.5 || kind > 6.5 && kind < 7.5 || kind > 11.5 && kind < 13.5) {
+        vec3 alb = vec3(.036, .034, .050) * (.62 + .76 * nz.r), sheen = vec3(.040, .042, .085); float weave = sin(m.x * 1900.0) * sin(m.y * 1900.0) * near * smoothstep(2.6, .8, d);
+        if (kind < 1.5) { if (e < .0075 && nf.g + .35 * nz.b > .52 + e * 62.0 && d < 9.0) discard; n = normalize(n + (nf.rgb - .5) * .16 * near); }
+        else if (kind < 7.5) {
+          // Woven thistles in staggered rows, joined by a wandering stem. Three stripes along the hem.
+          vec2 q = m / vec2(.092, .098); float row = floor(q.y); q.x += .5 * mod(row, 2.0) + .10 * sin(row * 2.7); vec2 id = vec2(floor(q.x), row), c = (fract(q) - .5) * vec2(.92, .98); float r = length(c), a = atan(c.y, c.x) + sin(id.x * 7.1 + id.y * 3.3);
+          float petal = .30 + .085 * cos(a * 9.0), w = .010 + fwidth(r); float ink = smoothstep(petal + w, petal - w, r) * (1.0 - smoothstep(w, 0.0, abs(r - petal * .66) - .012)) ; ink = max(ink, smoothstep(.030, 0.0, abs(r - petal - .055) - .008) * smoothstep(.2, .6, cos(a * 18.0)));
+          ink *= 1.0 - smoothstep(.10 + w, .10 - w, r) * .85; ink = max(ink, smoothstep(.045 + w, .045 - w, r)); float stem = abs(c.x + .13 * sin(c.y * 6.4 + id.x)) - .012; ink = max(ink, smoothstep(w, -w, stem) * step(petal + .09, r) * .8);
+          float hem = max(line(e, .0060, .0014, fe), max(line(e, .0125, .0030, fe) * step(.4, fract(m.x * 62.0)), line(e, .0190, .0010, fe))); ink = max(ink * step(.024, e), hem); ink *= .55 + .45 * nz.g;
+          alb = mix(vec3(.040, .029, .056), vec3(.225, .190, .270), ink * far + .26 * (1.0 - far)) * (.72 + .5 * nz.r); sheen = vec3(.050, .044, .080); n = bumped(n, ink * .0008 * near * far);
+        } else if (kind < 12.5) { alb = vec3(.034, .033, .052) * (.55 + .9 * nz.g) + vec3(.050, .045, .058) * smoothstep(.006, 0.0, e); sheen = vec3(.075, .078, .150); n = normalize(n + (nf.rgb - .5) * .22 * near); }
+        else {
+          // Indigo with black veins, like the glaze of an old pot.
+          vec2 q = m * 2.4 + (nz.rg - .5) * .22; float v1 = abs(texture2D(uNoise, q).r - .5), v2 = abs(texture2D(uNoise, q * 1.9 + .37).g - .5), vein = max(smoothstep(.030, .008, v1), smoothstep(.020, .004, v2) * .7); alb = mix(vec3(.082, .078, .300) * (.7 + .6 * nz.b), vec3(.014, .012, .026), vein); sheen = vec3(.060, .062, .170); n = bumped(n, -vein * .0014 * near);
+        }
+        alb *= 1.0 + weave * .25; float wrap = clamp((ndl + .22) / 1.22, 0.0, 1.0), seen = ao * (.4 + .6 * ao);
+        c = alb * (people(n, rd, seen) * 1.35 + SUN_COL * wrap * sh + torchLight(wp, n, .22) * (.35 + .65 * ao) + candleNear(wp, n, .25) * (.35 + .65 * ao) + vec3(.30, .55, .72) * moon * .55 * ao);
+        c += sheen * pow(1.0 - ndv, 2.6) * (.45 + .55 * n.y + moon) * seen * 1.6 + vec3(.95, .30, .12) * pow(1.0 - ndv, 3.0) * sh * smoothstep(-.35, .35, ndl) * .30;
+      } else if (kind > 9.5 && kind < 10.5) {
+        // Old hands: thin skin, blue in the hollows, fingertips black with soot.
+        float soot = smoothstep(.016, .003, e + (nf.r - .5) * .008); vec3 alb = mix(vec3(.60, .47, .41), vec3(.36, .27, .30), smoothstep(.45, .75, nz.r) * .55) * (.75 + .25 * ao); alb = mix(alb, vec3(.050, .040, .042), soot * .88); n = normalize(n + (nf.rgb - .5) * .12 * near);
+        vec3 bleed = vec3(.34, .13, .09); float wr = clamp((ndl + .35) / 1.35, 0.0, 1.0); c = alb * (people(n, rd, ao) * 1.15 + SUN_COL * mix(bleed * wr, vec3(max(ndl, 0.0)), .6) * sh + torchLight(wp, n, .30) + candleNear(wp, n, .38) * (.5 + .5 * ao) + vec3(.30, .55, .72) * moon * .30); c += duskEnv(reflect(rd, n), .75, sh) * (.02 + .25 * fr) * ao;
+      } else if (kind > 10.5 && kind < 11.5) {
+        // Wax lets the flame shine down through it.
+        float id = floor(m.x), lit = smoothstep(id, id + 1.0, uStar * 5.0) * uFlick, down = max(m.y, 0.0); vec3 alb = vec3(.34, .034, .030) * (.7 + .6 * nz.r);
+        c = alb * (people(n, rd, ao) * 1.3 + SUN_COL * clamp((ndl + .4) / 1.4, 0.0, 1.0) * sh + torchLight(wp, n, .4) + candleNear(wp, n, .45)); c += vec3(2.6, .62, .17) * lit * (exp(-down * 60.0) * .95 + exp(-down * 17.0) * .30) * (.55 + .45 * ndv);
+        vec3 hv = normalize(SUN - rd); c += SUN_COL * pow(max(dot(n, hv), 0.0), 60.0) * .25 * sh * step(0.0, ndl) + duskEnv(reflect(rd, n), .35, sh) * (.03 + .45 * fr) * ao;
+      } else {
+        vec3 f0 = vec3(.27, .225, .215); float rough = .34 + .22 * nz.r;                                 // 14: iron handled bright
+        if (kind < 3.5) { f0 = vec3(.075, .040, .026); rough = .62; } else if (kind < 6.5) { float stain = smoothstep(.45, .72, nz.r); f0 = mix(vec3(.62, .60, .64), vec3(.22, .12, .09), stain * .8); rough = .16 + .35 * stain; f0 *= 1.0 + .5 * smoothstep(.004, 0.0, e); } else if (kind < 8.5) { f0 = vec3(.085, .085, .125); rough = .30 + .22 * nz.g; n = normalize(n + (nz.rgb - .5) * .10); }
+        else if (kind > 13.5) { n = normalize(n + (nf.rgb - .5) * .10 * near); f0 *= .75 + .5 * nz.b; }
+        vec3 F = f0 + (1.0 - f0) * fr * (1.0 - rough), r = reflect(rd, n); float spec = clamp(pow(ndv + ao, 1.4) - 1.0 + ao, 0.0, 1.0); c = F * (mix(duskEnv(r, rough, sh), duskEnv(r, 1.0, sh), .35) * mix(.10, .80, spec) + people(n, rd, ao) * .30);
+        float nl = max(ndl, 0.0), gp = mix(420.0, 18.0, rough); c += SUN_COL * F * sh * (nl * .35 + pow(max(dot(n, normalize(SUN - rd)), 0.0), gp) * mix(5.0, .8, rough) * step(.001, nl));
+        vec3 th = normalize(normalize(uTorch.xyz - wp) - rd), ch = normalize(normalize(uCandle.xyz - wp) - rd); c += (torchLight(wp, n, .10) * (.55 + pow(max(dot(n, th), 0.0), gp * .35) * 5.0) + candleNear(wp, n, .15) * (.6 + pow(max(dot(n, ch), 0.0), gp * .35) * 2.5)) * F * (.3 + .7 * ao);
+        if (kind > 8.5 && kind < 9.5) c = vec3(.55, .014, .018) * (people(n, rd, 1.0) * 1.6 + SUN_COL * nl * sh + torchLight(wp, n, .15) + candleNear(wp, n, .15)) + duskEnv(r, .15, sh) * (.04 + .5 * fr) + vec3(.80, .030, .020) * uStar * (.7 + .3 * sin(uTime * 1.3));
+      }`;
+
 const fragment = (kind) => `${COMMON}
     varying vec3 vQ; varying vec3 vN; varying vec2 vUV; varying vec4 vA; varying vec3 vS; ${kind === 'hair' ? 'varying vec4 vT;' : ''}
     uniform float uStar; uniform float uRune; ${kind === 'skin' ? 'uniform sampler2D uFace;' : ''}
     ${AIR} ${SHADOW} ${TORCH} ${LIGHT} ${CANDLE} ${FIGURE_SHADOW} ${ENV} ${NOISE_KIT}
     // Light a person needs to be read at dusk: sky from both halves, and a breath of it from where you stand.
+    /** Candle at arm's length: the eye gets used to it, so must the picture. */
+    vec3 candleNear(vec3 wp, vec3 n, float wrap) { vec3 c = candleLight(wp, n, wrap); return c / (1.0 + .85 * c.r); }
     vec3 people(vec3 n, vec3 rd, float ao) { return (duskAmbient(n) * 2.3 + vec3(.155, .125, .150) * (.35 + .65 * max(-dot(n, rd), 0.0))) * ao; }
     void main() {
       float d = length(vQ); vec3 rd = vQ / d, wp = vQ + uCam, n = normalize(vN), c; float near = smoothstep(7.0, 1.6, d);
-      ${kind === 'gear' ? `
+      ${kind === 'rag' ? RAG : kind === 'gear' ? `
       n = facing(n, rd); float kind = floor(vA.z * 255.0 / 16.0 + .5), e = vA.x * .030, ao = vA.y, fe = fwidth(e); vec2 m = vUV;
       vec4 nz = texture2D(uNoise, m * 1.7 + kind * .13), nf = texture2D(uNoise, m * vec2(9.0, 7.0));
       float sh = 0.0, ndl0 = dot(n, SUN); if (ndl0 > -.4) sh = shadowSoft(vec3(vS.xy, vS.z - .0010)) * figureShadow(wp + SUN * .045 + n * .012);
@@ -76,14 +121,14 @@ const fragment = (kind) => `${COMMON}
         if (!red) { vec2 q = vec2(m.x + m.y, m.x - m.y) * 26.0; vec2 k = abs(fract(q) - .5) * 2.0; float quilt = pow(max(k.x, k.y), 7.0); n = bumped(n, -quilt * .0022 * near); alb *= 1.0 - .45 * quilt; }
         else if (vA.w > .0005) { float trim = line(e, .0150, .0022, fe) + .6 * line(e, .0205, .0007, fe); alb = mix(alb, vec3(.62, .36, .15), clamp(trim, 0.0, 1.0) * smoothstep(.02, .10, vA.w)); }
         alb *= 1.0 + weave * .22; float ndl = dot(n, SUN), wrap = clamp((ndl + .25) / 1.25, 0.0, 1.0), ndv = max(-dot(n, rd), 0.0); ao *= .35 + .65 * ao;
-        c = alb * (people(n, rd, ao) + SUN_COL * wrap * sh + torchLight(wp, n, .22) * (.4 + .6 * ao) + candleLight(wp, n, .22));
+        c = alb * (people(n, rd, ao) + SUN_COL * wrap * sh + torchLight(wp, n, .22) * (.4 + .6 * ao) + candleNear(wp, n, .22));
         // A thin red cloth with the sun behind it burns like a lamp.
         float thru = clamp(-ndl, 0.0, 1.0) * (red ? 1.0 : 0.0); c += alb * vec3(1.9, .42, .16) * thru * (.10 + .55 * sh) * step(.02, vA.w);
         c += (red ? vec3(.30, .035, .030) : vec3(.030, .030, .050)) * pow(1.0 - ndv, 3.0) * ao;
       } else if (kind > 2.5 && kind < 3.5) {
         float grain = nf.r * .6 + nz.g * .4, stitch = line(e, .0032, .0006, fe) * step(.45, fract(dot(m, vec2(1.0)) * 130.0)); n = bumped(n, (grain * .0011 - stitch * .0005) * near);
         vec3 alb = mix(vec3(.115, .048, .024), vec3(.27, .125, .058), grain) * (.70 + .30 * smoothstep(0.0, .004, e)); alb = mix(alb, vec3(.42, .30, .18), stitch * near * .7);
-        c = alb * (people(n, rd, ao) + SUN_COL * max(dot(n, SUN), 0.0) * sh + torchLight(wp, n, .12) + candleLight(wp, n, .12)); c += duskEnv(reflect(rd, n), .8, sh) * .045 * ao * (.4 + grain);
+        c = alb * (people(n, rd, ao) + SUN_COL * max(dot(n, SUN), 0.0) * sh + torchLight(wp, n, .12) + candleNear(wp, n, .12)); c += duskEnv(reflect(rd, n), .8, sh) * .045 * ao * (.4 + grain);
       } else {
         vec3 f0 = vec3(.58, .60, .65); float rough = .20 + .20 * nz.r, dark = 1.0, cut = 0.0;
         if (kind > 3.5 && kind < 4.5) {
@@ -107,7 +152,7 @@ const fragment = (kind) => `${COMMON}
         float ndl = max(dot(n, SUN), 0.0); vec3 hv = normalize(SUN - rd); float gp = mix(420.0, 18.0, rough);
         c += SUN_COL * F * dark * sh * (ndl * .35 + pow(max(dot(n, hv), 0.0), gp) * mix(5.0, .8, rough) * step(.001, ndl));
         vec3 tl = uTorch.xyz - wp, th = normalize(normalize(tl) - rd); float gl = pow(max(dot(n, th), 0.0), gp * .35);
-        c += (torchLight(wp, n, .10) * (.55 + gl * 5.0) + candleLight(wp, n, .10) * .7) * F * dark * (.3 + .7 * ao);
+        c += (torchLight(wp, n, .10) * (.55 + gl * 5.0) + candleNear(wp, n, .10) * .7) * F * dark * (.3 + .7 * ao);
         if (kind > 5.5 && kind < 6.5) {
           // Letters along the fuller wake while the sword moves by itself.
           float y = m.y * 34.0, id = floor(y), k = fract(sin(id * 12.99) * 43758.5); vec2 q = vec2(m.x * 160.0, (fract(y) - .5) * 2.2); float g = min(abs(q.x + (k - .5) * q.y * 1.6), abs(abs(q.y) - .35 - .3 * k) + smoothstep(.5, .7, abs(q.x))); 
@@ -126,7 +171,7 @@ const fragment = (kind) => `${COMMON}
       c += SUN_COL * sh * (LOBE(t1, SUN, 140.0) * .12 + LOBE(t2, SUN, 30.0) * vec3(.018, .020, .030)) * occ * tone;
       c += vec3(.30, .52, .66) * (LOBE(t1, MOON, 60.0) * .20 + LOBE(t2, MOON, 14.0) * .045) * occ * tone;
       vec3 over = normalize(vec3(.15, 1.0, .1) - rd * .6); c += vec3(.36, .34, .50) * LOBE(t1, over, 70.0) * .16 * occ * tone;
-      vec3 tl = normalize(uTorch.xyz - wp); c += torchLight(wp, n, .3) * (alb + (LOBE(t1, tl, 70.0) * .16 + LOBE(t2, tl, 16.0) * .05) * occ * tone); c += candleLight(wp, n, .3) * (alb + LOBE(t1, normalize(uCandle.xyz - wp), 50.0) * .08 * occ);
+      vec3 tl = normalize(uTorch.xyz - wp); c += torchLight(wp, n, .3) * (alb + (LOBE(t1, tl, 70.0) * .16 + LOBE(t2, tl, 16.0) * .05) * occ * tone); c += candleNear(wp, n, .3) * (alb * .9 + LOBE(t1, normalize(uCandle.xyz - wp), 90.0) * .045 * occ * tone);
       float back = pow(max(dot(rd, SUN), 0.0), 5.0); c += vec3(.95, .30, .10) * back * pow(1.0 - abs(dot(n, rd)), 3.0) * (.08 + .40 * sh);
       c += vec3(.55, .015, .012) * uStar * smoothstep(.35, 1.0, n.y) * .07 * tone * occ;` : kind === 'skin' ? `
       n = facing(n, rd); float ao = vA.y, sh = shadowSoft(vec3(vS.xy, vS.z - .0010)) * figureShadow(wp + SUN * .05 + n * .015);
@@ -136,7 +181,7 @@ const fragment = (kind) => `${COMMON}
       // Light sinks in and comes out warmer: each colour wraps round the cheek by its own amount.
       float ndl = dot(n, SUN), ndv = max(-dot(n, rd), 0.0); vec3 w = vec3(.42, .22, .14), sun = clamp((ndl + w) / (1.0 + w), 0.0, 1.0); sun *= mix(vec3(1.0, .45, .30), vec3(1.0), smoothstep(-.1, .5, ndl));
       vec3 L = people(n, rd, 1.0) * mix(vec3(.62, .40, .36), vec3(1.0), ao) * mix(.45, 1.0, ao) * 1.12;
-      L += SUN_COL * vec3(.62, .82, 1.10) * sun * sh + torchLight(wp, n, .30) * mix(.35, 1.0, ao) + candleLight(wp, n, .35) * mix(.35, 1.0, ao);
+      L += SUN_COL * vec3(.62, .82, 1.10) * sun * sh + torchLight(wp, n, .30) * mix(.35, 1.0, ao) + candleNear(wp, n, .35) * mix(.35, 1.0, ao);
       c = alb * L; vec3 r = reflect(rd, n); float fr = pow(1.0 - ndv, 4.0);
       c += duskEnv(r, .75, sh) * (.018 + .10 * fr + .035 * lips) * ao; c += duskEnv(r, .25, sh) * lips * .06 * ao;
       c += (SUN_COL * sh * pow(max(dot(n, normalize(SUN - rd)), 0.0), 26.0) * .10 + torchLight(wp, n, .0) * pow(max(dot(n, normalize(normalize(uTorch.xyz - wp) - rd)), 0.0), 24.0) * .35) * ao * (1.0 - step(.5, vA.z));
@@ -146,7 +191,7 @@ const fragment = (kind) => `${COMMON}
       float ring = .5 + .5 * sin(r * 26.0), iris = 1.0 - smoothstep(1.0, 1.0 + fw * 1.5 + .05, r); vec3 grey = mix(vec3(.16, .23, .34), vec3(.62, .78, .95), ring * .55 + .45 * smoothstep(1.0, .3, r)) * (.86 + .14 * sin(ang * 34.0 + r * 9.0));
       grey *= 1.0 - .80 * smoothstep(.74, 1.0, r); grey = mix(grey, vec3(.004), 1.0 - smoothstep(.27, .27 + fw * 1.5, r)); vec3 alb = mix(vec3(.62, .57, .56), grey, iris);
       float lid = mix(1.0, .42, smoothstep(.35, 1.15, q.y)) * smoothstep(3.1, 1.5, abs(q.x)); float sh = shadowSoft(vec3(vS.xy, vS.z - .0010)) * figureShadow(wp + SUN * .05);
-      c = alb * (people(n, rd, 1.0) * 1.25 + SUN_COL * vec3(.6, .8, 1.0) * max(dot(n, SUN), 0.0) * sh + torchLight(wp, n, .25) + candleLight(wp, n, .25)) * lid;
+      c = alb * (people(n, rd, 1.0) * 1.25 + SUN_COL * vec3(.6, .8, 1.0) * max(dot(n, SUN), 0.0) * sh + torchLight(wp, n, .25) + candleNear(wp, n, .25)) * lid;
       vec3 rf = reflect(rd, n); c += duskEnv(rf, .05, sh) * (.035 + .5 * pow(1.0 - max(-dot(n, rd), 0.0), 5.0)) * lid;
       vec3 up = normalize(cross(cross(rd, vec3(0.0, 1.0, 0.0)), rd)), rt = normalize(cross(rd, up)); vec3 key = normalize(-rd + up * .62 - rt * .42); c += vec3(1.25, 1.15, 1.10) * smoothstep(.985, .992, dot(rf, key)) * .85;
       c += vec3(1.0, .03, .02) * uStar * iris * smoothstep(.30, .42, r) * smoothstep(.62, .42, r) * .10;`}
@@ -156,7 +201,7 @@ const fragment = (kind) => `${COMMON}
 
 export function registerPeopleShaders() {
   const S = Effect.ShadersStore; if (S.dkGearVertexShader) return;
-  for (const [name, kind] of [['Gear', 'gear'], ['Hair', 'hair'], ['Skin', 'skin'], ['Eye', 'eye']]) { S[`dk${name}VertexShader`] = vertex(kind); S[`dk${name}FragmentShader`] = fragment(kind); }
+  for (const [name, kind] of [['Gear', 'gear'], ['Rag', 'rag'], ['Hair', 'hair'], ['Skin', 'skin'], ['Eye', 'eye']]) { S[`dk${name}VertexShader`] = vertex(kind); S[`dk${name}FragmentShader`] = fragment(kind); }
 
   S.dkHaloVertexShader = `${COMMON}
     attribute vec3 position; attribute vec3 normal; attribute vec2 uv; attribute vec4 aux; ${SKIN} uniform mat4 viewProjection; varying vec3 vQ; varying vec2 vUV; varying vec4 vA; varying float vBack;

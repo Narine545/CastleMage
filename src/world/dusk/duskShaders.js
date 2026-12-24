@@ -21,6 +21,16 @@ export const COMMON = `
     const vec2 SUN2 = vec2(${(DUSK_SUN[0] / Math.hypot(DUSK_SUN[0], DUSK_SUN[2])).toFixed(5)}, ${(DUSK_SUN[2] / Math.hypot(DUSK_SUN[0], DUSK_SUN[2])).toFixed(5)});
     const float CLOUDS_Y = -31.0;
   `;
+/** Elevations covered by the cloud panorama of duskClouds.js, radians. */
+export const CLOUD_BAND = Object.freeze([-0.02, 0.86]);
+/** Colours a panorama texel for the hour. \`near\` is 1 low over the horizon where the haze is deepest. */
+export const CLOUD_LOOK = `
+    vec3 cloudColour(vec4 k, float a, float el, float moon, vec3 low) {
+      vec3 sun = mix(vec3(.66, .29, .27), vec3(1.50, .62, .22), pow(a, 2.4)), dark = mix(vec3(.052, .050, .150), vec3(.170, .058, .120), smoothstep(.15, .95, a)), air = mix(vec3(.150, .150, .360), vec3(.330, .140, .240), smoothstep(.10, .95, a));
+      vec3 c = dark + air * k.g * .85 + vec3(.05, .15, .15) * moon * k.g; c = mix(c, mix(sun * vec3(.52, .34, .62), sun, smoothstep(.22, .86, k.r)), smoothstep(.03, .62, k.r) * .94); c += vec3(1.9, .62, .20) * k.b * pow(a, 4.0) * .9;
+      return mix(c, low, .80 * exp(-max(el, 0.0) * 13.0));
+    }
+  `;
 export const AIR = `
     /** Colour of the haze along a ray: embers towards the sun, violet and indigo away from it. */
     vec3 duskAir(vec3 rd) {
@@ -125,29 +135,23 @@ export function registerDuskShaders() {
   const S = Effect.ShadersStore;
   if (S.dkSolidVertexShader) return;
 
-  // ---------------------------------------------------------------- stone, iron, wood, and the sculpted figures
-  const solidVertex = (figure) => `${COMMON}
+  S.dkSolidVertexShader = `${COMMON}
     attribute vec3 position; attribute vec3 normal; attribute vec2 uv; attribute vec4 color; attribute vec4 aux;
-    ${figure ? 'attribute vec3 pivot; uniform mat4 uBones[8]; uniform vec3 uDrag;' : ''}
     uniform mat4 viewProjection; uniform mat4 uLightVP; uniform sampler2D uNoise;
     varying vec3 vP; varying vec3 vN; varying vec2 vUV; varying vec4 vC; varying vec4 vA; varying vec3 vS;
     ${LIGHT}
     void main() {
-      ${figure ? `mat4 m = uBones[int(pivot.x + .5)];
-      vec3 p = (m * vec4(position, 1.0)).xyz; vN = (m * vec4(normal, 0.0)).xyz;` : 'vec3 p = position; vN = normal;'}
+      vec3 p = position; vN = normal;
       if (aux.y > .003) {
-        float g = gustAt(p.xz, uNoise), ph = p.x * 2.1 + p.z * 1.7 + ${figure ? 'position.x * 9.0' : '0.0'};
+        float g = gustAt(p.xz, uNoise), ph = p.x * 2.1 + p.z * 1.7;
         float s = sin(uTime * 1.15 + ph) * .30 + g * 1.15 - .45, q = sin(uTime * 3.7 + ph * 2.7 + position.y * 5.0) * (.05 + .14 * g);
         p += vec3(.80 * s + q, .10 * q - .16 * s * s, .52 * s - q * .7) * aux.y * .42;
-        ${figure ? 'p += uDrag * aux.y;' : ''}
       }
       vP = p; vUV = uv; vC = color; vA = aux;
       vS = (uLightVP * vec4(p + vN * .06, 1.0)).xyz;
       gl_Position = viewProjection * vec4(p, 1.0);
     }
   `;
-  S.dkSolidVertexShader = solidVertex(false);
-  S.dkFigureVertexShader = solidVertex(true);
   // She stands between her own candles and the floor: a soft upright shadow turning with every step.
   const BODY = `
     uniform vec4 uFeet;
@@ -158,14 +162,14 @@ export function registerDuskShaders() {
     }
     float contact(vec3 wp) { vec3 q = wp - uFeet.xyz; return 1.0 - .72 * exp(-dot(q, q) * 7.0) * uFeet.w; }
   `;
-  const solidFragment = (figure) => `${COMMON}
+  S.dkSolidFragmentShader = `${COMMON}
     varying vec3 vP; varying vec3 vN; varying vec2 vUV; varying vec4 vC; varying vec4 vA; varying vec3 vS;
     uniform sampler2D uMap; uniform sampler2D uMoss;
     uniform vec4 uSurf;      // uv scale, gain, relief, gloss
-    ${AIR} ${SHADOW} ${TORCH} ${LIGHT} ${CANDLE} ${FIGURE_SHADOW} ${figure ? '' : BODY}
+    ${AIR} ${SHADOW} ${TORCH} ${LIGHT} ${CANDLE} ${FIGURE_SHADOW} ${BODY}
     void main() {
       vec3 rd = vP - uCam; float d = length(rd); rd /= d;
-      vec3 n = normalize(vN); ${figure ? 'if (!gl_FrontFacing) n = -n;' : ''}
+      vec3 n = normalize(vN);
       vec2 uv = vUV * uSurf.x;
       vec3 t = texture2D(uMap, uv).rgb;
       const vec3 K = vec3(.35, .4, .25);
@@ -185,36 +189,24 @@ export function registerDuskShaders() {
         vec2 dh = (hs - h) / .0036;
         n = normalize(n - (Tu * dh.x / max(dot(Tu, Tu), 1e-6) + Tv * dh.y / max(dot(Tv, Tv), 1e-6)) * bump);
       }
-      // Black steel: hardly any colour of its own, only what it mirrors. Lames are parted by ink.
-      float metal = ${figure ? 'smoothstep(.30, .40, uSurf.w)' : '0.0'}, ink = mix(1.0, smoothstep(.30, .92, vA.x), metal);
-      alb = mix(alb, vec3(h) * vC.rgb * vec3(.115, .110, .140), metal);
       float ndl = dot(n, SUN), sh = 0.0;
-      if (ndl > 0.0) sh = shadowSoft(vec3(vS.xy, vS.z - .0010)) * figureShadow(vP + SUN * ${figure ? '.035' : '.02'});
+      if (ndl > 0.0) sh = shadowSoft(vec3(vS.xy, vS.z - .0010)) * figureShadow(vP + SUN * .02);
       float ndv = max(-dot(n, rd), 0.0);
-      vec3 L = duskAmbient(n) * vA.x${figure ? ' * 1.25' : ' * contact(vP)'} + SUN_COL * max(ndl, 0.0) * sh;
+      vec3 L = duskAmbient(n) * vA.x * contact(vP) + SUN_COL * max(ndl, 0.0) * sh;
       L += EMBER * vA.w * uFlick + AQUA * vA.z * (.50 + 1.10 * uGlow);
       float seen = .45 + .55 * vA.x;
-      L += torchLight(vP, n, .12) * seen + candleLight(vP, n, .10) * seen${figure ? '' : ' * bodyShade(vP)'};
+      L += torchLight(vP, n, .12) * seen + candleLight(vP, n, .10) * seen * bodyShade(vP);
       vec3 c = alb * L;
       // Fire along the outline when the sun stands behind a shape.
-      float rim = pow(1.0 - ndv, ${figure ? '3.0' : '4.0'}) * (.10 + .90 * sh) * smoothstep(-.35, .35, ndl) * pow(max(dot(rd, SUN) * .5 + .5, 0.0), 3.0);
-      c += vec3(1.55, .56, .22) * rim * ${figure ? '.60' : '.22'} * vA.x;
-      ${figure ? 'c += vec3(.10, .23, .34) * pow(1.0 - ndv, 3.0) * (.35 + .65 * max(dot(n, MOON), 0.0)) * vA.x * .55;' : ''}
+      float rim = pow(1.0 - ndv, 4.0) * (.10 + .90 * sh) * smoothstep(-.35, .35, ndl) * pow(max(dot(rd, SUN) * .5 + .5, 0.0), 3.0);
+      c += vec3(1.55, .56, .22) * rim * .22 * vA.x;
       vec3 hv = normalize(SUN - rd);
       float gl = uSurf.w * (1.0 - moss);
-      c += SUN_COL * gl * pow(max(dot(n, hv), 0.0), ${figure ? '26.0' : '30.0'}) * sh * h * 1.6;
-      ${figure ? `vec3 r = reflect(rd, n);                              // plate mirrors the two halves of the sky
-      vec3 steel = mix(vec3(.10, .012, .014), duskAir(vec3(r.x, max(r.y, 0.0) * .4, r.z)) * 2.1, smoothstep(-.10, .06, r.y));
-      steel = mix(steel, vec3(.030, .034, .115), smoothstep(.10, .55, r.y)) + vec3(.26, .40, .52) * pow(max(dot(r, MOON), 0.0), 14.0);
-      steel += vec3(2.4, .70, .20) * pow(max(dot(r, SUN), 0.0), 22.0) * (.15 + .85 * sh);
-      c += steel * gl * (.95 + 1.6 * pow(1.0 - ndv, 3.0)) * (.35 + 1.5 * h) * ink * vC.rgb;
-      vec3 cl = uCandle.xyz - vP; c += vec3(1.0, .47, .17) * uCandle.w * gl * pow(max(dot(n, normalize(normalize(cl) - rd)), 0.0), 30.0) / (1.0 + dot(cl, cl) * .5);` : ''}
+      c += SUN_COL * gl * pow(max(dot(n, hv), 0.0), 30.0) * sh * h * 1.6;
       c = mix(c, duskAir(rd), duskAmount(d, rd.y));
       gl_FragColor = vec4(c, 1.0);
     }
   `;
-  S.dkSolidFragmentShader = solidFragment(false);
-  S.dkFigureFragmentShader = solidFragment(true);
 
   // ---------------------------------------------------------------- meadow and island soil
   S.dkGroundVertexShader = `${COMMON}
@@ -366,13 +358,10 @@ export function registerDuskShaders() {
     void main() { vD = position; vec4 c = viewProjection * vec4(position * 300.0 + uCam, 1.0); gl_Position = c.xyww * vec4(1.0, 1.0, .99995, 1.0); }
   `;
   S.dkSkyFragmentShader = `${COMMON}
-    varying vec3 vD; uniform sampler2D uNoise; uniform sampler2D uClouds;
+    varying vec3 vD; uniform sampler2D uNoise; uniform sampler2D uCloudA; uniform sampler2D uCloudB; uniform vec3 uCloudAt;
     ${AIR}
     float h21(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
-    vec4 bank(float u, float v) {
-      vec3 c = texture2D(uClouds, vec2(u, clamp(v, .004, .996))).rgb;
-      return vec4(c, smoothstep(.035, .25, max(c.r, max(c.g, c.b))) * smoothstep(.02, .42, v));
-    }
+    ${CLOUD_LOOK}
     void main() {
       vec3 rd = normalize(vD);
       vec2 az = rd.xz / max(length(rd.xz), .0001);
@@ -402,7 +391,7 @@ export function registerDuskShaders() {
         c = mix(c, mc * .86, disc);
         c += (vec3(.30, .34, .26) * .40 * exp(-max(mr - 1.0, 0.0) * 2.6) + vec3(.03, .17, .19) * .75 * exp(-max(mr - 1.0, 0.0) * .55)) * (1.0 - disc);
       }
-      // The sun has almost set behind the painted bank.
+      // The sun has almost set behind the heaps.
       float md = dot(rd, SUN);
       c += vec3(1.00, .250, .060) * .58 * exp(-(1.0 - md) * 40.0) + vec3(2.3, .86, .24) * smoothstep(.99885, .99930, md);
 
@@ -414,14 +403,12 @@ export function registerDuskShaders() {
       hc += vec3(.10, .24, .23) * exp(-mr * .55);
       c = mix(c, hc, hi * .62);
 
-      // Painted cumulus wall: two unrelated prints of it on either side of the sun, folded into each other.
-      float th = acos(clamp(toSun, -1.0, 1.0)) / 3.14159;
-      float wall = .40 - .12 * exp(-th * th * 60.0) - .10 * exp(-mr * mr * .10);
-      vec4 b1 = bank(.045 + th * 1.42, (el + .035) / wall), b2 = bank(.215 + th * 1.18, (el + .045) / (wall * 1.10));
-      vec4 b = mix(b2, b1, smoothstep(-.20, .20, side));
-      vec3 bc = b.rgb * b.rgb * mix(vec3(.62, .52, .92), vec3(1.35, .74, .66), smoothstep(.10, .85, a));
-      bc += vec3(.05, .12, .11) * b.a * exp(-mr * .8) * dot(b.rgb, vec3(1.2));
-      c = mix(c, bc * .92 + low * .10, b.a * .94);
+      // Heaps of cumulus out of duskClouds.js: two panoramas dissolving into each other.
+      vec2 cp = vec2(atan(rd.x, rd.z) / 6.2831853 + .5, (el - (${CLOUD_BAND[0].toFixed(4)})) / ${(CLOUD_BAND[1] - CLOUD_BAND[0]).toFixed(4)});
+      if (cp.y > 0.0 && cp.y < 1.0) {
+        vec4 k = mix(texture2D(uCloudA, vec2(cp.x + uCloudAt.x, cp.y)), texture2D(uCloudB, vec2(cp.x + uCloudAt.y, cp.y)), smoothstep(0.0, 1.0, uCloudAt.z));
+        k.rgb /= max(k.a, .004); c = mix(c, cloudColour(k, a, el, exp(-mr * .35), low), k.a);
+      }
 
       // Two ranges of mountains drowned in the haze.
       float ang = atan(rd.x, rd.z) / 6.28318;
@@ -546,17 +533,17 @@ export function registerDuskShaders() {
   `;
 
   // ---------------------------------------------------------------- shadow casters
-  const cast = (figure) => `
+  const cast = `
     precision highp float;
-    attribute vec3 position; attribute vec2 uv; ${figure ? 'attribute vec3 pivot; attribute vec4 aux; uniform mat4 uBones[8]; uniform vec3 uDrag;' : ''}
+    attribute vec3 position; attribute vec2 uv; 
     uniform mat4 uLightClip; varying vec2 vUV; varying float vZ;
     void main() {
-      vUV = uv; vec3 p = position; ${figure ? 'p = (uBones[int(pivot.x + .5)] * vec4(p, 1.0)).xyz + uDrag * aux.y;' : ''}
+      vUV = uv; vec3 p = position; 
       gl_Position = uLightClip * vec4(p, 1.0); vZ = gl_Position.z * .5 + .5;
     }
   `;
-  S.dkCastVertexShader = cast(false); S.dkCastFigureVertexShader = cast(true);
-  S.dkCastFragmentShader = S.dkCastFigureFragmentShader = `
+  S.dkCastVertexShader = cast;
+  S.dkCastFragmentShader = `
     precision highp float;
     varying vec2 vUV; varying float vZ; uniform sampler2D uMap; uniform float uCut;
     void main() {

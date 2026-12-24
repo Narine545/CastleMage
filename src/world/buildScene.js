@@ -456,6 +456,7 @@ export function buildCastleScene(scene) {
       lastRealm = realm;
       setRealmVisibility(realm);
     }
+    if (realm !== 'dusk') dusk.idle();
     if (realm === 'astral') astralSea.update(time, cameraPos);
     else if (realm === 'forest') forest.update(time, cameraPos, portableLight);
     else if (realm === 'dusk') {

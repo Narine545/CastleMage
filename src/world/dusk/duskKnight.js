@@ -3,13 +3,11 @@
 // From afar she stands over her planted greatsword. Come closer and she lifts her head, the ring of red
 // stars lights up round it, the sword climbs out of the ground by itself and lies down on her shoulder.
 // She looks at whoever talks to her, blinks, speaks with her free hand, and holds out fire on her palm.
-import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo.js';
 import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
-import { eased, FaceMorphs, FigurePose, parseFigure } from '../figure/figureRig.js';
-import { FIGURE_VTX, figureMesh } from '../figure/figureMesh.js';
-import { registerPeopleShaders } from './peopleShaders.js';
+import { eased, FaceMorphs, FigurePose } from '../figure/figureRig.js';
+import { createStage, fetchFigure } from './duskPeople.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (a, b, v) => { const u = clamp((v - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const FAR = 13;                          // metres beyond which the lighter meshes stand in
@@ -54,29 +52,20 @@ export class KnightActor {
  * Everything on the returned object is safe to call before the file has arrived.
  */
 export function createKnight(scene, make, { x, y, z, yaw, scale = 0.955, clip }) {
-  registerPeopleShaders();
-  const state = { ready: false, failed: false, meshes: [], casters: [], castMaterial: null, actor: null, triangles: 0, palm: new Vector3(), flame: 0 }, drag = Vector3.Zero(), faceTex = new Texture('./textures/knight_face.jpg', scene, false, true, Texture.TRILINEAR_SAMPLINGMODE); faceTex.wrapU = faceTex.wrapV = Texture.CLAMP_ADDRESSMODE; faceTex.anisotropicFilteringLevel = 8;
-  let near = [], far = [], halo = null, refreshFace = null, refreshes = [];
-  const look = [];
-  const material = (name, shader, options = {}) => {
-    const m = make(`knight_${name}`, shader, { attributes: [...FIGURE_VTX, ...(shader === 'dkHair' ? ['flow'] : [])], uniforms: ['uPal', 'uDrag', 'uStar', 'uRune'], samplers: shader === 'dkSkin' ? ['uFace'] : [], twoSided: true, ...options });
-    m.setVector3('uDrag', drag); m.setFloat('uStar', 0); m.setFloat('uRune', 0); if (shader === 'dkSkin') m.setTexture('uFace', faceTex); m.onBindObservable.add(() => m.getEffect().setFloatArray4('uPal', state.actor.pose.palette)); look.push(m); return m;
-  };
+  const state = { ready: false, failed: false, meshes: [], casters: [], castMaterial: null, actor: null, triangles: 0, palm: new Vector3(), flame: 0 }, stage = createStage(scene, make, 'knight', () => state.actor.pose.palette, Vector3.Zero());
+  const faceTex = new Texture('./textures/knight_face.jpg', scene, false, true, Texture.TRILINEAR_SAMPLINGMODE); faceTex.wrapU = faceTex.wrapV = Texture.CLAMP_ADDRESSMODE; faceTex.anisotropicFilteringLevel = 8;
+  let near = [], far = [], halo = null;
   state.load = async (makeCaster) => {
-    const file = await fetch('./models/knight.glb'); if (!file.ok) throw new Error(`knight.glb: ${file.status}`);
-    const figure = parseFigure(await file.arrayBuffer()), actor = state.actor = new KnightActor(figure); Object.assign(actor.pose.root, { x, y, z, yaw, scale }); actor.update(0, 0, { awake: false, gaze: 0, act: null, id: 0, speaking: false });
-    const gear = material('gear', 'dkGear'), hair = material('hair', 'dkHair'), skin = material('skin', 'dkSkin'), eye = material('eye', 'dkEye'), star = material('halo', 'dkHalo', { blend: Constants.ALPHA_COMBINE, depthWrite: false });
-    const box = new BoundingInfo(new Vector3(x - 1.4, y - 0.3, z - 1.4), new Vector3(x + 1.4, y + 2.6, z + 1.4));
-    const add = (part, m, options) => { const r = figureMesh(scene, `dusk_knight_${part}`, figure.meshes.get(part), m, options); r.mesh.setBoundingInfo(box); state.meshes.push(r.mesh); if (options) refreshFace = r.refresh; return r.mesh; };
-    actor.face.apply(); near = [add('gear', gear), add('hair', hair), add('eyes', eye)]; far = [add('gear_far', gear), add('hair_far', hair)]; add('sword', gear); add('head', skin, { updatable: actor.face.out }); halo = add('halo', star); halo.alphaIndex = 6;
-    state.triangles = near.reduce((n, m) => n + m.getTotalIndices() / 3, 0); const cast = makeCaster('dkCastSkin', FIGURE_VTX.slice(0, 5), clip); cast.onBindObservable.add(() => cast.getEffect().setFloatArray4('uPal', actor.pose.palette));
-    state.casters = [far[0], far[1], state.meshes.find((m) => m.name === 'dusk_knight_sword'), state.meshes.find((m) => m.name === 'dusk_knight_head')]; state.castMaterial = cast; state.ready = true;
+    const f = await fetchFigure('knight'), actor = state.actor = new KnightActor(f); Object.assign(actor.pose.root, { x, y, z, yaw, scale }); actor.update(0, 0, { awake: false, gaze: 0, act: null, id: 0, speaking: false }); actor.face.apply();
+    const gear = stage.material('gear', 'dkGear'), hair = stage.material('hair', 'dkHair'), skin = stage.material('skin', 'dkSkin', { samplers: ['uFace'] }), eye = stage.material('eye', 'dkEye'), star = stage.material('halo', 'dkHalo', { blend: Constants.ALPHA_COMBINE, depthWrite: false }); skin.setTexture('uFace', faceTex);
+    near = [stage.mesh(f, 'gear', gear), stage.mesh(f, 'hair', hair), stage.mesh(f, 'eyes', eye)]; far = [stage.mesh(f, 'gear_far', gear), stage.mesh(f, 'hair_far', hair)]; const sword = stage.mesh(f, 'sword', gear), head = stage.mesh(f, 'head', skin, { updatable: actor.face.out }); halo = stage.mesh(f, 'halo', star); halo.alphaIndex = 6;
+    stage.bound(x, y, z); state.meshes = stage.meshes; state.triangles = [...near, sword, head].reduce((n, m) => n + m.getTotalIndices() / 3, 0); state.castMaterial = stage.caster(makeCaster, clip); state.casters = [...far, sword, head]; state.ready = true;
   };
   /** Per frame. Returns true while she is close enough to be drawn at all. */
   state.update = (dt, time, cue, cam, inView) => {
     if (!state.ready) return false; const a = state.actor, dx = cam.x - x, dz = cam.z - z, dist = Math.hypot(dx, dz), shown = inView && dist < 95; for (const m of state.meshes) m.setEnabled(shown); if (!shown) { state.flame = 0; return false; }
     a.update(dt, time, cue, dist, cam.y - (y + 1.70 * scale)); const close = dist < FAR; for (const m of near) m.isVisible = close; for (const m of far) m.isVisible = !close; halo.isVisible = a.star > 0.01;
-    if (close && a.face.apply()) refreshFace(); for (const m of look) { m.setFloat('uStar', a.star); m.setFloat('uRune', a.rune); }
+    if (close && a.face.apply()) stage.refresh(); stage.set('uStar', a.star); stage.set('uRune', a.rune);
     const h = a.figure.bones[a.figure.index.get('handL')].rest, k = a.figure.bones[a.figure.index.get('middle1L')].rest; a.pose.point('handL', h[0] * 0.35 + k[0] * 0.65, h[1] * 0.35 + k[1] * 0.65, h[2] * 0.35 + k[2] * 0.65, state.palm); state.palm.y += 0.085; state.flame = a.flame; return true;
   };
   return state;

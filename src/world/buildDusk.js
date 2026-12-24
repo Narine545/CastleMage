@@ -23,7 +23,9 @@ import { AIR_HEIGHT, ForestAir } from './forest/forestAir.js';
 import { Batch, LightField } from './forest/forestBatch.js';
 import { duskMarchShader, FIGURE_MAP, registerDuskShaders, SUN_MAP } from './dusk/duskShaders.js';
 import { buildDuskArchitecture } from './dusk/duskArchitecture.js';
-import { buildBearer, buildDuskStatues, CANDLE_TIPS, mournerSpout } from './dusk/duskFigures.js';
+import { CANDLE_TIPS, createBearer } from './dusk/duskBearer.js';
+import { CLOUD_MAP, CloudRoom } from './dusk/duskClouds.js';
+import { buildDuskStatues, mournerSpout } from './dusk/duskFigures.js';
 import { createKnight } from './dusk/duskKnight.js';
 import {
   DUSK, DUSK_ORIGIN, DUSK_ROCKS, DUSK_SUN, DUSK_TREES,
@@ -136,17 +138,6 @@ function buildMeadow(scene, mat, maps) {
   };
 }
 
-// ---- skeletons -------------------------------------------------------------------------------
-/** Eight 4×4 matrices in one buffer: root placement, then local turns about authored joints. */
-class Rig {
-  constructor(joints) { this.joints = joints; this.data = new Float32Array(128); this.root = new Matrix(); this.local = new Matrix(); this.tmp = new Matrix(); this.bones = Array.from({ length: 8 }, () => new Matrix()); this.place(0, 0, 0, 0); for (let i = 0; i < 8; i++) this.turn(i, 0, 0, 0); }
-  place(x, y, z, yaw, pitch = 0, roll = 0) { Matrix.RotationYawPitchRollToRef(yaw, pitch, roll, this.root); this.root.setTranslationFromFloats(x, y, z); }
-  turn(i, pitch, yaw, roll, dx = 0, dy = 0, dz = 0) {
-    const [px, py, pz] = this.joints[i] ?? [0, 0, 0]; Matrix.TranslationToRef(-px, -py, -pz, this.local); Matrix.RotationYawPitchRollToRef(yaw, pitch, roll, this.tmp); this.tmp.setTranslationFromFloats(px + dx, py + dy, pz + dz);
-    this.local.multiplyToRef(this.tmp, this.bones[i]); this.bones[i].multiplyToRef(this.root, this.bones[i]); this.data.set(this.bones[i].m, i * 16);
-  }
-}
-
 export function buildDusk(scene, sharedTex) {
   registerDuskShaders();
   const engine = scene.getEngine(), meshes = [], sun = sunMatrices();
@@ -158,7 +149,7 @@ export function buildDusk(scene, sharedTex) {
   const share = (key, url, cut) => sharedTex?.[key] ?? load(url, cut);
   const T = {
     blocks: load('dusk_blocks.jpg'), flags: load('dusk_flags.jpg'), cliff: load('dusk_cliff.jpg'), grass: load('dusk_grass.jpg'), cloth: load('dusk_cloth.jpg'), hair: load('dusk_hair.jpg'), shawl: load('dusk_shawl.jpg'),
-    clouds: load('dusk_clouds.jpg', false, false), castle: load('dusk_castle.webp', true), carved: load('necro_carved_limestone.jpg'), rubble: load('cw_rubble_blocks.jpg'), slate: load('skyline_slate.jpg'), bark: load('necro_bark.jpg'), wood: load('forest_oldbark.jpg'),
+    castle: load('dusk_castle.webp', true), carved: load('necro_carved_limestone.jpg'), rubble: load('cw_rubble_blocks.jpg'), slate: load('skyline_slate.jpg'), bark: load('necro_bark.jpg'), wood: load('forest_oldbark.jpg'),
     trail: load('forest_trail.jpg'), moss: load('necro_grave_moss.jpg'), vine: load('forest_vine.webp', true), flower: load('necro_night_flowers.png', true),
     iron: share('necroWroughtIron', 'necro_wrought_iron.jpg'), bronze: share('necroBell', 'necropolis_bell.jpg'), frame: share('necroPortalFrame', 'necro_portal_frame.jpg'), glyphs: share('necroPortalGlyphs', 'necro_portal_glyphs.jpg', true), paving: share('necroSlate', 'necropolis_paving.jpg'),
     white: RawTexture.CreateRGBATexture(new Uint8Array(16).fill(255), 2, 2, scene, false, false, Texture.NEAREST_SAMPLINGMODE), noise: noiseTexture(scene),
@@ -219,24 +210,11 @@ export function buildDusk(scene, sharedTex) {
   const meadow = buildMeadow(scene, grassMat, maps); meshes.push(...meadow.meshes);
 
   // ---- people ----
-  const people = (name, batches, surfaces, rig, drag) => {
-    const list = [];
-    for (const [k, b] of Object.entries(batches)) {
-      const m = make(`${name}_${k}`, 'dkFigure', { attributes: [...VTX, 'pivot'], uniforms: ['uSurf', 'uBones', 'uDrag'], samplers: ['uMap', 'uMoss'], twoSided: true }), [map, surf] = surfaces[k];
-      m.setTexture('uMap', map); m.setTexture('uMoss', T.moss); m.setVector4('uSurf', new Vector4(...surf)); m.setVector3('uDrag', drag); m.onBindObservable.add(() => m.getEffect().setMatrices('uBones', rig.data));
-      const mesh = b.toMesh(`dusk_${name}_${k}`, scene, m); if (mesh) { list.push(mesh); meshes.push(mesh); }
-    }
-    return list;
-  };
-  const SURF = { plate: [T.iron, [1, 2.0, 0.004, 0.62]], cloth: [T.cloth, [1, 1.15, 0.005, 0.0]], hair: [T.hair, [1, 1.15, 0.006, 0.12]], pale: [T.white, [1, 0.60, 0, 0.05]], shawl: [T.shawl, [1, 2.0, 0.003, 0.0]] };
-  const K = DUSK.KNIGHT, ky = duskTerrain(K.x - OX, K.z - OZ) - 0.02, drag = Vector3.Zero(), knight = createKnight(scene, make, { ...K, y: ky, clip: figClip });
-  const bearerRig = new Rig([[0, 0, 0], [0, 1.80, 0], [0.15, 1.36, 0.05], [-0.25, 1.20, 0.09], [-0.092, 0.92, 0], [0.092, 0.92, 0]]);
-  const bearer = people('bearer', buildBearer(), SURF, bearerRig, drag);
-  for (const m of bearer) m.alwaysSelectAsActiveMesh = true;
+  const K = DUSK.KNIGHT, ky = duskTerrain(K.x - OX, K.z - OZ) - 0.02, knight = createKnight(scene, make, { ...K, y: ky, clip: figClip }), bearer = createBearer(scene, make, { clip: figClip });
 
   // ---- sky, the castle, birds ----
   const plain = (name, m, data) => { const mesh = new Mesh(`dusk_${name}`, scene), vd = new VertexData(); Object.assign(vd, data); vd.applyToMesh(mesh); mesh.material = m; mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; mesh.freezeWorldMatrix(); meshes.push(mesh); return mesh; };
-  const skyMat = make('sky', 'dkSky', { attributes: ['position'], samplers: ['uClouds'], twoSided: true, depthWrite: false }); skyMat.setTexture('uClouds', T.clouds);
+  const skyMat = make('sky', 'dkSky', { attributes: ['position'], uniforms: ['uCloudAt'], samplers: ['uCloudA', 'uCloudB'], twoSided: true, depthWrite: false }); const clouds = new CloudRoom(scene); skyMat.setTexture('uCloudA', clouds.maps[0].t); skyMat.setTexture('uCloudB', clouds.maps[0].t); skyMat.setVector3('uCloudAt', Vector3.Zero());
   {
     const pos = [], idx = [], la = 20, lo = 36;
     for (let i = 0; i <= la; i++) for (let j = 0; j <= lo; j++) { const t = i / la * Math.PI, p = j / lo * TAU; pos.push(Math.cos(p) * Math.sin(t), Math.cos(t), Math.sin(p) * Math.sin(t)); }
@@ -273,7 +251,7 @@ export function buildDusk(scene, sharedTex) {
 
   // ---- flames, ash, sparks and wisps in one additive batch ----
   const glowMat = make('glow', 'dkGlow', { attributes: ['position', 'normal', 'uv', 'color'], uniforms: ['uHand', 'uCandles', 'uPalm'], blend: Constants.ALPHA_ADD, twoSided: true, depthWrite: false });
-  glowMat.setMatrix('uHand', bearerRig.bones[2]); glowMat.setFloat('uCandles', 3); const palm = new Vector4(0, 0, 0, 0); glowMat.setVector4('uPalm', palm);
+  glowMat.setMatrix('uHand', bearer.hand); glowMat.setFloat('uCandles', 3); const palm = new Vector4(0, 0, 0, 0); glowMat.setVector4('uPalm', palm);
   {
     const rng = createRng(90210);
     CANDLE_TIPS.forEach(([x, y, z], i) => glows.push({ x, y, z, size: 0.040, kind: 10, c: [1, 1, 1], a: i }, { x, y, z, size: 0.30, kind: 11, c: [0.62, 0.24, 0.07], a: i }));
@@ -293,19 +271,20 @@ export function buildDusk(scene, sharedTex) {
 
   // ---- shadow casters ----
   const castMats = [];
-  const caster = (name, map, list, { tex = T.white, cut = 0, clip = sun.clip, rig = null, sway = null } = {}) => {
+  const caster = (name, map, list, { tex = T.white, cut = 0 } = {}) => {
     if (!list.length) return;
-    const s = rig ? 'dkCastFigure' : 'dkCast', m = new ShaderMaterial(`mat_dusk_cast_${name}`, scene, { vertex: s, fragment: s }, { attributes: rig ? ['position', 'uv', 'pivot', 'aux'] : ['position', 'uv'], uniforms: ['uLightClip', 'uCut', 'uBones', 'uDrag'], samplers: ['uMap'] });
-    m.backFaceCulling = false; m.setMatrix('uLightClip', clip); m.setFloat('uCut', cut); m.setTexture('uMap', tex); if (rig) { m.setVector3('uDrag', sway); m.onBindObservable.add(() => m.getEffect().setMatrices('uBones', rig.data)); }
+    const m = new ShaderMaterial(`mat_dusk_cast_${name}`, scene, { vertex: 'dkCast', fragment: 'dkCast' }, { attributes: ['position', 'uv'], uniforms: ['uLightClip', 'uCut'], samplers: ['uMap'] });
+    m.backFaceCulling = false; m.setMatrix('uLightClip', sun.clip); m.setFloat('uCut', cut); m.setTexture('uMap', tex);
     map.setMaterialForRendering(list, m); map.renderList.push(...list); castMats.push([m, list[0]]);
   };
-  caster('solid', shadow, casters.solid); caster('vine', shadow, casters.vine, { tex: T.vine, cut: 0.45 }); caster('bearer', print, bearer, { rig: bearerRig, sway: drag, clip: figClip });
+  caster('solid', shadow, casters.solid); caster('vine', shadow, casters.vine, { tex: T.vine, cut: 0.45 });
   // Whoever is near the pilgrim, the knight or the Свечница, owns the small moving print.
-  let printed = bearer; const printFor = (list) => { if (printed === list) return; printed = list; print.renderList = [...list]; };
-  knight.load((shader, attributes, lightClip) => { const m = new ShaderMaterial('mat_dusk_cast_knight', scene, { vertex: shader, fragment: shader }, { attributes, uniforms: ['uLightClip', 'uCut', 'uPal'], samplers: ['uMap'] }); m.backFaceCulling = false; m.setMatrix('uLightClip', lightClip); m.setFloat('uCut', 0); m.setTexture('uMap', T.white); return m; }).then(() => {
-    print.setMaterialForRendering(knight.casters, knight.castMaterial); meshes.push(...knight.meshes); for (const m of knight.meshes) m.setEnabled(meshes[0].isEnabled());
-  }).catch((e) => { knight.failed = true; console.error('Рыцарь Заката не загрузилась', e); });
-  probe.renderList.push(...meshes.filter((m) => !/_(water|glows|grass|bearer|flower)/.test(m.name)));
+  let printed = null, arrived = 0; const printFor = (list) => { if (printed === list || !list.length) return; printed = list; print.renderList = [...list]; };
+  const castFor = (name) => (shader, attributes, clip) => { const m = new ShaderMaterial(`mat_dusk_cast_${name}`, scene, { vertex: shader, fragment: shader }, { attributes, uniforms: ['uLightClip', 'uCut', 'uPal'], samplers: ['uMap'] }); m.backFaceCulling = false; m.setMatrix('uLightClip', clip); m.setFloat('uCut', 0); m.setTexture('uMap', T.white); return m; };
+  for (const [name, who] of [['knight', knight], ['bearer', bearer]]) who.load(castFor(name)).then(() => {
+    print.setMaterialForRendering(who.casters, who.castMaterial); const on = meshes[0].isEnabled(); meshes.push(...who.meshes); for (const m of who.meshes) m.setEnabled(on);
+  }).catch((e) => console.error(`Алый Предел: фигура «${name}» не загрузилась`, e)).finally(() => { arrived++; });
+  probe.renderList.push(...meshes.filter((m) => !/_(water|glows|grass|flower)/.test(m.name)));
 
   const cam = new Vector3(), setAll = (fn) => { for (const m of live) fn(m); };
   probe.cubeTexture.onBeforeRenderObservable.add(() => setAll((m) => m.setVector3('uCam', probe.position)));
@@ -315,11 +294,11 @@ export function buildDusk(scene, sharedTex) {
 
   const air = new ForestAir(scene, { shadow, noise: T.noise, map: maps.air, rect: maps.rect, lightVP: sun.uv, name: 'dusk', shader: duskMarchShader() });
   const triangles = meshes.reduce((n, m) => n + (m.name.includes('grass') ? 0 : m.getTotalIndices() / 3), 0);
-  let stage = 0, wait = 0, last = null, glow = 0, bearerOn = true;
+  let stage = 0, wait = 0, last = null, glow = 0;
   const queue = scene.customRenderTargets, push = (t) => { queue.push(t); t.resetRefreshCounter(); }, drop = (t) => { const i = queue.indexOf(t); if (i >= 0) queue.splice(i, 1); };
   function prepare() {
     if (stage === 0) { if ((T.vine.isReady() && castMats.every(([m, f]) => m.isReadyForSubMesh(f, f.subMeshes[0], false))) || ++wait > 600) { push(shadow); stage = 1; wait = 0; } }
-    else if (stage === 1 && ++wait > 2) { drop(shadow); push(probe.cubeTexture); stage = 2; wait = 0; }
+    else if (stage === 1 && ++wait > 2 && clouds.ready) { drop(shadow); push(probe.cubeTexture); stage = 2; wait = 0; }
     else if (stage === 2 && ++wait > 2) { drop(probe.cubeTexture); stage = 3; }
   }
   /** Fit the little print round the walking figure; parked far away while she is not there. */
@@ -330,31 +309,27 @@ export function buildDusk(scene, sharedTex) {
   }
 
   return {
-    meshes, returnVeilMat, air, knight, bearerRig, candle, wade,
+    meshes, returnVeilMat, air, knight, bearer, clouds, candle, wade,
     stats: { triangles, drawCalls: meshes.length },
-    get ready() { return stage === 3 && (knight.ready || knight.failed); },
+    get ready() { return stage === 3 && arrived === 2 && clouds.ready; },
     get meadowTriangles() { return meadow.triangles; },
     /** How brightly the bowl burns, 0..1. */
     get glow() { return glow; }, set glow(v) { glow = v; },
+    /** The first sky is painted while the pilgrim is still elsewhere, a sliver a frame. */
+    idle() { if (!clouds.ready) clouds.work(CLOUD_MAP.strip * 2); },
     /** Whoever leaves before the first prints are done finds the queue clean; they are drawn again on return. */
     leave() { drop(print); drop(shadow); drop(probe.cubeTexture); if (stage < 3) stage = wait = 0; last = null; },
     /** `pose` is what the encounter decided for this frame (see duskEncounter.js). */
     update(time, camera, light = null, pose = null) {
+      clouds.update(time, skyMat);
       prepare();
       const dt = last === null ? 0 : clamp(time - last, 0, 0.1); last = time;
       cam.copyFrom(camera.position); meadow.pick(camera);
       if (light) torch.set(light.x, light.y, light.z, light.intensity * 0.92); else torch.w = Math.max(0, torch.w - dt * 7);
-      const h = pose?.bearer, hx = OX + (h?.x ?? 0), hz = OZ + (h?.z ?? 0), near = !!h && Math.hypot(hx - cam.x, hz - cam.z) < 90;
-      if (near !== bearerOn) { bearerOn = near; for (const m of bearer) m.isVisible = near; }
+      const h = pose?.bearer, hx = OX + (h?.x ?? 0), hz = OZ + (h?.z ?? 0); if (h) { h.wx = hx; h.wz = hz; }
+      const near = bearer.update(dt, time, h, cam);
       if (near) {
-        const s = Math.sin(h.stride), c = Math.cos(h.stride), g = h.gait, bob = Math.abs(c) * 0.022 * g, sway = Math.sin(time * 0.8) * 0.02;
-        bearerRig.place(hx, h.y + bob - 0.01, hz, h.yaw, 0.03 * g, s * 0.035 * g + sway);
-        bearerRig.turn(0, 0.05 + 0.05 * h.reach, 0.05 * s * g, 0); bearerRig.turn(1, 0.12 - 0.20 * h.reach + 0.02 * Math.sin(time * 0.7), h.look, 0.05 * Math.sin(time * 0.47) + 0.30 * h.tilt);
-        bearerRig.turn(2, -0.05 - 0.34 * h.reach + 0.03 * Math.sin(time * 1.3), -0.06 * s * g, 0.02 * c * g, 0, 0.012 * Math.sin(time * 1.1), 0); bearerRig.turn(3, 0.05 - 0.5 * h.strike + 0.02 * Math.sin(time * 1.9), 0.1 * s * g, 0);
-        bearerRig.turn(4, -0.42 * s * g, 0, 0, 0, Math.max(0, c) * 0.05 * g, 0); bearerRig.turn(5, 0.42 * s * g, 0, 0, 0, Math.max(0, -c) * 0.05 * g, 0);
-        drag.set(-Math.sin(h.yaw) * h.speed * 0.17, 0.02 * h.speed, -Math.cos(h.yaw) * h.speed * 0.17);
-        const t = CANDLE_TIPS[0], q = bearerRig.bones[2].m, w = 0.93 + 0.05 * Math.sin(time * 11.3) + 0.04 * Math.sin(time * 6.1 + 2);
-        candle.set(q[0] * t[0] + q[4] * t[1] + q[8] * t[2] + q[12], q[1] * t[0] + q[5] * t[1] + q[9] * t[2] + q[13], q[2] * t[0] + q[6] * t[1] + q[10] * t[2] + q[14], (0.55 + 0.42 * Math.min(5, h.candles)) * Math.min(1, h.candles) * w);
+        const w = 0.93 + 0.05 * Math.sin(time * 11.3) + 0.04 * Math.sin(time * 6.1 + 2); candle.set(bearer.tip.x, bearer.tip.y, bearer.tip.z, (0.55 + 0.42 * Math.min(5, h.candles)) * Math.min(1, h.candles) * w);
         glowMat.setFloat('uCandles', h.candles); wade.set(hx, 0, hz, h.wading); feet.set(hx, h.y, hz, 1 - h.wading);
       } else { candle.w = 0; wade.w = 0; feet.w = 0; glowMat.setFloat('uCandles', 0); }
       const kd = Math.hypot(K.x - cam.x, K.z - cam.z), closer = kd < Math.hypot(hx - cam.x, hz - cam.z), up = knight.update(dt, time, pose?.knight ?? IDLE, cam, true);
@@ -362,7 +337,7 @@ export function buildDusk(scene, sharedTex) {
         // The fire on her palm takes the place of the candle light, which nobody else needs here.
         const f = knight.flame, w = 0.92 + 0.06 * Math.sin(time * 12.1) + 0.05 * Math.sin(time * 7.3 + 1); palm.set(knight.palm.x, knight.palm.y, knight.palm.z, f * w);
         candle.set(knight.palm.x, knight.palm.y + 0.10, knight.palm.z, 0.42 * f * w); printFor(knight.casters);
-      } else { palm.w = 0; printFor(bearer); }
+      } else { palm.w = 0; printFor(bearer.casters); }
       if (up && closer) followFigure(K.x, ky - 0.2, K.z, kd < 46); else followFigure(hx, h?.y ?? 0, hz, near && Math.hypot(hx - cam.x, hz - cam.z) < 46);
       const flick = 0.95 + 0.04 * Math.sin(time * 9.1) + 0.035 * Math.sin(time * 5.3 + 1.2) + 0.025 * Math.sin(time * 17.7);
       grassMat.setFloat('uPixel', 2 * Math.tan(camera.fov / 2) / Math.max(200, engine.getRenderHeight()) * 0.5);

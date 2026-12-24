@@ -12,9 +12,9 @@ class Director:
     def __init__(self, knight):
         self.K = knight; self.r = r = knight.R; g = knight.gear.merged(); self.sole = {}
         for s in SIDES:
-            k = np.isin(g['j'][:, 0], [INDEX['foot' + s], INDEX['toe' + s]]) & (g['w'][:, 0] > .5); toe = g['j'][k, 0] * (g['w'][k, 0] > .5) == INDEX['toe' + s]; toe |= g['w'][k, 1] > .5; self.sole[s] = (g['v'][k], toe)
+            dom = g['j'][np.arange(len(g['w'])), g['w'].argmax(1)]; k = np.isin(dom, [INDEX['foot' + s], INDEX['toe' + s]]); self.sole[s] = (g['v'][k], dom[k] == INDEX['toe' + s])
         # How far the ankle stands over the ground once she is up on her heels.
-        self.pitch = .30; self.lift = {}
+        self.pitch = getattr(knight, "PITCH", .30); self.lift = {}
         for s in SIDES: p, toe = self.sole[s]; self.lift[s] = -(qrot(qeuler(x=self.pitch), p[~toe] - r['foot' + s])[:, 1]).min()
         self.leg = {s: r['thigh' + s][1] - r['foot' + s][1] for s in SIDES}
 

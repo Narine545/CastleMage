@@ -5,7 +5,9 @@ import {
   ARCADE, arcadeCentre, DUSK, DUSK_ORIGIN, DUSK_SWORDS, DUSK_TRAIL, duskFloorLocal, duskMovementLayer, getDuskFloorHeight, getDuskSurface, getDuskZoneName, isPointInDusk, resolveDuskMove,
 } from '../src/world/duskState.js';
 import { createDuskEncounter, DUSK_RULES, inDuskCourt, OFFERINGS, VIGIL } from '../src/gameplay/duskEncounter.js';
-import { buildBearer, buildDuskStatues, CANDLE_TIPS } from '../src/world/dusk/duskFigures.js';
+import { BearerActor, CANDLE_TIPS, PACE } from '../src/world/dusk/duskBearer.js';
+import { puffVolume } from '../src/world/dusk/duskClouds.js';
+import { buildDuskStatues } from '../src/world/dusk/duskFigures.js';
 import { buildDuskArchitecture } from '../src/world/dusk/duskArchitecture.js';
 import { KnightActor } from '../src/world/dusk/duskKnight.js';
 import { parseFigure } from '../src/world/figure/figureRig.js';
@@ -78,7 +80,7 @@ test('three fires wake the bowl and let her put out her candles', () => {
   let spoken = null; rest.activate({ player, dialogue: (d) => { spoken = d; } }); assert.equal(spoken.speaker, 'СВЕЧНИЦА'); assert.ok(spoken.lines.length >= 3);
 });
 
-test('figures and masonry are finite, wound outwards and affordable', () => {
+test('masonry and statues are finite, wound outwards and affordable', () => {
   const sound = (b, name) => {
     let turned = 0, n = 0; assert.ok(b.pos.every(Number.isFinite) || Array.from(b.pos.slice(0, b.n * 3)).every(Number.isFinite), name);
     for (let i = 0; i < b.m; i += 3) {
@@ -88,9 +90,7 @@ test('figures and masonry are finite, wound outwards and affordable', () => {
     }
     return n ? turned / n : 0;
   };
-  const bearer = buildBearer(), tris = (o) => Object.values(o).reduce((s, b) => s + b.m / 3, 0);
-  assert.equal(CANDLE_TIPS.length, 5); assert.ok(tris(bearer) < 42000, `${tris(bearer)}`);
-  for (const [k, b] of Object.entries(bearer)) assert.ok(sound(b, k) < 0.08, `${k}: ${sound(b, k)}`);
+  const tris = (o) => Object.values(o).reduce((s, b) => s + b.m / 3, 0);
   const lights = new LightField(), glows = [], B = new Proxy({}, { get: (o, k) => (o[k] ??= new Batch()) });
   buildDuskArchitecture(B, lights, glows); buildDuskStatues(B);
   assert.ok(tris(B) < 240000, `${tris(B)}`);
@@ -118,6 +118,27 @@ test('the knight wakes, speaks with her hands and goes back to her vigil', () =>
   // Leaving in the middle of the waking turns it round instead of jumping.
   Object.assign(cue, { awake: false, speaking: false }); run(1); assert.equal(a.state, 'sink'); cue.awake = true; run(0.1); assert.equal(a.state, 'rise'); run(4); assert.equal(a.state, 'poise');
   cue.awake = false; run(6); assert.equal(a.state, 'vigil'); assert.ok(a.star < 0.05);
+});
+
+test('the Свечница is a sound figure whose candles sit where the game lights them', () => {
+  const f = figureFile('bearer'), tris = (n) => f.meshes.get(n).indices.length / 3, raw = readFileSync(new URL('../public/models/bearer.glb', import.meta.url)), extras = JSON.parse(raw.subarray(20, 20 + raw.readUInt32LE(12)).toString()).asset.extras;
+  assert.ok(['gear', 'hair', 'light', 'knife'].reduce((n, k) => n + tris(k), 0) < 72000); assert.ok(tris('gear_far') + tris('hair_far') < 24000);
+  assert.deepEqual(CANDLE_TIPS.map((t) => [...t]), extras.tips); assert.deepEqual({ ...PACE }, extras.pace); for (const c of ['stand', 'search', 'walk', 'run', 'take', 'mourn']) assert.ok(f.clips.has(c), c);
+});
+
+test('the Свечница walks, hunts, takes and mourns without a jump', () => {
+  const a = new BearerActor(figureFile('bearer')), h = { mode: 'vigil', x: 0, z: 0, wx: 0, wz: 0, y: 0, yaw: 0, speed: 0, gait: 0, reach: 0, strike: 0, tilt: 0, look: 0, candles: 3 }; let t = 0, last = null, worst = 0; const tip = {};
+  const run = (s, change = {}) => { Object.assign(h, change); for (const end = t + s; t < end; t += 1 / 60) { h.wz += h.speed / 60; a.update(1 / 60, t, h); a.tip(0, tip); assert.ok(a.pose.palette.every(Number.isFinite)); if (last) worst = Math.max(worst, Math.hypot(tip.x - last.x, tip.y - last.y, tip.z - h.wz - last.z)); last = { x: tip.x, y: tip.y, z: tip.z - h.wz }; } return a.name; };
+  assert.equal(run(1), 'stand'); assert.ok(tip.y > 1.1 && tip.y < 1.9); assert.equal(run(1, { speed: 0.78, gait: 0.56 }), 'walk'); assert.equal(run(1, { speed: 0, gait: 0, reach: 0.55 }), 'search');
+  assert.equal(run(1, { mode: 'chase', speed: 2.6, gait: 1, reach: 1 }), 'run'); const z = tip.z - h.wz; assert.ok(z > 0.55, 'the light goes first'); assert.equal(run(0.6, { mode: 'take', speed: 0, strike: 1 }), 'take');
+  assert.equal(run(3, { mode: 'mourn', strike: 0, reach: 0.35, gait: 0 }), 'mourn'); assert.ok(worst < 0.09, `${worst}`);
+});
+
+test('the sky has puffs that tile, and no shader comment that would break the preprocessor', () => {
+  const v = puffVolume(), at = (x, y, z) => v[((z & 63) * 64 + (y & 63)) * 64 + (x & 63)]; let jump = 0; assert.ok(v.every((n) => n > -1.1 && n <= 1));
+  for (let i = 0; i < 64; i++) for (let j = 0; j < 64; j++) jump = Math.max(jump, Math.abs(at(63, i, j) - at(64, i, j)), Math.abs(at(i, 63, j) - at(i, 64, j)), Math.abs(at(i, j, 63) - at(i, j, 64)));
+  assert.ok(jump < 0.45, `${jump}`);
+  for (const f of ['duskShaders', 'peopleShaders', 'duskClouds']) for (const glsl of readFileSync(new URL(`../src/world/dusk/${f}.js`, import.meta.url), 'utf8').match(/= `[\s\S]*?`;/g)) for (const c of glsl.match(/\/\/[^\n]*/g) ?? []) assert.ok(!c.includes(';'), `${f}: ${c}`);
 });
 
 test('the soundscape knows the verge from the Great Hall and the court from the meadow', () => {
