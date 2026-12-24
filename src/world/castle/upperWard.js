@@ -2,7 +2,7 @@
 // a ring of piers and daylight between them. The gate is a hole with a vaulted soffit.
 // No picture of a castle and no texture atlas of windows.
 import { Batch, LightField } from '../forest/forestBatch.js';
-import { LAST_LIGHT } from '../exteriorState.js';
+import { MOON_SKY_DIR } from '../../config.js';
 import { createRng } from '../../utils/rng.js';
 import { samplePointedArch } from '../../utils/archMath.js';
 import { grainNoise } from '../../rendering/castleTiles.js';
@@ -72,11 +72,15 @@ export function buildWard(site) {
   function lancet(x,z,nx,nz,y,w,h,lit) {
     const half=w/2,sp=h*.68,A=samplePointedArch(half,sp,h-sp,4),outline=[[-half,0],...A,[half,0]];
     const pt=(p,s,d)=>[x+p[0]*s*nz+d*nx,y+(p[1]-h*.45)*s+h*.45,z-p[0]*s*nx+d*nz];
+    const glow=noise(x+12.91,z+y*.37), tint=[.83+.17*glow,.70+.28*glow,.52+.36*glow];
+    if(lit)lights.addWarm(x+nx*.49,y+h*.37,z+nz*.49,2.3,1.52);
     for(let i=0;i<outline.length;i++){
       const a=outline[i],c=outline[(i+1)%outline.length],f=[nx,.15,nz],uv=[[0,0],[1,0],[1,.26],[0,.26]];
       wall(.84);b.quad(pt(a,1.28,.005),pt(c,1.28,.005),pt(c,1.12,.17),pt(a,1.12,.17),f,uv);
       wall(1.14);b.quad(pt(a,1.12,.17),pt(c,1.12,.17),pt(c,1,.036),pt(a,1,.036),f,uv);
-      look(lit?LIGHT:RECESS,lit?[1,.64,.29]:[1,1,1]);b.tri(pt(a,1,.032),pt(c,1,.032),pt([0,sp*.6],1,.032),f,[[0,0],[1,0],[.5,.8]]);
+      const pane=[a,c,[0,sp*.6]];
+      look(lit?LIGHT:RECESS,lit?tint:[1,1,1]);
+      b.tri(...pane.map(q=>pt(q,1,.032)),f,pane.map(([u,v])=>[u/w+.5,v/h]));
     }
     if(w>.79){look(IRON);rod(pt([0,0],1,.06),pt([0,h*.93],1,.06),.04);rod(pt([-half,sp*.57],1,.06),pt([half,sp*.57],1,.06),.037);}
   }
@@ -110,9 +114,10 @@ export function buildWard(site) {
       }
       if(options.flag)pennon(x,y+roof,z,options.flag);
     }
-    if(r>1.7){for(let tier=0;tier<(h>12?2:1);tier++) for(let j=0;j<n;j+=tier?5:4){
+    if(r>1.7){for(let tier=0;tier<(h>10.5?2:1);tier++) for(let j=0;j<n;j+=tier?5:4){
       const a=(j+.5)*TAU/n, c=Math.cos(a),s=Math.sin(a), y=y0+h*(tier?.32:.62),rad=r*(tier?.983:.962)*Math.cos(Math.PI/n)+.05;
-      lancet(x+c*rad,z+s*rad,c,s,y,Math.min(r*.29,1.04),Math.min(h*.19,2.7),(j+3*tier)%7===0||j===12&&tier===0);
+      const occupied=noise(x*2.7+j*.91,y*.57+z+tier)> .53 || (r>3&&((tier===0&&j===16)||(tier===1&&j===15)));
+      lancet(x+c*rad,z+s*rad,c,s,y,Math.min(r*.34,1.04),Math.min(h*.19,2.7),occupied);
     }}
   }
   // A through-arch between two piers; both faces, bed of the arch and top are filled.
@@ -262,13 +267,13 @@ export function buildWard(site) {
     tower(-6.2,-4.8,1.65,-1,8.8,3.1);tower(6.6,-3.9,1.77,-1,8.1,0);curtain(-6.2,-4.8,6.6,-3.9,-1,4.8);
   }
   b.bake(lights,.42);
-  // Transform into castle coordinates before baking, so all wards share the same last light.
+  // Transform into castle coordinates before baking, so all wards share the same moon as the sky and the playable castle.
   const c=Math.cos(site.yaw),s=Math.sin(site.yaw),k=site.scale;
   for(let i=0;i<b.n*3;i+=3){const x=b.pos[i],z=b.pos[i+2],nx=b.nor[i],nz=b.nor[i+2];
     b.pos[i]=site.x+k*(c*x+s*z);b.pos[i+1]=site.y+k*b.pos[i+1];b.pos[i+2]=site.z+k*(c*z-s*x);
     b.nor[i]=c*nx+s*nz;b.nor[i+2]=c*nz-s*nx;
   }
-  bakeDirection(b,LAST_LIGHT,256,(i,v)=>b.aux[i*4+1]=Math.round(255*v));
+  bakeDirection(b,MOON_SKY_DIR,256,(i,v)=>b.aux[i*4+1]=Math.round(255*v));
   bakeDirection(b,unit([-.29,.93,.21]),128,(i,v)=>b.aux[i*4]=Math.round(255*(.34+.66*v)));
   return b;
 }

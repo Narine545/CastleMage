@@ -1,4 +1,4 @@
-import { buildChancelRoof, buildCiborium } from './castle/chancel.js';
+import { buildCiborium } from './castle/chancel.js';
 import { ARCH } from '../config.js';
 import { naveVaultY, pointedArchY, samplePointedArch, wallFrame } from '../utils/archMath.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
@@ -102,7 +102,7 @@ function buildVaultBoss(b, x, y, z, scale = 1.0) {
  * Deep-splayed Gothic pointed-arch stained-glass window bay in a parametric wall frame!
  * Features: 1.5m masonry walls, angled embrasure reveals, triple-order molded archivolts,
  * engaged jamb colonnettes, mathematically inscribed circular rose oculus (zero overlap!),
- * pointed lancet sub-arches, carved dado frieze, optional window seat, exterior buttresses,
+ * pointed lancet sub-arches, carved dado frieze, optional window seat,
  * and returns a descriptor for volumetric moonlight shafts.
  */
 function buildGothicWindowBay(b, frame, {
@@ -367,15 +367,7 @@ function buildGothicWindowBay(b, frame, {
     inN, [[0, 0], [1, 0], [1, 1], [0, 1]]
   );
 
-  // 7. Exterior buttress piers flanking window + low exterior parapet stone ledge for realism
-  for (const side of [-1, 1]) {
-    const bp = frame.at(side * halfLen, 4.5, T + 0.72);
-    const rotY = Math.atan2(rt[0], rt[2]) - Math.PI / 2;
-    b.ashlar.setTint(0.55, 0.62, 0.78);
-    b.ashlar.addBox(bp[0], bp[1], bp[2], 0.95, 10.6, 1.55, rotY, 2.8, 0.05);
-    b.ashlar.resetTint();
-  }
-
+  // The exterior skin and the grounded buttresses belong to the keep in buildCorridor.
   return {
     frame,
     winHalfW: gHalfW,
@@ -892,7 +884,6 @@ export function buildHall(b, colliders) {
   b.dressed.addSweptTube([[0, ARCH.VAULT_APEX_Y - 0.06, ARCH.NORTH_Z], [hub[0], hub[1] - 0.06, hub[2]]], 0.11, { profile2D: ribProfTier, refUp: [0, 1, 0] });
   buildVaultBoss(b, hub[0], hub[1], hub[2], 1.45);
 
-  buildChancelRoof(b);
   buildCiborium(b,colliders);
 
   // ---------------------------------------------------------------------------

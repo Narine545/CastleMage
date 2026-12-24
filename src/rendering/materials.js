@@ -8,8 +8,6 @@ import { Vector2, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { MOON_DIR, MOON_SKY_DIR } from '../config.js';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
 import { buildLightGrid, encodeWorldLights } from './lightGrid.js';
-import { createWatchSky } from './watchSky.js';
-import { LAST_LIGHT } from '../world/exteriorState.js';
 import { createCastleTiles } from './castleTiles.js';
 import { registerShaders } from './shaders.js';
 import {
@@ -51,17 +49,18 @@ function loadTex(scene, url, { repeat = true, bilinear = false, hasAlpha = false
 export function createMaterialLibrary(scene) {
   registerShaders();
 
-  // Shared, mipmapped quarry surfaces. Only figurative and location-specific art comes over the wire.
+  // Keep the technical damp stone, fractured rock and distant slate in memory.
+  // Close to the player use the original, location-specific masonry with mipmaps.
   const quarry = createCastleTiles(scene);
   const tex = {
-    ashlar: quarry.ashlar,
-    dressed: quarry.dressed,
+    ashlar: loadTex(scene, './textures/stone_ashlar.avif'),
+    dressed: loadTex(scene, './textures/stone_dressed.avif'),
     frieze: loadTex(scene, './textures/stone_frieze.avif'),
-    vault: quarry.vault,
-    vaultPlain: quarry.dressed,
+    vault: loadTex(scene, './textures/stone_vault.avif'),
+    vaultPlain: loadTex(scene, './textures/stone_vault_plain.avif'),
     soot: loadTex(scene, './textures/stone_soot.avif'),
-    floor: quarry.paving,
-    floorPolish: quarry.polish,
+    floor: loadTex(scene, './textures/stone_floor.avif'),
+    floorPolish: loadTex(scene, './textures/stone_floor_polish.avif'),
     wood: loadTex(scene, './textures/wood_oak.avif'),
     bookshelf: loadTex(scene, './textures/bookshelf.avif'),
     rug: loadTex(scene, './textures/rug.avif', { repeat: false }),
@@ -73,7 +72,7 @@ export function createMaterialLibrary(scene) {
     painting: loadTex(scene, './textures/painting_spire.avif', { repeat: false, bilinear: true }),
     // Unique textures for Hall 2: Moondew Conservatory (Оранжерея Лунной Росы)
     consStone: loadTex(scene, './textures/cons_stone_moss.avif'),
-    consCobble: quarry.cobble,
+    consCobble: loadTex(scene, './textures/cons_cobble.avif'),
     consMosaic: loadTex(scene, './textures/cons_mosaic.avif'),
     consVerdigris: loadTex(scene, './textures/cons_verdigris.avif'),
     consVerdigrisPanel: loadTex(scene, './textures/cons_verdigris_panel.avif', { repeat: false }),
@@ -87,14 +86,14 @@ export function createMaterialLibrary(scene) {
     consGlass: createConservatoryGlassTexture(scene),
     consLilyPad: createLilyPadTexture(scene),
     // Unique textures for the Grand East-West Connecting Corridor (Галерея Сводов)
-    corrStone: quarry.ashlar,
-    corrFloor: quarry.paving,
+    corrStone: loadTex(scene, './textures/corr_stone.avif'),
+    corrFloor: loadTex(scene, './textures/corr_floor.avif'),
     corrRug: loadTex(scene, './textures/corr_rug.avif', { repeat: true }),
     corrPainting1: loadTex(scene, './textures/corr_painting_1.avif', { repeat: false, bilinear: true }),
     corrPainting2: loadTex(scene, './textures/corr_painting_2.avif', { repeat: false, bilinear: true }),
     // Unique textures for the East Wing: Gothic Viaduct & Eclipse Observatory Tower (Башня Затмений)
-    viaductCobble: quarry.cobble,
-    obsStone: quarry.ashlar,
+    viaductCobble: loadTex(scene, './textures/viaduct_cobble.avif'),
+    obsStone: loadTex(scene, './textures/obs_stone.avif'),
     obsFloor: loadTex(scene, './textures/obs_floor.avif', { repeat: false }),
     obsDome: loadTex(scene, './textures/obs_dome.avif'),
     obsCopper: loadTex(scene, './textures/obs_copper.avif'),
@@ -131,16 +130,16 @@ export function createMaterialLibrary(scene) {
     cwIron: loadTex(scene, './textures/cw_mechanism.avif'),
     cwBronze: loadTex(scene, './textures/cw_fittings.avif'),
     cwBallast: loadTex(scene, './textures/cw_rubble_blocks.avif'),
-    ghStone: quarry.dark,
-    ghFloor: quarry.paving,
+    ghStone: loadTex(scene, './textures/gh_stone.avif'),
+    ghFloor: loadTex(scene, './textures/gh_floor.avif'),
     ghTimber: loadTex(scene, './textures/gh_timber.avif'),
     ghCarpet: loadTex(scene, './textures/gh_carpet.avif', { repeat: true }),
     ghBanner: loadTex(scene, './textures/gh_banner.avif', { repeat: false, bilinear: true }),
     ghGlass: loadTex(scene, './textures/gh_glass.avif', { repeat: true }),
-    ghCryptStone: quarry.damp,
-    ghRoofSlate: quarry.slate,
+    ghCryptStone: loadTex(scene, './textures/gh_crypt_stone.avif'),
+    ghRoofSlate: loadTex(scene, './textures/gh_roof_slate.avif'),
     // Unique textures for the Open-Air Cloister (Открытый Клуатр — strictly stone, iron, weathered oak & muted foliage)
-    cloisterStone: quarry.damp,
+    cloisterStone: loadTex(scene, './textures/cloister_stone.avif'),
     cloisterNightflowers: loadTex(scene, './textures/cloister_nightflowers.avif', { repeat: false }),
     cloisterLilac: loadTex(scene, './textures/cloister_lilac.avif', { repeat: false }),
     cloisterFern: loadTex(scene, './textures/cloister_fern.avif', { repeat: false }),
@@ -160,7 +159,7 @@ export function createMaterialLibrary(scene) {
     cloisterPortal: loadTex(scene, './textures/cloister_portal_trim.avif'),
     cloisterRope: loadTex(scene, './textures/cloister_well_rope.avif'),
     cloisterCarved: loadTex(scene, './textures/cloister_carved.avif'),
-    cloisterFlagstone: quarry.paving,
+    cloisterFlagstone: loadTex(scene, './textures/cloister_flagstone.avif'),
     cloisterGravel: loadTex(scene, './textures/cloister_gravel.avif'),
     cloisterMoss: loadTex(scene, './textures/cloister_moss.avif'),
     cloisterSlate: loadTex(scene, './textures/cloister_slate.avif'),
@@ -173,7 +172,6 @@ export function createMaterialLibrary(scene) {
     cloisterEpitaph: loadTex(scene, './textures/cloister_epitaph.avif', { repeat: false }),
     cloisterLedger: loadTex(scene, './textures/cloister_ledger.avif', { repeat: false }),
     skylineCrag: quarry.crag,
-    skylineStone: quarry.ashlar,
     skylineSlate: quarry.slate,
     necroCeramic: loadTex(scene, './textures/necro_votive_ceramic.avif'),
     necroStone: loadTex(scene, './textures/necropolis_ashlar.avif'),
@@ -311,22 +309,19 @@ export function createMaterialLibrary(scene) {
   mirrorClipMats.push(floorMat);
 
   // Sky dome shader
-  const cloudRelief=createWatchSky(scene);
   const skyMat = new ShaderMaterial('mat_sky', scene, { vertex: 'skyDome', fragment: 'skyDome' }, {
-    attributes: ['position'], samplers:['uCloudRelief'],
+    attributes: ['position'],
     uniforms: ['world', 'viewProjection', 'uTime', 'uMoonSkyDir', 'uClipY', 'uCameraPos'],
   });
-  skyMat.setTexture('uCloudRelief',cloudRelief);
   skyMat.setVector3('uMoonSkyDir', moonSkyDir);
   skyMat.setFloat('uClipY', 0.0);
   skyMat.backFaceCulling = false;
   skyMat.disableDepthWrite = true;
   const starsMat = new ShaderMaterial('mat_stars', scene, { vertex: 'skyStars', fragment: 'skyStars' }, {
-    attributes: ['position','uv','color'], samplers:['uCloudRelief'],
+    attributes: ['position','uv','color'],
     uniforms: ['world','viewProjection','uTime','uMoonSkyDir','uClipY','uCameraPos'],
     needAlphaBlending: true,
   });
-  starsMat.setTexture('uCloudRelief',cloudRelief);
   starsMat.setVector3('uMoonSkyDir',moonSkyDir);
   starsMat.backFaceCulling=false;
   starsMat.disableDepthWrite=true;
@@ -339,11 +334,10 @@ export function createMaterialLibrary(scene) {
     const m = new ShaderMaterial(name, scene, { vertex: 'stainedGlass', fragment: 'stainedGlass' }, {
       attributes: ['position', 'normal', 'uv'],
       uniforms: ['world', 'viewProjection', 'uCameraPos', 'uMoonSkyDir', 'uTime', 'uIsRose','uChancel', 'uClipY'],
-      samplers: ['uDiffuseTex','uCloudRelief'],
+      samplers: ['uDiffuseTex'],
       needAlphaBlending: transparent,
     });
     m.setTexture('uDiffuseTex', glassTex);
-    m.setTexture('uCloudRelief',cloudRelief);
     m.setFloat('uChancel', +(name==='mat_glass' || name==='mat_glassRose'));
     m.setVector3('uMoonSkyDir', moonSkyDir);
     m.setFloat('uIsRose', isRose ? 1.0 : 0.0);
@@ -445,7 +439,7 @@ export function createMaterialLibrary(scene) {
     const m = new ShaderMaterial(name, scene, { vertex:shader, fragment:shader }, {
       attributes, samplers, uniforms:['world','viewProjection','uClipY','uCameraPos','uTime','uTextured','uKey'],
     });
-    m.setVector3('uKey',new Vector3(...LAST_LIGHT)); m.setFloat('uClipY',0); m.backFaceCulling=false;
+    m.setVector3('uKey',moonSkyDir); m.setFloat('uClipY',0); m.backFaceCulling=false;
     return m;
   }
   const attrs=['position','normal','color','uv'];
@@ -453,7 +447,7 @@ export function createMaterialLibrary(scene) {
   const silMat=horizonMat('mat_birds','silhouette',['uSurface'],attrs);
   for(const [m,surface] of [[ridgeMat,1],[silMat,0]]){m.setTexture('uSurface',quarry.crag);m.setFloat('uTextured',surface);}
   const wardMat=horizonMat('mat_upperWard','highWard',['uStone','uSlate','uCliff'],[...attrs,'aux']);
-  wardMat.setTexture('uStone',quarry.ashlar);wardMat.setTexture('uSlate',quarry.slate);wardMat.setTexture('uCliff',quarry.crag);
+  wardMat.setTexture('uStone',tex.obsStone);wardMat.setTexture('uSlate',quarry.slate);wardMat.setTexture('uCliff',quarry.crag);
   const skylineMats=[ridgeMat,silMat,wardMat];
 
   const mats = {
@@ -832,7 +826,7 @@ export function createMaterialLibrary(scene) {
     tex.cloisterStone, tex.cloisterPortal, tex.cloisterRope, tex.cloisterCarved, tex.cloisterFlagstone, tex.cloisterGravel,
     tex.cloisterMoss, tex.cloisterBark, tex.cloisterYew, tex.cloisterSlate, tex.cloisterTimber, tex.cloisterIron,
     tex.cloisterEpitaph, tex.cloisterLedger,
-    tex.skylineCrag,tex.skylineStone,tex.skylineSlate,tex.necroCeramic,
+    tex.skylineCrag,tex.skylineSlate,tex.necroCeramic,
     tex.necroStone, tex.necroSlate, tex.necroPortal, tex.necroCopper, tex.necroFrieze, tex.necroRelief, tex.necroRoots, tex.necroVotive, tex.necroBell, tex.bellOak,
     tex.necroBanner, tex.necroBannerTall, tex.necroOculus, tex.necroMonumentStone, tex.necroCarvedLimestone, tex.necroWroughtIron, tex.necroPortalFrame, tex.necroPortalGlyphs, tex.necroEpitaph, tex.necroLedger, tex.necroBark, tex.necroGraveMoss, tex.necroVerdigrisUrn,
     tex.necroNightFlowers, tex.necroFern, tex.necroWitheredShrub, tex.necroDeadIvy,

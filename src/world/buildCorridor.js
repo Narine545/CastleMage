@@ -695,7 +695,8 @@ export function buildCorridor(b, colliders, candleSpots, lanternAnchors) {
   const keepZ = ARCH.SOUTH_Z - 0.10; // -8.20 m
   const keepEave = 9.40;
   const keepParapet = 10.15;
-  const keepApex = 14.30;
+  const keepApex = 15.20;
+  const keepSlate = b.chancelSlate;
   const uvExt = 2.6;
 
   // Exact mitered outer corners of the 3-sided polygonal North apse offset outward by WALL_THICK = 1.50 m
@@ -790,8 +791,8 @@ export function buildCorridor(b, colliders, candleSpots, lanternAnchors) {
     }
   }
   // Steep double-pitched dark patinated copper/slate nave roof with proper tiled UVs & copper ridge crest!
-  roofMat.addQuad([-keepX, keepEave, keepZ], [-keepX, keepEave, keepN], [0, keepApex, keepN], [0, keepApex, keepZ], [-0.62, 0.78, 0], [[0, 0], [6.5, 0], [6.5, 3.4], [0, 3.4]]);
-  roofMat.addQuad([keepX, keepEave, keepN], [keepX, keepEave, keepZ], [0, keepApex, keepZ], [0, keepApex, keepN], [0.62, 0.78, 0], [[0, 0], [6.5, 0], [6.5, 3.4], [0, 3.4]]);
+  keepSlate.addQuad([-keepX, keepEave, keepZ], [-keepX, keepEave, keepN], [0, keepApex, keepN], [0, keepApex, keepZ], [-0.62, 0.78, 0], [[0, 0], [6.5, 0], [6.5, 3.4], [0, 3.4]]);
+  keepSlate.addQuad([keepX, keepEave, keepN], [keepX, keepEave, keepZ], [0, keepApex, keepZ], [0, keepApex, keepN], [0.62, 0.78, 0], [[0, 0], [6.5, 0], [6.5, 3.4], [0, 3.4]]);
   b.brass.addStrut([0, keepApex + 0.06, keepZ], [0, keepApex + 0.06, keepN], 0.055, 0.055, 8);
 
   // 3-sided polygonal North apse exterior walls (respecting all 3 starry apse windows!) + steep faceted apse roof!
@@ -830,7 +831,7 @@ export function buildCorridor(b, colliders, candleSpots, lanternAnchors) {
     b.dressed.addBox((ox0 + ox1) * 0.5 + n[0] * 0.08, keepEave + 0.04, (oz0 + oz1) * 0.5 + n[1] * 0.08, extL + 0.16, 0.24, 0.32, ayaw, 2.0, 0.02);
     b.dressed.addBox((ox0 + ox1) * 0.5, keepParapet + 0.06, (oz0 + oz1) * 0.5, extL + 0.16, 0.14, 0.42, ayaw, 2.0, 0.02);
     // Faceted steep copper/slate apse roof slope closing seamlessly into the nave roof peak
-    roofMat.addTri([ox0, keepEave, oz0], [ox1, keepEave, oz1], apseApex, [n[0] * 0.72, 0.69, n[1] * 0.72], [[0, 0], [extL / 2.2, 0], [extL / 4.4, 2.8]]);
+    keepSlate.addTri([ox0, keepEave, oz0], [ox1, keepEave, oz1], apseApex, [n[0] * 0.72, 0.69, n[1] * 0.72], [[0, 0], [extL / 2.2, 0], [extL / 4.4, 2.8]]);
   }
   // Helper: grounded stepped cathedral buttress with pointed Gothic pinnacle & brass finial!
   const addKeepButtress = (bx, bz, nx, nz) => {

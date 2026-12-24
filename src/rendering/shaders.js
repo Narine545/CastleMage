@@ -1,8 +1,8 @@
+import { SKY_CLOUD_GLSL, NIGHT_AIR } from './nightSky.js';
 import { GROTTO as G } from '../world/grottoState.js';
 import { PLANTER_BEDS as PB, CONS_FOUNTAIN as CF, CONS_TREE_BED as CT, CONS_BENCH as CB, CONS_FLOOR_POTS as CP, CONS_POT_FOOT_RATIO as PR, CONS_LANTERN_POSTS as LP } from '../world/conservatoryPlanters.js';
 import { CLOISTER as C } from '../world/cloisterState.js';
 import { NECROPOLIS as NEC, NECROPOLIS_RECTS as NR, NECROPOLIS_CRYPT_BAYS } from '../world/necropolisState.js';
-import { WATCH_CLOUDS } from './watchSky.js';
 import { WARD_VERTEX, wardFragment } from './wardShaders.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
 
@@ -27,36 +27,10 @@ vec4 abyssMist(vec3 eye, vec3 ray, float depth, float time) {
   float opaque=1.0-(1.0-layer*.96)*(1.0-deep);
   float rind=bankNoise(p*.26+vec2(a,b)*2.+wind*.32);
   float fold=smoothstep(.08,.81,a*.59+b*.33+rind*.08);
-  vec3 ink=mix(vec3(.038,.054,.104),vec3(.229,.238,.317),fold);
-  ink+=vec3(.094,.060,.045)*smoothstep(.45,.71,fold)*(1.-smoothstep(.71,.88,fold));
+  vec3 ink=mix(vec3(.036,.045,.072),vec3(.105,.129,.177),fold);
   return vec4(ink,opaque);
 }
 `;
-
-const SKY_CLOUD_GLSL = `
-    float skyHash(vec2 p) {
-      p=fract(p*vec2(234.34,435.345));p+=dot(p,p+34.23);return fract(p.x*p.y);
-    }
-    float skyNoise(vec2 p) {
-      vec2 i=floor(p), f=fract(p);f=f*f*(3.0-2.0*f);
-      return mix(mix(skyHash(i),skyHash(i+vec2(1.,0.)),f.x),
-                 mix(skyHash(i+vec2(0.,1.)),skyHash(i+1.),f.x),f.y);
-    }
-    float skyFbm(vec2 p) {
-      float v=0., a=.54;
-      for(int i=0;i<4;i++) {v+=a*skyNoise(p);p=mat2(1.61,1.22,-1.22,1.61)*p+vec2(15.1,23.7);a*=.49;}
-      return v;
-    }
-    float cloudField(vec2 p,float time) {
-      vec2 wind=vec2(time*.006,-time*.0026);
-      float low=skyFbm(p*3.9+wind);
-      float high=skyNoise(p*8.6+vec2(6.2,19.5)-wind*.63);
-      return smoothstep(.44,.74,low*.87+high*.13);
-    }
-    float nightCloud(vec3 d,float time) {
-      return cloudField(d.xz/max(.28,d.y+.41),time)*smoothstep(0.,.16,d.y);
-    }
-  `;
 
 // Shared lighting & atmosphere block (GLSL ES 1.00 compatible)
 const WORLD_LIGHTING_GLSL = `
@@ -903,39 +877,26 @@ export function registerShaders() {
     uniform float uClipY;
     varying vec3 vDir;
     ${SKY_CLOUD_GLSL}
-    ${WATCH_CLOUDS}
+    ${NIGHT_AIR}
     ${ABYSS_GLSL}
     void main() {
       vec3 d=normalize(vDir);
       if(uClipY>.5 && d.y<-.02) discard;
       float height=max(d.y,0.);
-      float west=.5+.5*dot(d.xz,normalize(vec2(.60,-.80)));
-      vec3 horizon=mix(vec3(.28,.195,.303),vec3(.54,.29,.24),west*west);
-      vec3 zenith=vec3(.026,.058,.118);
-      vec3 col=mix(mix(horizon,vec3(.106,.143,.232),smoothstep(.00,.22,height)),zenith,smoothstep(.10,.78,height));
-      col=mix(vec3(.018,.031,.060),col,smoothstep(-.28,.018,d.y));
+      vec3 moon=normalize(uMoonSkyDir);
+      vec3 col=nightAir(d,moon);
       // A great-circle dust band: stationary relative to the moon and sky,
       // with no azimuth wrap and no pole compression.
       vec3 axis=normalize(vec3(.29,.65,-.70));
       float plane=dot(d,axis);
       vec2 g=vec2(dot(d,vec3(.89,.12,.47)),dot(d,vec3(.35,-.75,-.55)));
       float dust=skyFbm(g*8.7+vec2(17.,-19.));
-      float ribbon=exp(-pow((plane+(dust-.5)*.09)*6.6,2.));
-      float split=1.-.53*exp(-pow((plane+(dust-.41)*.13)*22.,2.));
-      col+=vec3(.071,.155,.205)*ribbon*split*(.37+.76*dust)*smoothstep(.01,.19,height);
-      // A narrow turquoise veil runs behind the eastern needle, not across every view.
+      float band=(plane+(dust-.5)*.085)*6.6,rift=(plane+(dust-.4)*.12)*22.;
+      col+=vec3(.032,.044,.078)*exp(-band*band)*(1.-.53*exp(-rift*rift))*(.37+.76*dust)*smoothstep(.04,.36,height);
       vec3 beacon=normalize(vec3(.47,.392,.81));
-      vec3 east=normalize(cross(vec3(0.,1.,0.),beacon)); vec3 north=cross(beacon,east);
-      vec2 arc=vec2(dot(d,east),dot(d,north));float cloudDust=skyFbm(arc*14.+vec2(8.,19.));
-      vec2 band=arc*vec2(4.9,2.3)+vec2((cloudDust-.5)*.95,0.);
-      float veil=exp(-dot(band,band)*2.)*smoothstep(.60,.94,dot(d,beacon));
-      col+=vec3(.030,.172,.202)*veil*smoothstep(.30,.72,cloudDust)*smoothstep(.03,.28,height);
-      float aa=max(.0007,fwidth(arc.x));
-      float crossLight=exp(-abs(arc.x)/(aa+.0007)-abs(arc.y)*68.)+exp(-abs(arc.y)/(aa+.00055)-abs(arc.x)*100.);
-      col+=vec3(.65,.68,.67)*(.64*crossLight+exp(-length(arc)*180.)*.77)*smoothstep(.93,.99,dot(d,beacon));
-      vec3 moon=normalize(uMoonSkyDir);
+      float starDist=length(d-beacon);
+      col+=vec3(.53,.57,.68)*exp(-starDist*360.);
       float dist=length(d-moon);
-      col+=vec3(.35,.47,.66)*(exp(-dist*12.)*.32+exp(-dist*3.1)*.075);
       float radius=.054;
       float edge=max(fwidth(dist)*.67,.00055);
       float disc=1.-smoothstep(radius-edge,radius+edge,dist);
@@ -945,12 +906,12 @@ export function registerShaders() {
         vec2 p=vec2(dot(d,right),dot(d,up))/radius;
         float mare=skyFbm(p*2.25+vec2(2.7,-4.6));
         float micro=skyNoise(p*16.+2.1);
-        vec3 rock=mix(vec3(.48,.41,.56),vec3(.99,.85,.68),smoothstep(.23,.70,mare));
+        vec3 rock=mix(vec3(.53,.61,.74),vec3(.99,.96,.87),smoothstep(.23,.70,mare));
         col=mix(col,rock*(.92+.26*micro)*(1.06-.19*dot(p,p)),disc);
       }
       // A small banded planet, modelled on the ray rather than painted into a
       // cloud texture. Curvature bends the ruby bands towards the terminator.
-      vec3 planet=normalize(vec3(.274,.525,.804));float pr=.026,pd=length(d-planet);
+      vec3 planet=normalize(vec3(.274,.525,.804));float pr=.019,pd=length(d-planet);
       if(pd<pr+edge){
         vec3 ex=normalize(cross(vec3(0.,1.,0.),planet)),ey=cross(planet,ex);
         vec2 p=vec2(dot(d,ex),dot(d,ey))/pr;
@@ -977,12 +938,9 @@ export function registerShaders() {
         float streak=exp(-off*off/.000007)*(1.-smoothstep(0.,.067,tail));
         col+=vec3(.69,.82,1.)*streak*sin(age/.92*3.14159)*smoothstep(.84,.99,dot(d,origin));
       }
-      vec4 relief=cloudChart(d,uCameraPos,uTime);float cover=relief.a;
-      vec3 stone=relief.rgb/max(cover,.001);
-      vec3 shadow=mix(vec3(.110,.096,.207),vec3(.237,.232,.381),stone.g);
-      vec3 nightBank=shadow+stone.r*vec3(.365,.223,.238)+stone.b*vec3(.37,.233,.145);
-      nightBank=mix(horizon*.86,nightBank,smoothstep(-.04,.19,d.y)*.80+.20);
-      col=mix(col,nightBank,cover);
+      float vapor=nightCloud(d,uCameraPos,uTime);
+      // A veil absorbs stars. The only silver in it is scattered moonlight.
+      col=cloudVeil(col,vapor,dist);
       if(d.y<-.025) {
         vec4 abyss=abyssMist(uCameraPos,d,210.,uTime);
         col=mix(col,abyss.rgb,abyss.a);
@@ -1013,15 +971,15 @@ export function registerShaders() {
     varying vec2 vUV;
     varying vec3 vDir;
     varying vec3 vColor;
-    ${WATCH_CLOUDS}
+    ${SKY_CLOUD_GLSL}
     void main(){
       vec3 d=normalize(vDir);
       if(uClipY>.5&&d.y<-.02)discard;
       float rr=length(vUV*2.-1.);
       if(rr>=1.)discard;
       float m=length(d-normalize(uMoonSkyDir));
-      float absorb=(1.-cloudChart(d,uCameraPos,uTime).a)*smoothstep(.054,.24,m)*smoothstep(.015,.18,d.y);
-      absorb*=smoothstep(.025,.030,length(d-normalize(vec3(.274,.525,.804))));
+      float absorb=(1.-nightCloud(d,uCameraPos,uTime))*smoothstep(.054,.24,m)*smoothstep(.015,.18,d.y);
+      absorb*=smoothstep(.019,.023,length(d-normalize(vec3(.274,.525,.804))));
       float phase=dot(floor(d*400.+.5),vec3(.96,1.55,2.23));
       float twinkle=.78+.22*sin(phase+uTime*(1.1+.95*fract(phase*.71)));
       float core=exp(-rr*rr*4.4)*(1.-smoothstep(.65,1.,rr));
@@ -1059,7 +1017,7 @@ export function registerShaders() {
     uniform vec3 uMoonSkyDir;
     uniform float uTime;
     uniform float uIsRose,uChancel;
-    ${WATCH_CLOUDS}
+    ${SKY_CLOUD_GLSL}
     uniform float uClipY;
     varying vec3 vWorldPos;
     varying vec2 vUV;
@@ -1184,7 +1142,7 @@ export function registerShaders() {
       // The apse and nave keep the painted highlights of the old grisaille,
       // but the surrounding cuts are ruby, lapis and honey rather than white.
       // Lead does not transmit the sky; nearby wings still cannot bleed through.
-      vec4 bank=cloudChart(viewDir,uCameraPos,uTime);
+      float vapor=nightCloud(viewDir,uCameraPos,uTime);
       if(uChancel>.5){
         vec2 panel=(uv-vec2(.5,.51))*vec2(1.,1.47);
         float r=length(panel),facet=floor((atan(panel.y,panel.x)+3.142)*1.91);
@@ -1207,8 +1165,7 @@ export function registerShaders() {
       vec3 nightSky = mix(vec3(0.055, 0.095, 0.20), vec3(0.015, 0.025, 0.065), pow(skyH, 0.72));
       float moonGlow = pow(max(dot(viewDir, normalize(uMoonSkyDir)), 1e-4), 10.0);
       nightSky += vec3(.30,.36,.53)*moonGlow*.70;
-      vec3 lanternSky=mix(vec3(.15,.133,.254),vec3(.60,.405,.37),clamp(bank.r+bank.b*.56,0.,1.));
-      nightSky=mix(nightSky,lanternSky,bank.a*.70);
+      nightSky=mix(nightSky,mix(vec3(.032,.045,.080),vec3(.22,.27,.36),moonGlow),vapor*.83);
       // Crisp twinkling star specks viewed through pale diamond panes (horizon-faded)
       vec2 sUv = vec2(atan(viewDir.z, viewDir.x + 1e-5) * 0.6366, asin(clamp(viewDir.y, -1.0, 1.0)) * 0.6366) * 28.0;
       vec2 sId = floor(sUv);
@@ -1219,7 +1176,7 @@ export function registerShaders() {
         float sd = length(sGv - sOff * 0.55);
         float tw = 0.58 + 0.42 * sin(uTime * (1.5 + fract(sh * 53.0) * 2.5) + sh * 90.0);
         float st = (1.0 - smoothstep(0.02, 0.18, sd)) * tw * smoothstep(-0.05, 0.18, viewDir.y);
-        nightSky += vec3(0.82, 0.88, 1.0) * st * 0.95;
+        nightSky += vec3(0.82, 0.88, 1.0) * st * (.95-.75*vapor);
       }
 
       // Pale clear panes show more starlit indigo sky; saturated jewel panes stay richly tinted.
@@ -1595,19 +1552,20 @@ export function registerShaders() {
   Effect.ShadersStore.silhouetteFragmentShader = `
     precision highp float;uniform vec3 uCameraPos,uKey;uniform sampler2D uSurface;uniform float uTextured,uClipY,uTime;
     varying vec3 vP,vN,vTint;varying vec2 vUV;
+    ${NIGHT_AIR}
+    ${SKY_CLOUD_GLSL}
     ${ABYSS_GLSL}
     void main(){
       if(uClipY>.5 && vP.y<-.02)discard;
       if(uTextured<.5){gl_FragColor=vec4(.024,.022,.041,1.);return;}
-      vec3 n=normalize(vN);float distanceToEye=length(uCameraPos-vP);
-      float stone=dot(texture2D(uSurface,vUV).rgb,vec3(.28,.51,.21));
-      float high=smoothstep(2.,32.,vP.y),sun=max(0.,dot(n,uKey));
-      vec3 facet=normalize(cross(dFdx(vP),dFdy(vP)));if(dot(facet,n)<0.)facet=-facet;
-      n=normalize(n+facet*.85);
-      sun=smoothstep(-.07,.8,dot(n,normalize(vec3(.86,.48,-.28))));
-      vec3 blue=mix(vec3(.038,.048,.097),vec3(.083,.094,.155),n.y*.5+.5);
-      vec3 col=(blue+vec3(.55,.186,.108)*sun*(.14+.86*high))*(.20+stone*2.02)*vTint*2.;
-      col=mix(col,vec3(.161,.123,.213),smoothstep(85.,210.,distanceToEye)*.36);
+      vec3 ray=vP-uCameraPos, n=normalize(vN);
+      float vein=texture2D(uSurface,vUV).g, moon=max(dot(n,uKey),0.);
+      // At these distances the land is seen through air, not by its local colour.
+      float visibility=.57*exp(-length(ray)*.0085);
+      vec3 rock=vec3(.023,.030,.050)+vec3(.018,.025,.039)*moon*(.65+vein);
+      vec3 d=normalize(ray);
+      vec3 haze=cloudVeil(nightAir(d,uKey),nightCloud(d,uCameraPos,uTime)*.85,length(d-uKey));
+      vec3 col=mix(haze,rock,visibility);
       if(vP.y< -7.35){vec3 ray=vP-uCameraPos;vec4 m=abyssMist(uCameraPos,normalize(ray),length(ray),uTime);col=mix(col,m.rgb,m.a);}
       gl_FragColor=vec4(col,1.);
     }

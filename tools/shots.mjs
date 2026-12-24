@@ -78,9 +78,14 @@ const VIEWPOINTS = [
   { slug: '48-cloister-yew-ledger', pos: [-15.80,1.65,-23.30], target: [-17.85,1.08,-24.55] },
   { slug: '07-cloister-epitaph', pos: [-18.6, 1.65, -22.2], target: [-21.42, 1.45, -22.2] },
   { slug: '08-viaduct', pos: [17.8, 1.65, -12.2], target: [30.0, 1.2, -12.2] },
-  { slug: '107-loggia', pos:[22.73,2.13,-7.28], target:[8.7,16.3,52.2] },
-  { slug: '108-eastern-needle', pos:[22.0,2.13,-5.95], target:[105,47,147] },
-  { slug: '109-ciborium', pos:[.39,1.65,4.35], target:[-.15,3.78,10.29], torch:true },
+  { slug: '107-loggia', pos:[22.64,2.13,-8.66], target:[6.48,17.66,71.06] },
+  { slug: '108-eastern-needle', pos:[22.4,2.13,-5.99], target:[105,44,147] },
+  { slug: '109-ciborium', pos:[.36,1.65,3.95], target:[-.1,3.69,10], torch:true },
+  { slug: '110-loggia-approach', pos:[22.49,1.65,-12.85], target:[22.35,2.82,-5.45] },
+  { slug: '111-loggia-parapet', pos:[22.4,2.13,-5.99], target:[4,14,72] },
+  { slug: '112-south-meridian', pos:[18.3,1.65,-13.47], target:[13.85,16.35,-49], torch:true },
+  { slug: '113-service-clearance', pos:[-13.53,8.33,-56.27], target:[-45,-6,-78], torch:true },
+  { slug: '114-loggia-corbel', pos:[29.65,-3.58,-1.0], target:[22.43,-1.56,-9.14] },
   { slug: '41-viaduct-moon-silhouettes', pos: [23.1, 1.65, -10.65], target: [25.1, 11.55, 24.0] },
   { slug: '37-viaduct-abyss', pos: [23.2, 1.65, -9.55], target: [19.5, -18, -3.0] },
   { slug: '09-observatory-armillary', pos: [36.0, 1.9, -12.2], target: [39.8, 2.1, -12.2] },
@@ -140,12 +145,17 @@ const VIEWPOINTS = [
 ];
 
 function parseArgs(argv) {
-  const args = { url: 'http://localhost:5173', out: 'shots', only: null, preset: 'psx360' };
+  const args = { url: 'http://localhost:5173', out: 'shots', only: null, preset: 'psx360', width:960, height:540 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--url') args.url = argv[++i];
     else if (a === '--out') args.out = argv[++i];
     else if (a === '--only') args.only = new Set(argv[++i].split(',').map((s) => s.trim()));
+    else if (a === '--viewport') {
+      const size=/^([1-9]\d{1,3})x([1-9]\d{1,3})$/.exec(argv[++i] ?? '');
+      if(!size) throw Error('--viewport must be WIDTHxHEIGHT (e.g. 900x722)');
+      args.width=Number(size[1]); args.height=Number(size[2]);
+    }
     else if (a === '--canvas') args.canvas = true;
     else if (a === '--preset') args.preset = argv[++i];
     else if (a === '--help' || a === '-h') { args.help = true; }
@@ -174,7 +184,7 @@ async function waitFrames(page, count) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log('Usage: node tools/shots.mjs [--url URL] [--out DIR] [--only slug1,slug2] [--canvas]');
+    console.log('Usage: node tools/shots.mjs [--url URL] [--out DIR] [--only slug1,slug2] [--preset crisp|psx360|psx1997] [--viewport WIDTHxHEIGHT] [--canvas]');
     return;
   }
 
@@ -227,7 +237,7 @@ async function main() {
     // Persistent profile reuses the ANGLE/SwiftShader shader cache and the HTTP
     // cache for the 60 textures between runs — much faster iteration.
     userDataDir: path.join(os.tmpdir(), 'castlemage-shots-profile'),
-    defaultViewport: { width: 960, height: 540, deviceScaleFactor: 1 },
+    defaultViewport: { width: args.width, height: args.height, deviceScaleFactor: 1 },
   });
 
   try {

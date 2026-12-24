@@ -3,6 +3,11 @@ import { LOCATIONS, LEVELS } from '../src/world/locationRegistry.js';
 import { buildHall } from '../src/world/buildHall.js';
 import { GeoBuilder } from '../src/utils/geoBuilder.js';
 
+import { SETBACK, roomGaps, verifyShell, planGap } from './scenery-clearance.mjs';
+import { WARDS, MOUNTAINS } from '../src/world/exteriorState.js';
+import { buildWard } from '../src/world/castle/upperWard.js';
+import { buildNeedle, buildRidge } from '../src/world/castle/mountains.js';
+
 const check = process.argv.includes('--check');
 function output(path, text) {
   const file = new URL(`../docs/${path}`, import.meta.url);
@@ -39,6 +44,12 @@ for (const [level,title] of Object.entries(LEVELS)) {
     const [a,b,c,d]=bounds(r.outline[0]);
     return `<g><title>${esc(`${i+1}. ${r.name} · Y ${r.floor.map(n).join('…')}`)}</title>${r.outline.map(p=>`<polygon points="${p.map(([x,z])=>`${n(x)},${n(-z)}`).join(' ')}" fill="${r.kind==='space'?'#6293ad':r.kind==='feature'?'#b392d8':'none'}" fill-opacity=".30" stroke="#afc7d9" stroke-width=".17"/>`).join('')}<text x="${n((a+b)/2)}" y="${n(r.id.startsWith('ridge-')?-d:-(c+d)/2)}">${i+1}</text></g>`;
   });
+  // The outside sheet is also a registration overlay across all castle levels.
+  if (level==='outside') {
+    const footprints=LOCATIONS.filter(r=>r.kind!=='scenery').flatMap(r=>r.outline.map(p=>
+      `<polygon points="${p.map(([x,z])=>`${n(x)},${n(-z)}`).join(' ')}"><title>${esc(r.name)}</title></polygon>`));
+    shapes.unshift(`<g fill="#659ab7" fill-opacity=".24" stroke="#659ab7" stroke-width=".35">${footprints.join('')}</g>`);
+  }
   const m=grid*1.4;
   output(`maps/${level}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(x0-m)} ${n(-z1-m)} ${n(x1-x0+2*m)} ${n(z1-z0+2*m)}" width="960" role="img">
 <title>${title}</title><rect x="${n(x0-m)}" y="${n(-z1-m)}" width="${n(x1-x0+2*m)}" height="${n(z1-z0+2*m)}" fill="#142131"/>
@@ -69,6 +80,28 @@ const pairs=[];
 const spaces=LOCATIONS.filter(r=>r.kind==='space');
 for (const [i,a] of spaces.entries()) for (const b of spaces.slice(i+1)) if (overlaps(a,b)) pairs.push(`- \`${a.id}\` ↔ \`${b.id}\``);
 
+// Every registered scenery volume must contain its real builder output, and
+// keep clear of spaces AND features, even on another sheet of the plan.
+const shells=new Map([
+  ...WARDS.map(w=>[w.id,()=>buildWard(w)]),
+  ...MOUNTAINS.map((_,i)=>[`ridge-${i+1}`,()=>buildRidge(i)]),
+  ['eastern-needle',buildNeedle],
+]);
+const sceneryRows=[];
+for (const r of LOCATIONS.filter(r=>r.kind==='scenery')) {
+  const emit=shells.get(r.id);
+  if(!emit) throw Error(`No geometry builder for ${r.id}`);
+  verifyShell(r,emit()); shells.delete(r.id);
+  const gaps=roomGaps(r,LOCATIONS), conflicts=gaps.filter(g=>g.gap<SETBACK);
+  for (const g of conflicts) {
+    console.error(`Scenery clearance: ${r.id} ↔ ${g.room}: ${n(g.gap)} m (need ${SETBACK} m)`);
+    process.exitCode=1;
+  }
+  const nearest=gaps[0];
+  sceneryRows.push(`| \`${r.id}\` | ${nearest?'\`'+nearest.room+'\`':'—'} | ${nearest?n(nearest.gap):'—'} | ${conflicts.map(g=>g.room).join(', ')||'—'} |`);
+}
+if (shells.size) throw Error(`Unregistered scenery: ${[...shells.keys()]}`);
+
 // Use the actual glazing dimensions returned by the geometry builder. Scan a
 // conservative prism outwards, not a ray through the centre of the window alone.
 const builder = new Proxy({}, {get:(target,key)=>target[key]??=new GeoBuilder(String(key))});
@@ -76,7 +109,12 @@ const {windows}=buildHall(builder,[]);
 const apertures=windows.map(({center,inward,right,winHalfW,sillY,topY},i)=>{
   const [x,,z]=center;
   const poly=[...[-1,1].flatMap(s=>[.8,12].map(d=>[x+s*right[0]*winHalfW-inward[0]*d,z+s*right[2]*winHalfW-inward[2]*d]))];
-  const candidates=LOCATIONS.filter(r=>!['apse','nave','mezzanine'].includes(r.id)&&!r.id.startsWith('ridge-')&&overlaps({outline:[poly],floor:[sillY,sillY],top:topY},r));
+  const candidates=LOCATIONS.filter(r=>!['apse','nave','mezzanine'].includes(r.id)&&(r.kind==='scenery' ? (r.floor[0]<=topY && sillY<=r.top && planGap(r.radial,poly)<=0) : overlaps({outline:[poly],floor:[sillY,sillY],top:topY},r)));
+  const obstructions=candidates.filter(r=>r.kind==='scenery');
+  if(obstructions.length) {
+    console.error(`Scenery inside window ${i+1} clearance: ${obstructions.map(r=>r.id).join(', ')}`);
+    process.exitCode=1;
+  }
   return `| ${i+1} | ${n(x)}, ${n(z)} | ${n(sillY)}…${n(topY)} | ${candidates.map(r=>'`'+r.id+'`').join(', ')||'—'} |`;
 });
-output('maps/REVIEW.md', `# Проверка пространственных конфликтов\n\nСгенерировано: \`npm run world:map\`. Это список кандидатов, не вердикт: пересекаются габариты компонентов по X/Z и диапазоны Y (допуск 2 см). Плоские открытые площадки, декорации и вложенные элементы исключены из проверки пар, но видны на планах. Наклонные полы и своды проверяйте по мешам.\n\n## Помещения\n\n${pairs.join('\n')||'Нет кандидатов.'}\n\n## Окна нефа и апсиды\n\nГабарит зоны от 0,8 до 12 м наружу от центра остекления. Проверка не моделирует толщину стен, грунт и форму арки. Другие окна и крыши пока требуют ручного разреза.\n\n| № | X, Z | Y | Кандидаты |\n|---:|---:|---:|---|\n${apertures.join('\n')}\n`);
+output('maps/REVIEW.md', `# Проверка пространственных конфликтов\n\nСгенерировано: \`npm run world:map\`. Для пар помещений это список кандидатов: пересекаются габариты компонентов по X/Z и диапазоны Y (допуск 2 см). Для внешнего окружения ниже действует отдельный обязательный допуск. Наклонные полы и своды проверяйте по мешам.\n\n## Помещения\n\n${pairs.join('\n')||'Нет кандидатов.'}\n\n## Скалы, замки и горы: обязательный отступ\n\nСначала проверены вершины реальных мешей и пустота внутри горных колец. Затем полный цилиндр замка со скалой (либо кольцо гор) проверен против габарита **каждой** части помещений и вложенных элементов всех этажей. Минимум ${SETBACK} м, включая запас по Y; открытое пространство защищено от пола вверх. Зазор ниже — по X/Z при пересечении диапазонов высот с запасом. Несоблюдение завершает команды карты и тестов с ошибкой.\n\n| Окружение | Ближайший контур | Зазор, м | Нарушения |\n|---|---|---:|---|\n${sceneryRows.join('\n')}\n\n## Окна нефа и апсиды\n\nГабарит зоны от 0,8 до 12 м наружу от центра остекления. Проверка не моделирует толщину стен, грунт и форму арки. Другие окна и крыши пока требуют ручного разреза.\n\n| № | X, Z | Y | Кандидаты |\n|---:|---:|---:|---|\n${apertures.join('\n')}\n`);

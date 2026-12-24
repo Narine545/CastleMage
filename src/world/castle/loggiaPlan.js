@@ -1,6 +1,8 @@
 // North-side oriel of the viaduct. Same broken octagon for the floor, the
 // capsule perimeter and the map. The south side is open, not another railing.
 export const LOGGIA = { left:20.88, right:23.92, cx:22.4, join:-10.45, tread:.34, rise:.16, count:3 };
+export const LOGGIA_ROOF=6.13; // ridge bed; add .08 for the slate cap
+export const LOGGIA_LAMP={x:20.13,y:2.42,z:-7.97}; // flame centre
 const {left,right,join,tread,count}=LOGGIA;
 const landing=join+tread*count;
 export const LOGGIA_EDGE=[
@@ -15,4 +17,4 @@ export function loggiaFloor(x,z) {
   return Math.min(count,Math.floor((z-join)/tread)+1)*LOGGIA.rise;
 }
 // Tuple order shared with the map; the optional pitch frames the keep on arrival.
-export const LOGGIA_VIEW=[22.73,-7.28,-.235,null,-.218];
+export const LOGGIA_VIEW=[22.64,-8.66,-.200,null,-.190];

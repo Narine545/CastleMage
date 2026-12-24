@@ -1,4 +1,5 @@
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
+import { LOGGIA_LAMP } from './castle/loggiaPlan.js';
 import { ARCH } from '../config.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 
@@ -485,6 +486,8 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
     { x: -46.16, y: -3.65, z: 27.00, range: 19.5, r: 1.0, g: 0.58, b: 0.24, base: 4.5, fl: 0.14, sp: 7.2 },
     // 47: Lower Crypt Chamber North sealed catacomb gate & alcove brazier
     { x: -46.16, y: -4.65, z: 33.40, range: 14.0, r: 0.84, g: 0.62, b: 0.36, base: 2.6, fl: 0.12, sp: 6.6 },
+    // Sheltered reading lamp on the oriel's western pier. Its reach ends on the balcony.
+    { ...LOGGIA_LAMP, range: 5.4, r: 1.0, g: .65, b: .32, base: 2.25, fl: .05, sp: 6.7 },
   ].map((l, i) => ({ ...l, intensity: l.base, phase: i * 1.93 }));
 
   return {

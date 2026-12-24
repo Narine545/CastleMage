@@ -98,7 +98,12 @@ export function buildCastleScene(scene) {
   const { mats, mirror } = matLib;
 
   // One batched GeoBuilder per static material -> ~20 draw calls for the entire cathedral!
+  // Borrow material instances, not other rooms' bounds. A shaft on the oriel
+  // must not bring the whole crypt or conservatory into the camera frustum.
+  const chapelStone={chapelLime:mats.necroPortal, chapelMarble:mats.consMarble,
+    chapelTrim:mats.cloisterPortal, watchFlags:mats.cloisterFlagstone, chancelSlate:mats.ghRoofSlate};
   const keys = [
+    ...Object.keys(chapelStone),
     'ashlar', 'dressed', 'statue', 'frieze', 'vault', 'vaultPlain', 'soot', 'floor',
     'wood', 'balustrade', 'bookshelf', 'brass', 'iron', 'pewter', 'velvet',
     'leather', 'pages', 'wax', 'rug', 'banner', 'tapestry', 'compass', 'grimoire',
@@ -237,20 +242,21 @@ export function buildCastleScene(scene) {
   const reflectedKeys = new Set([
     'ashlar', 'dressed', 'statue', 'frieze', 'vault', 'vaultPlain', 'wood', 'balustrade',
     'bookshelf', 'brass', 'iron', 'pewter', 'banner', 'clock', 'painting',
-    'ember', 'glass', 'glassRose', 'wax',
+    'ember', 'glass', 'glassRose', 'wax', 'chapelLime','chapelMarble','chapelTrim',
   ]);
 
   // These opaque batches span unrelated wings and otherwise share a single
   // huge frustum bound. Keep small, animated and blended batches untouched.
-  const tiledKeys=new Set(['dressed','iron','brass']);
+  const tiledKeys=new Set(['dressed','iron','brass','chapelLime','chapelMarble','chapelTrim']);
   const tiledMeshes=new Set();
   for (const k of keys) {
+    const material=chapelStone[k] ?? mats[k];
     if(tiledKeys.has(k)) {
       for(const {id,...data} of splitSpatialBatches(builders[k],14)) {
         const batchKey=`${k}_${id}`;
         const builder=new GeoBuilder(`batch_${batchKey}`,null);
         Object.assign(builder,data);
-        const mesh=builder.toMesh(scene,mats[k]);
+        const mesh=builder.toMesh(scene,material);
         meshes[batchKey]=mesh;
         tiledMeshes.add(mesh);
         totalTris+=builder.triangleCount;
@@ -259,7 +265,7 @@ export function buildCastleScene(scene) {
       }
       continue;
     }
-    const m = builders[k].toMesh(scene, mats[k]);
+    const m = builders[k].toMesh(scene, material);
     if (!m) continue;
     // Strict deterministic alphaIndex ordering: water=1, leaded glass=2, clear glass/jets/crystal=3,
     // runeRing=4, godRays=5, candle/hearth flames=6, halos=7, dust=8 (prevents flames vanishing over water!)

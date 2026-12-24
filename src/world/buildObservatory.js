@@ -3,7 +3,7 @@ import { pointedArchY, samplePointedArch } from '../utils/archMath.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 import { addAlignedLancetTracery, CORR } from './buildCorridor.js';
 import { buildLoggia } from './castle/loggia.js';
-import { LOGGIA } from './castle/loggiaPlan.js';
+import { LOGGIA, LOGGIA_LAMP } from './castle/loggiaPlan.js';
 import { NECROPOLIS } from './necropolisState.js';
 
 /**
@@ -1105,7 +1105,9 @@ export function buildObservatory(scene, b, mats, colliders, candleSpots, lantern
 
   // 2. Open-Air Moonlit Gothic Viaduct Bridge (x = 16.40 .. 32.40)
   buildViaductBridge(b, lanternAnchors, brazierSpots);
-  buildLoggia(b);
+  buildLoggia(b,colliders);
+  const lamp=LOGGIA_LAMP;
+  addAstralLantern(b,lamp.x,lamp.y+.38,lamp.z,.25,lanternAnchors);
 
   // 3. Observatory Entry Gatehouse Throat: walls/vault butt strictly against outer rotunda face (32.40 .. 33.0719)
   // so there is ZERO coplanar overlap with k = 6's dressed jamb reveal (33.0719 .. 33.7919); floor runs cleanly to 33.7919!
