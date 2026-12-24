@@ -14,7 +14,6 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
 import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture.js';
 import { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe.js';
 import { ToHalfFloat } from '@babylonjs/core/Misc/textureTools.js';
-import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import '@babylonjs/core/Meshes/thinInstanceMesh.js';
@@ -24,12 +23,14 @@ import { AIR_HEIGHT, ForestAir } from './forest/forestAir.js';
 import { Batch, LightField } from './forest/forestBatch.js';
 import { duskMarchShader, FIGURE_MAP, registerDuskShaders, SUN_MAP } from './dusk/duskShaders.js';
 import { buildDuskArchitecture } from './dusk/duskArchitecture.js';
-import { buildBearer, buildDuskStatues, buildKnight, CANDLE_TIPS, mournerSpout } from './dusk/duskFigures.js';
+import { buildBearer, buildDuskStatues, CANDLE_TIPS, mournerSpout } from './dusk/duskFigures.js';
+import { createKnight } from './dusk/duskKnight.js';
 import {
   DUSK, DUSK_ORIGIN, DUSK_ROCKS, DUSK_SUN, DUSK_TREES,
   duskFloorLocal, duskGroundInset, duskNoise, duskTerrain, duskTrailDistance,
 } from './duskState.js';
 
+const IDLE = Object.freeze({ awake: false, gaze: 0, act: null, id: 0, speaking: false });
 const TAU = Math.PI * 2, OX = DUSK_ORIGIN.x, OZ = DUSK_ORIGIN.z;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const u = clamp((v - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
@@ -228,10 +229,7 @@ export function buildDusk(scene, sharedTex) {
     return list;
   };
   const SURF = { plate: [T.iron, [1, 2.0, 0.004, 0.62]], cloth: [T.cloth, [1, 1.15, 0.005, 0.0]], hair: [T.hair, [1, 1.15, 0.006, 0.12]], pale: [T.white, [1, 0.60, 0, 0.05]], shawl: [T.shawl, [1, 2.0, 0.003, 0.0]] };
-  const K = DUSK.KNIGHT, ky = duskTerrain(K.x - OX, K.z - OZ) - 0.02, knightRig = new Rig([[0, 0, 0], [0, 1.60, 0]]), still = Vector3.Zero(), drag = Vector3.Zero();
-  knightRig.place(K.x, ky, K.z, K.yaw); knightRig.turn(0, 0, 0, 0); knightRig.turn(1, 0.10, 0, 0);
-  const knight = people('knight', buildKnight(), SURF, knightRig, still);
-  for (const m of knight) m.setBoundingInfo(new BoundingInfo(new Vector3(K.x - 1.2, ky - 0.4, K.z - 1.2), new Vector3(K.x + 1.2, ky + 3.1, K.z + 1.2)));
+  const K = DUSK.KNIGHT, ky = duskTerrain(K.x - OX, K.z - OZ) - 0.02, drag = Vector3.Zero(), knight = createKnight(scene, make, { ...K, y: ky, clip: figClip });
   const bearerRig = new Rig([[0, 0, 0], [0, 1.80, 0], [0.15, 1.36, 0.05], [-0.25, 1.20, 0.09], [-0.092, 0.92, 0], [0.092, 0.92, 0]]);
   const bearer = people('bearer', buildBearer(), SURF, bearerRig, drag);
   for (const m of bearer) m.alwaysSelectAsActiveMesh = true;
@@ -274,11 +272,12 @@ export function buildDusk(scene, sharedTex) {
   }
 
   // ---- flames, ash, sparks and wisps in one additive batch ----
-  const glowMat = make('glow', 'dkGlow', { attributes: ['position', 'normal', 'uv', 'color'], uniforms: ['uHand', 'uCandles'], blend: Constants.ALPHA_ADD, twoSided: true, depthWrite: false });
-  glowMat.setMatrix('uHand', bearerRig.bones[2]); glowMat.setFloat('uCandles', 3);
+  const glowMat = make('glow', 'dkGlow', { attributes: ['position', 'normal', 'uv', 'color'], uniforms: ['uHand', 'uCandles', 'uPalm'], blend: Constants.ALPHA_ADD, twoSided: true, depthWrite: false });
+  glowMat.setMatrix('uHand', bearerRig.bones[2]); glowMat.setFloat('uCandles', 3); const palm = new Vector4(0, 0, 0, 0); glowMat.setVector4('uPalm', palm);
   {
     const rng = createRng(90210);
     CANDLE_TIPS.forEach(([x, y, z], i) => glows.push({ x, y, z, size: 0.040, kind: 10, c: [1, 1, 1], a: i }, { x, y, z, size: 0.30, kind: 11, c: [0.62, 0.24, 0.07], a: i }));
+    glows.push({ x: 0, y: 0.075, z: 0, size: 0.060, kind: 20, c: [1, 1, 1] }, { x: 0.012, y: 0.05, z: -0.01, size: 0.036, kind: 20, c: [1, 1, 1] }, { x: -0.014, y: 0.045, z: 0.012, size: 0.031, kind: 20, c: [1, 1, 1] }, { x: 0, y: 0.06, z: 0, size: 0.30, kind: 21, c: [0.42, 0.12, 0.035] });
     for (let i = 0; i < 260; i++) glows.push({ x: rng() * 24, y: rng() * 10, z: rng() * 24, size: 0.010 + rng() * 0.016, kind: 2, c: rng() < 0.7 ? [1.0, 0.42, 0.18] : [0.85, 0.62, 0.52] });
     for (let i = 0; i < 38; i++) { const a = rng() * TAU, r = 1.5 + rng() * 13; glows.push({ x: OX + P.x + Math.cos(a) * Math.min(r, 10.4), y: DUSK.TERRACE.y + 0.5 + rng() * 2.4, z: OZ + P.z + Math.sin(a) * r, size: 0.20 + rng() * 0.16, kind: 4, c: [0.16, 0.92, 0.95] }); }
     const pos = [], nor = [], uv = [], col = [], idx = [];
@@ -300,7 +299,12 @@ export function buildDusk(scene, sharedTex) {
     m.backFaceCulling = false; m.setMatrix('uLightClip', clip); m.setFloat('uCut', cut); m.setTexture('uMap', tex); if (rig) { m.setVector3('uDrag', sway); m.onBindObservable.add(() => m.getEffect().setMatrices('uBones', rig.data)); }
     map.setMaterialForRendering(list, m); map.renderList.push(...list); castMats.push([m, list[0]]);
   };
-  caster('solid', shadow, casters.solid); caster('vine', shadow, casters.vine, { tex: T.vine, cut: 0.45 }); caster('knight', shadow, knight, { rig: knightRig, sway: still }); caster('bearer', print, bearer, { rig: bearerRig, sway: drag, clip: figClip });
+  caster('solid', shadow, casters.solid); caster('vine', shadow, casters.vine, { tex: T.vine, cut: 0.45 }); caster('bearer', print, bearer, { rig: bearerRig, sway: drag, clip: figClip });
+  // Whoever is near the pilgrim, the knight or the Свечница, owns the small moving print.
+  let printed = bearer; const printFor = (list) => { if (printed === list) return; printed = list; print.renderList = [...list]; };
+  knight.load((shader, attributes, lightClip) => { const m = new ShaderMaterial('mat_dusk_cast_knight', scene, { vertex: shader, fragment: shader }, { attributes, uniforms: ['uLightClip', 'uCut', 'uPal'], samplers: ['uMap'] }); m.backFaceCulling = false; m.setMatrix('uLightClip', lightClip); m.setFloat('uCut', 0); m.setTexture('uMap', T.white); return m; }).then(() => {
+    print.setMaterialForRendering(knight.casters, knight.castMaterial); meshes.push(...knight.meshes); for (const m of knight.meshes) m.setEnabled(meshes[0].isEnabled());
+  }).catch((e) => { knight.failed = true; console.error('Рыцарь Заката не загрузилась', e); });
   probe.renderList.push(...meshes.filter((m) => !/_(water|glows|grass|bearer|flower)/.test(m.name)));
 
   const cam = new Vector3(), setAll = (fn) => { for (const m of live) fn(m); };
@@ -326,9 +330,9 @@ export function buildDusk(scene, sharedTex) {
   }
 
   return {
-    meshes, returnVeilMat, air, knightRig, bearerRig, candle, wade,
+    meshes, returnVeilMat, air, knight, bearerRig, candle, wade,
     stats: { triangles, drawCalls: meshes.length },
-    get ready() { return stage === 3; },
+    get ready() { return stage === 3 && (knight.ready || knight.failed); },
     get meadowTriangles() { return meadow.triangles; },
     /** How brightly the bowl burns, 0..1. */
     get glow() { return glow; }, set glow(v) { glow = v; },
@@ -340,9 +344,6 @@ export function buildDusk(scene, sharedTex) {
       const dt = last === null ? 0 : clamp(time - last, 0, 0.1); last = time;
       cam.copyFrom(camera.position); meadow.pick(camera);
       if (light) torch.set(light.x, light.y, light.z, light.intensity * 0.92); else torch.w = Math.max(0, torch.w - dt * 7);
-      // The knight breathes about nine times a minute and lets his hat follow whoever comes near.
-      const breath = Math.sin(time * 0.95), gaze = pose?.gaze ?? 0, nod = pose?.nod ?? 0.10;
-      knightRig.turn(0, 0.004 * breath, 0, 0.004 * Math.sin(time * 0.41), 0, 0, 0); knightRig.turn(1, nod + 0.012 * breath, gaze, 0.014 * Math.sin(time * 0.33));
       const h = pose?.bearer, hx = OX + (h?.x ?? 0), hz = OZ + (h?.z ?? 0), near = !!h && Math.hypot(hx - cam.x, hz - cam.z) < 90;
       if (near !== bearerOn) { bearerOn = near; for (const m of bearer) m.isVisible = near; }
       if (near) {
@@ -356,7 +357,13 @@ export function buildDusk(scene, sharedTex) {
         candle.set(q[0] * t[0] + q[4] * t[1] + q[8] * t[2] + q[12], q[1] * t[0] + q[5] * t[1] + q[9] * t[2] + q[13], q[2] * t[0] + q[6] * t[1] + q[10] * t[2] + q[14], (0.55 + 0.42 * Math.min(5, h.candles)) * Math.min(1, h.candles) * w);
         glowMat.setFloat('uCandles', h.candles); wade.set(hx, 0, hz, h.wading); feet.set(hx, h.y, hz, 1 - h.wading);
       } else { candle.w = 0; wade.w = 0; feet.w = 0; glowMat.setFloat('uCandles', 0); }
-      followFigure(hx, h?.y ?? 0, hz, near && Math.hypot(hx - cam.x, hz - cam.z) < 46);
+      const kd = Math.hypot(K.x - cam.x, K.z - cam.z), closer = kd < Math.hypot(hx - cam.x, hz - cam.z), up = knight.update(dt, time, pose?.knight ?? IDLE, cam, true);
+      if (up && closer) {
+        // The fire on her palm takes the place of the candle light, which nobody else needs here.
+        const f = knight.flame, w = 0.92 + 0.06 * Math.sin(time * 12.1) + 0.05 * Math.sin(time * 7.3 + 1); palm.set(knight.palm.x, knight.palm.y, knight.palm.z, f * w);
+        candle.set(knight.palm.x, knight.palm.y + 0.10, knight.palm.z, 0.42 * f * w); printFor(knight.casters);
+      } else { palm.w = 0; printFor(bearer); }
+      if (up && closer) followFigure(K.x, ky - 0.2, K.z, kd < 46); else followFigure(hx, h?.y ?? 0, hz, near && Math.hypot(hx - cam.x, hz - cam.z) < 46);
       const flick = 0.95 + 0.04 * Math.sin(time * 9.1) + 0.035 * Math.sin(time * 5.3 + 1.2) + 0.025 * Math.sin(time * 17.7);
       grassMat.setFloat('uPixel', 2 * Math.tan(camera.fov / 2) / Math.max(200, engine.getRenderHeight()) * 0.5);
       setAll((m) => { m.setFloat('uTime', time); m.setVector3('uCam', cam); m.setFloat('uFlick', flick); m.setFloat('uGlow', glow); });

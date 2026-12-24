@@ -12,7 +12,7 @@ export const SUN_MAP = Object.freeze({ w: 4096, h: 2048 });
 /** Figure that casts a moving shadow. */
 export const FIGURE_MAP = 512;
 
-const COMMON = `
+export const COMMON = `
     precision highp float;
     uniform vec3 uCam;
     uniform float uTime;
@@ -21,7 +21,7 @@ const COMMON = `
     const vec2 SUN2 = vec2(${(DUSK_SUN[0] / Math.hypot(DUSK_SUN[0], DUSK_SUN[2])).toFixed(5)}, ${(DUSK_SUN[2] / Math.hypot(DUSK_SUN[0], DUSK_SUN[2])).toFixed(5)});
     const float CLOUDS_Y = -31.0;
   `;
-const AIR = `
+export const AIR = `
     /** Colour of the haze along a ray: embers towards the sun, violet and indigo away from it. */
     vec3 duskAir(vec3 rd) {
       float a = .5 + .5 * dot(rd.xz / max(length(rd.xz), .001), SUN2);
@@ -37,7 +37,7 @@ const AIR = `
       return 1.0 - exp(-d * (.0026 + .085 * hc * integ));
     }
   `;
-const LIGHT = `
+export const LIGHT = `
     uniform float uFlick; uniform float uGlow;
     const vec3 SUN_COL = vec3(1.95, .50, .135);
     const vec3 EMBER = vec3(2.90, 1.02, .30);
@@ -53,7 +53,7 @@ const LIGHT = `
       return texture2D(noise, q * .0105).r * .62 + texture2D(noise, vec2(q.y, -q.x) * .029).g * .38;
     }
   `;
-const CANDLE = `
+export const CANDLE = `
     uniform vec4 uCandle;
     vec3 candleLight(vec3 wp, vec3 n, float wrap) {
       if (uCandle.w < .001) return vec3(0.0);
@@ -63,7 +63,7 @@ const CANDLE = `
     }
   `;
 /** Shadow of the walking figure: an orthographic print along the sun ray, valid all the way down it. */
-const FIGURE_SHADOW = `
+export const FIGURE_SHADOW = `
     uniform sampler2D uFig; uniform mat4 uFigVP;
     float figDepth(vec2 uv) { return dot(texture2D(uFig, uv), vec4(1.0, 1.0/255.0, 1.0/65025.0, 0.0)); }
     float figureShadow(vec3 wp) {
@@ -77,7 +77,7 @@ const FIGURE_SHADOW = `
       return k / 9.0;
     }
   `;
-const SHADOW = shadowFetch(SUN_MAP.w, SUN_MAP.h);
+export const SHADOW = shadowFetch(SUN_MAP.w, SUN_MAP.h);
 
 /** Evening haze: beams through the arcade, mist in the hollows, ember light around the fires. */
 export const duskMarchShader = () => `${COMMON}
@@ -570,13 +570,14 @@ export function registerDuskShaders() {
   // ---------------------------------------------------------------- flames, halos, drifting ash, falling water, and birds
   S.dkGlowVertexShader = `${COMMON}
     attribute vec3 position; attribute vec3 normal; attribute vec2 uv; attribute vec4 color;
-    uniform mat4 viewProjection; uniform mat4 view; uniform mat4 uLightVP; uniform mat4 uHand; uniform float uCandles; uniform float uGlow;
+    uniform mat4 viewProjection; uniform mat4 view; uniform mat4 uLightVP; uniform mat4 uHand; uniform float uCandles; uniform float uGlow; uniform vec4 uPalm;
     varying vec2 vUV; varying vec4 vC; varying float vKind; varying float vPh;
     ${SHADOW}
     void main() {
       float size = normal.x, kind = normal.y, ph = normal.z, k = 1.0; vec3 p = position; vec2 q = uv * 2.0 - 1.0, asp = vec2(1.0);
       vec3 right = vec3(view[0][0], view[1][0], view[2][0]), up = vec3(view[0][1], view[1][1], view[2][1]);
-      if (kind > 9.5) {                                       // flames carried on the candelabrum, color.a is the candle's number
+      if (kind > 19.5) { p = uPalm.xyz + position; k = uPalm.w; size *= .35 + .65 * k; kind -= 20.0; }          // the fire the knight holds out
+      else if (kind > 9.5) {                                       // flames carried on the candelabrum, color.a is the candle's number
         p = (uHand * vec4(p, 1.0)).xyz; k = smoothstep(color.a, color.a + 1.0, uCandles); kind -= 10.0;
       }
       if (kind < .5) { up = vec3(0.0, 1.0, 0.0); asp = vec2(.60, 1.15); p.xz += vec2(sin(uTime * 7.1 + ph * 40.0), cos(uTime * 5.7 + ph * 31.0)) * size * .08 * uv.y; k *= .92 + .08 * sin(uTime * 13.0 + ph * 60.0); }

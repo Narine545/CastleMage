@@ -35,17 +35,19 @@ const KNIGHT = Object.freeze({
   sun: ['Солнце садится уже триста лет. Кто-то очень попросил его подождать.', 'Все, кто ушёл к замку, обещали вернуться до темноты. Темноты нет. Значит, они ещё не опоздали.', 'Мечи в траве принадлежат тем, кто устал ждать.'],
   bowl: ['Каменный человек во дворе плачет в чашу. Раньше она светила сама, и свечи были не нужны.', 'Отдай ей огонь. Трижды. Вода каждый раз будет гасить факел, а Свечница каждый раз будет слышать, как ты зажигаешь новый.', 'Воды она не боится. Она пойдёт прямо через неё.'],
   carried: ['Она принесла тебя на руках и уложила в лилии. Так бережно, что мне стало завидно.', 'Огонь она оставила себе. У неё теперь на одну свечу больше.', 'Зажжёшь снова, услышит снова. Дай ей пройти мимо, а потом поднимайся к чаше.'],
-  fed: ['Я вижу свет над двором. Не красный. Триста лет я не видел другого.', 'Она погасила свечи? Сама?', 'Тогда и мне однажды можно будет опустить меч. Не сегодня. Но сегодня я впервые об этом подумал.'],
+  fed: ['Я вижу свет над двором. Не красный. Триста лет я не видела другого.', 'Она погасила свечи? Сама?', 'Тогда и мне однажды можно будет опустить меч. Не сегодня. Но сегодня я впервые об этом подумал.'],
   after: ['Замок? Нет, до него не дойти. Он отступает на шаг с каждым твоим шагом.', 'Постой на балконе. Оттуда кажется, что тебя там ждут.'],
 });
+/** Lines about fire are said with fire on her palm. */
+const GESTURE = new Map([[KNIGHT.first, ['offer', 'tell', null]], [KNIGHT.bowl, ['tell', 'offer', 'tell']], [KNIGHT.carried, ['tell', 'offer', 'tell']], [KNIGHT.fed, ['tell', null, 'tell']]]);
 const BEARER = Object.freeze(['Не зажигай.', 'Я собирала огонь, чтобы им было видно дорогу, когда стемнеет. Свеча за свечой. А темнота всё не приходила.', 'Теперь вода светит сама. Мне больше не нужно ничего нести.', 'Постоим немного. Так я его лучше вижу.']);
 
 export function createDuskEncounter() {
   const s = { mode: 'vigil', x: VIGIL[0][0], z: VIGIL[0][1], yaw: Math.PI, speed: 0, stride: 0, gait: 0, reach: 0, strike: 0, look: 0, tilt: 0, candles: 3, candleGoal: 3, wading: 0, y: DUSK.TERRACE.y, leg: 1, wait: 0, clock: 0, heat: 0, stuck: 0, seek: [0, 0] };
-  const k = { gaze: 0, nod: 0.10 };
+  const k = { awake: false, gaze: 0, act: null, id: 0, speaking: false }; let voice = null, plan = null, line = 0;
   let offerings = 0, thefts = 0, glow = 0, talk = 0, saidFed = false, carried = false, caught = false, near = false;
   const events = [], say = (e) => events.push(e);
-  const pose = { gaze: 0, nod: 0.1, bearer: s };
+  const pose = { knight: k, bearer: s };
   const enter = (mode) => { s.mode = mode; s.clock = 0; };
 
   function walk(tx, tz, speed, dt) {
@@ -104,9 +106,10 @@ export function createDuskEncounter() {
     s.reach = ease(s.reach, reach, 3.4, dt); s.tilt = ease(s.tilt, tilt, 3, dt); s.look = ease(s.look, look, 2.4, dt); s.strike = ease(s.strike, strike, 9, dt);
     s.candles = ease(s.candles, s.candleGoal, 2.6, dt); if (Math.abs(s.candles - s.candleGoal) < 0.01) s.candles = s.candleGoal;
     glow = ease(glow, offerings / OFFERINGS, 0.9, dt);
-    // The knight turns the brim towards whoever stands before him.
-    const kx = DUSK.KNIGHT.x, kz = DUSK.KNIGHT.z, kd = Math.hypot(player.x - kx, player.z - kz), a = turn(Math.atan2(player.x - kx, player.z - kz) - DUSK.KNIGHT.yaw), sees = kd < 7.5 && Math.abs(a) < 1.5;
-    k.gaze = ease(k.gaze, sees ? clamp(a, -0.62, 0.62) : 0, 1.5, dt); k.nod = ease(k.nod, sees ? -0.02 : 0.13, 1.1, dt); pose.gaze = k.gaze; pose.nod = k.nod;
+    // The knight wakes when somebody comes near, keeps her eyes on them, and speaks with her free hand.
+    const kx = DUSK.KNIGHT.x, kz = DUSK.KNIGHT.z, kd = Math.hypot(player.x - kx, player.z - kz), a = turn(Math.atan2(player.x - kx, player.z - kz) - DUSK.KNIGHT.yaw), open = voice?.isOpen?.() ?? false;
+    k.awake = kd < (k.awake ? 11 : 8) && Math.abs(player.y === undefined ? 0 : player.y - 1.65 - duskTerrain(DUSK.KNIGHT.x - OX, DUSK.KNIGHT.z - OZ)) < 5; k.gaze = Math.abs(a) < 1.9 ? clamp(a, -1.1, 1.1) : 0;
+    const said = open ? voice() : 0; k.speaking = said > 0; if (said && said !== line) { line = said; k.act = plan?.[said - 1] ?? 'tell'; k.id++; } else if (!open) line = 0;
     return pose;
   }
 
@@ -119,7 +122,7 @@ export function createDuskEncounter() {
         if (offerings >= OFFERINGS) { lines = saidFed ? KNIGHT.after : KNIGHT.fed; saidFed = true; }
         else if (carried) { lines = KNIGHT.carried; carried = false; talk = Math.max(talk, 1); }
         else { lines = [KNIGHT.first, KNIGHT.sun, KNIGHT.bowl][Math.min(2, talk)]; talk = (talk + 1) % 3 || 1; }
-        ctx?.dialogue?.({ speaker: 'РЫЦАРЬ ЗАКАТА', lines, x: DUSK.KNIGHT.x, z: DUSK.KNIGHT.z }); return { ok: true };
+        plan = GESTURE.get(lines) ?? null; line = 0; voice = ctx?.dialogue?.({ speaker: 'РЫЦАРЬ ЗАКАТА', lines, x: DUSK.KNIGHT.x, z: DUSK.KNIGHT.z }) ?? null; return { ok: true };
       },
     },
     {

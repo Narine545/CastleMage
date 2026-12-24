@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   ARCADE, arcadeCentre, DUSK, DUSK_ORIGIN, DUSK_SWORDS, DUSK_TRAIL, duskFloorLocal, duskMovementLayer, getDuskFloorHeight, getDuskSurface, getDuskZoneName, isPointInDusk, resolveDuskMove,
 } from '../src/world/duskState.js';
 import { createDuskEncounter, DUSK_RULES, inDuskCourt, OFFERINGS, VIGIL } from '../src/gameplay/duskEncounter.js';
-import { buildBearer, buildDuskStatues, buildKnight, CANDLE_TIPS } from '../src/world/dusk/duskFigures.js';
+import { buildBearer, buildDuskStatues, CANDLE_TIPS } from '../src/world/dusk/duskFigures.js';
 import { buildDuskArchitecture } from '../src/world/dusk/duskArchitecture.js';
+import { KnightActor } from '../src/world/dusk/duskKnight.js';
+import { parseFigure } from '../src/world/figure/figureRig.js';
 import { Batch, LightField } from '../src/world/forest/forestBatch.js';
 import { DungeonSynthAudio } from '../src/audio/dungeonSynth.js';
 import { LORE_ENTRIES } from '../src/config.js';
@@ -85,13 +88,36 @@ test('figures and masonry are finite, wound outwards and affordable', () => {
     }
     return n ? turned / n : 0;
   };
-  const knight = buildKnight(), bearer = buildBearer(), tris = (o) => Object.values(o).reduce((s, b) => s + b.m / 3, 0);
-  assert.equal(CANDLE_TIPS.length, 5); assert.ok(tris(knight) < 62000, `${tris(knight)}`); assert.ok(tris(bearer) < 42000, `${tris(bearer)}`);
-  for (const [k, b] of [...Object.entries(knight), ...Object.entries(bearer)]) assert.ok(sound(b, k) < 0.08, `${k}: ${sound(b, k)}`);
+  const bearer = buildBearer(), tris = (o) => Object.values(o).reduce((s, b) => s + b.m / 3, 0);
+  assert.equal(CANDLE_TIPS.length, 5); assert.ok(tris(bearer) < 42000, `${tris(bearer)}`);
+  for (const [k, b] of Object.entries(bearer)) assert.ok(sound(b, k) < 0.08, `${k}: ${sound(b, k)}`);
   const lights = new LightField(), glows = [], B = new Proxy({}, { get: (o, k) => (o[k] ??= new Batch()) });
   buildDuskArchitecture(B, lights, glows); buildDuskStatues(B);
   assert.ok(tris(B) < 240000, `${tris(B)}`);
   for (const k of ['blocks', 'flags', 'rock', 'steps', 'stoneCut']) assert.ok(sound(B[k], k) < 0.06, `${k}: ${sound(B[k], k)}`);
+});
+
+const figureFile = (name) => { const b = readFileSync(new URL(`../public/models/${name}.glb`, import.meta.url)); return parseFigure(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
+
+test('the knight is a sound, affordable figure', () => {
+  const f = figureFile('knight'), tris = (n) => f.meshes.get(n).indices.length / 3;
+  assert.ok(tris('gear') + tris('hair') + tris('head') + tris('eyes') + tris('sword') < 118000); assert.ok(tris('gear_far') + tris('hair_far') < 30000);
+  for (const c of ['vigil', 'rise', 'poise', 'offer', 'tell']) assert.ok(f.clips.has(c), c);
+  for (const [n, m] of f.meshes) {
+    const { POSITION: p, WEIGHTS_0: w, JOINTS_0: j } = m.streams; assert.ok(m.indices.every((i) => i < p.count), n);
+    for (let i = 0; i < p.count; i += 7) { let s = 0; for (let k = 0; k < 4; k++) { s += w.data[i * w.stride / w.data.BYTES_PER_ELEMENT + k]; assert.ok(j.data[i * j.stride / j.data.BYTES_PER_ELEMENT + k] < f.bones.length); } assert.equal(s, 255, `${n} ${i}`); }
+  }
+});
+
+test('the knight wakes, speaks with her hands and goes back to her vigil', () => {
+  const a = new KnightActor(figureFile('knight')), seen = new Set(), cue = { awake: false, gaze: 0, act: null, id: 0, speaking: false }; let t = 0, flame = 0;
+  const run = (s) => { for (const end = t + s; t < end; t += 1 / 30) { a.update(1 / 30, t, cue, 2.5, 0); seen.add(a.state); flame = Math.max(flame, a.flame); assert.ok(a.pose.palette.every(Number.isFinite)); } };
+  run(1); assert.equal(a.state, 'vigil'); assert.ok(a.star < 0.01);
+  Object.assign(cue, { awake: true, gaze: 0.6 }); run(4); assert.equal(a.state, 'poise'); assert.ok(a.star > 0.9); assert.ok(Math.abs(a.gaze[0] - 0.6 * 0.74) < 0.05);
+  Object.assign(cue, { act: 'offer', id: 1, speaking: true }); run(6); assert.ok(seen.has('gesture')); assert.ok(flame > 0.9, 'fire on her palm'); assert.equal(a.state, 'poise'); assert.ok(a.flame < 0.05);
+  // Leaving in the middle of the waking turns it round instead of jumping.
+  Object.assign(cue, { awake: false, speaking: false }); run(1); assert.equal(a.state, 'sink'); cue.awake = true; run(0.1); assert.equal(a.state, 'rise'); run(4); assert.equal(a.state, 'poise');
+  cue.awake = false; run(6); assert.equal(a.state, 'vigil'); assert.ok(a.star < 0.05);
 });
 
 test('the soundscape knows the verge from the Great Hall and the court from the meadow', () => {

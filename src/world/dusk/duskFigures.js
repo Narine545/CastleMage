@@ -1,5 +1,5 @@
-// People of «Алый Предел», modelled in the round: the knight in the pointed hat, the Свечница with her
-// five candles, the mourner over the bowl and the blades left standing in the grass.
+// Figures of «Алый Предел» built in code: the Свечница with her five candles, the mourner over the bowl
+// and the blades left standing in the grass. The knight is a skinned model, see duskKnight.js.
 // Local space of a figure: metres, +y up, +z where it looks, +x its right hand. Each part is tagged with
 // a bone through the batch's `hang` runs, so one shader can walk, turn and sway all of them.
 import { createRng } from '../../utils/rng.js';
@@ -71,102 +71,7 @@ function lock(b, pts, r, { u0 = 0, sway = 0.0, sides = 5, ao = 0.9 } = {}) {
   for (; from < b.n; from++) b.uv[from * 2] += u0;
 }
 
-// ---------------------------------------------------------------------------------------- the knight
-const GRIP = [0.470, 0, 0.205];
-function knightField(x, y, z) {
-  const ax = Math.abs(x);
-  // Cuirass: narrow waist, proud chest, one keel down the middle.
-  let d = egg(x, y, z, 0, 1.355, 0.000, 0.172, 0.190, 0.122);
-  if (d > 0.62) return d - 0.42;
-  d = smin(d, egg(x, y, z, 0, 1.130, 0.004, 0.122, 0.150, 0.094), 0.075);
-  d = smin(d, egg(ax, y, z, 0.060, 1.392, 0.070, 0.080, 0.078, 0.070), 0.045);
-  d -= 0.010 * bump(x, 0, 0.020) * (z > 0 ? 1 : 0) * smooth(1.05, 1.15, y) * smooth(1.50, 1.42, y);
-  if (d < 0.03) {
-    d += 0.0050 * bump(y, 1.232 - 0.16 * ax * ax * 6, 0.0060) + 0.0045 * bump(y, 1.165 - 0.8 * ax * ax, 0.0055);         // plackart lames
-    d += 0.0036 * bump(len3(ax - 0.070, y - 1.402), 0.050, 0.0045) * (z > 0 ? 1 : 0);
-  }
-  d = smin(d, rod(x, y, z, 0, 1.485, -0.004, 0, 1.585, 0.010, 0.098, 0.064), 0.030);                                      // gorget
-  d -= 0.007 * (bump(y, 1.520, 0.010) + bump(y, 1.552, 0.010) + bump(y, 1.584, 0.010)) * (len3(x, z) < 0.13 ? 1 : 0);
-  // Shoulders: mail over muscle, sloping from the gorget to the caps, and a breastplate wide enough to carry them.
-  d = smin(d, rod(ax, y, z, 0.040, 1.545, -0.012, 0.205, 1.462, -0.006, 0.050, 0.058), 0.040);
-  d = smin(d, egg(ax, y, z, 0.110, 1.400, 0.018, 0.092, 0.110, 0.092), 0.050);
-  // Belt and three flaring faulds over the skirt.
-  d = smin(d, Math.max((len3(x / 0.148, z / 0.118) - 1) * 0.12, Math.abs(y - 1.052) - 0.019), 0.012);
-  for (let i = 0; i < 3; i++) { const yy = 1.014 - i * 0.040, k = 0.150 + i * 0.020 + (yy - y) * 0.40; d = Math.min(d, Math.max((len3(x / k, z / (k * 0.83)) - 1) * k * 0.85, Math.abs(y - yy) - 0.027)); }
-  d = Math.min(d, egg(x, y, z, 0.0, 1.052, 0.122, 0.030, 0.026, 0.014));
-  // Pauldrons: a cap and two lames sliding beneath it.
-  for (let i = 0; i < 3; i++) d = smin(d, Math.max(egg(ax, y, z, 0.220 + i * 0.018, 1.484 - i * 0.044, -0.002, 0.100 - i * 0.008, 0.078, 0.102 - i * 0.007), 1.446 - i * 0.044 - y), 0.004);
-  d -= 0.006 * bump(len3((ax - 0.220) / 1.0, (y - 1.49) / 0.9, z / 1.0), 0.088, 0.010) * (ax > 0.2 ? 1 : 0);
-  const arm = (s, sh, el, wr) => {
-    const X = x * s; if (X < 0.10) return 9;
-    let a = rod(X, y, z, ...sh, ...el, 0.058, 0.047);
-    a = smin(a, rod(X, y, z, ...el, ...wr, 0.051, 0.036), 0.010);
-    const t = clamp(((X - el[0]) * (wr[0] - el[0]) + (y - el[1]) * (wr[1] - el[1]) + (z - el[2]) * (wr[2] - el[2])) / ((wr[0] - el[0]) ** 2 + (wr[1] - el[1]) ** 2 + (wr[2] - el[2]) ** 2), 0, 1);
-    if (a < 0.03) { a += 0.0040 * (bump(t, 0.34, 0.03) + bump(t, 0.62, 0.03)); a -= 0.010 * bump(t, 0.90, 0.09); }
-    a = smin(a, ball(X, y, z, ...el, 0.056), 0.006);                                                                      // couter with its fluted wing
-    a = Math.min(a, egg(X, y, z, el[0] + 0.030, el[1] + 0.004, el[2] - 0.010, 0.016, 0.066, 0.062));
-    return smin(a, rod(X, y, z, el[0] + 0.02, el[1], el[2] - 0.045, el[0] + 0.050, el[1] - 0.006, el[2] - 0.100, 0.024, 0.004), 0.010);
-  };
-  d = Math.min(d, arm(1, [0.236, 1.436, -0.002], [0.408, 1.235, -0.045], [0.468, 1.160, 0.165]));
-  d = Math.min(d, arm(-1, [0.236, 1.436, -0.002], [0.335, 1.195, -0.030], [0.312, 0.950, 0.050]));
-  // Right gauntlet closed round the grip, left one hanging half open.
-  const gx = x - GRIP[0], gz = z - GRIP[2], gr = len3(gx, gz);
-  if (x > 0.36 && y > 1.06 && y < 1.26) {
-    d = smin(d, egg(x, y, z, 0.478, 1.160, 0.178, 0.036, 0.047, 0.036), 0.010);
-    for (let i = 0; i < 4; i++) d = smin(d, Math.max(len3(gr - 0.029, y - 1.124 - i * 0.0235) - 0.0125, -gz - 0.028), 0.0030);
-    d = smin(d, rod(x, y, z, 0.444, 1.205, 0.180, 0.462, 1.232, 0.236, 0.0145, 0.0110), 0.004);
-  }
-  if (x < -0.22 && y < 0.98) {
-    d = smin(d, egg(x, y, z, -0.306, 0.895, 0.066, 0.026, 0.050, 0.040), 0.012);
-    for (let i = 0; i < 4; i++) { const z0 = 0.036 + i * 0.0205; d = smin(d, rod(x, y, z, -0.302, 0.868, z0, -0.300, 0.812, z0 + 0.008, 0.0130, 0.0115), 0.0030); d = smin(d, rod(x, y, z, -0.300, 0.812, z0 + 0.008, -0.280, 0.778, z0 + 0.010, 0.0115, 0.0085), 0.0030); }
-    d = smin(d, rod(x, y, z, -0.292, 0.900, 0.104, -0.278, 0.846, 0.124, 0.0125, 0.0090), 0.006);
-  }
-  return d;
-}
-function faceField(sx, y, z) {
-  const x = Math.abs(sx);
-  let d = egg(x, y, z, 0, 1.742, 0.012, 0.070, 0.108, 0.088);
-  d = smin(d, egg(x, y, z, 0, 1.668, 0.058, 0.030, 0.026, 0.030), 0.036);
-  d = smin(d, egg(x, y, z, 0.040, 1.722, 0.058, 0.026, 0.022, 0.026), 0.024);
-  d = smin(d, rod(x, y, z, 0, 1.768, 0.094, 0, 1.722, 0.116, 0.0080, 0.0115), 0.012);
-  d = smax(d, -egg(x, y, z, 0.031, 1.762, 0.108, 0.020, 0.012, 0.018), 0.010);
-  d = smin(d, egg(x, y, z, 0, 1.6985, 0.094, 0.0200, 0.0062, 0.0100), 0.005);
-  d = smin(d, egg(x, y, z, 0, 1.6885, 0.0930, 0.0170, 0.0068, 0.0095), 0.004);
-  d = smax(d, -rod(x, y, z, 0, 1.6938, 0.107, 0.019, 1.6922, 0.098, 0.0018, 0.0010), 0.0015);
-  return smin(d, rod(x, y, z, 0, 1.690, -0.010, 0, 1.560, -0.012, 0.050, 0.054), 0.026);
-}
 const sculpt = (b, field, lo, hi, step, tint, uvScale, extra = {}) => emitSculpt(b, polygonise(field, lo, hi, step), field, same, same, (p, ao, g) => ({ tint: typeof tint === 'function' ? tint(p, ao, g) : tint, uv: Math.abs(g[0]) > 0.6 ? [p[2] * uvScale, p[1] * uvScale] : [p[0] * uvScale, p[1] * uvScale] }), { near: step * 1.4, far: step * 5, ...extra });
-
-export function buildKnight() {
-  const B = { plate: new Batch(), cloth: new Batch(), hair: new Batch(), pale: new Batch() }, rng = createRng(1187), all = (i) => { for (const b of Object.values(B)) b.hang(i, 0, 0); };
-  all(0);
-  sculpt(B.plate, knightField, [-0.48, 0.74, -0.24], [0.56, 1.66, 0.29], 0.0125, (p, ao) => { const k = 0.72 + 0.5 * duskNoise(p[0] * 26 + 5, p[1] * 22) * ao; return [1.36 * k, 1.28 * k, 1.42 * k]; }, 2.6);
-  // Gown: long knife folds, the hem worn to threads by the grass.
-  const C = 96, R = 30, HEM = Array.from({ length: C + 1 }, (_, j) => 0.012 + 0.075 * duskNoise((j % C) * 0.55, 3) ** 2);
-  B.cloth.set({ tint: [0.80, 0.72, 1.0] });
-  B.cloth.skin(R, C, (i, j) => {
-    const t = i / R, a = j / C * TAU, y = lerp(1.045, HEM[j], t), k = t ** 0.85, fold = Math.sin(a * 11 + 0.8 * Math.sin(a * 3)) * 0.6 + Math.sin(a * 17 + 1.3) * 0.4;
-    const r = lerp(0.128, 0.335, 0.30 * smooth(0, 0.25, t) + 0.70 * k) * (1 + 0.115 * fold * smooth(0.04, 0.6, t)) + 0.05 * k * k * Math.max(0, -Math.sin(a));
-    const x = Math.cos(a) * r * 1.04, z = Math.sin(a) * r * 0.90 - 0.03 * t;
-    return { p: [x, y, z], uv: [a / TAU * 4, y * 1.35], ao: (0.52 + 0.48 * smooth(-0.9, 0.7, fold)) * (0.55 + 0.45 * smooth(0, 0.12, t)), shade: 1 + 0.35 * smooth(0.2, 1, fold) };
-  }, outward(), { wrap: true });
-  for (let v = 0; v < B.cloth.n; v++) B.cloth.aux[v * 4 + 1] = 255 * 0.10 * smooth(0.7, 0.05, B.cloth.pos[v * 3 + 1]);
-  // Sword-belt tail.
-  B.plate.set({ tint: [0.42, 0.32, 0.32] }); B.plate.tube(curve([[-0.060, 1.045, 0.118], [-0.075, 0.95, 0.150], [-0.070, 0.80, 0.172], [-0.092, 0.62, 0.205]], 4), Array(13).fill(0.012), { sides: 5, u: 0.2, v: 0.5 });
-  placed(B.plate, { x: GRIP[0], y: -0.17, z: GRIP[2], yaw: 0.10 }, () => greatsword(B.plate, 1.60));
-  B.plate.set({});
-
-  all(1);
-  sculpt(B.pale, faceField, [-0.11, 1.55, -0.12], [0.11, 1.87, 0.15], 0.0085, [1.28, 1.02, 0.98], 3);
-  placed(B.cloth, { x: 0, y: 1.812, z: -0.004, tip: 0.10, az: 0.25 }, () => witchHat(B.cloth, { brim: 0.60, crown: 0.90, r: 0.150, seed: 1.7, bend: [0.13, -0.16], tint: [0.86, 0.80, 1.06] }));
-  // Long hair falling out from under the brim; a few strands across the eyes.
-  for (let i = 0; i < 84; i++) {
-    const a = 0.66 + (i / 84) * (TAU - 1.32) + (rng() - 0.5) * 0.12, front = Math.abs(Math.sin(a)) < 1 ? smooth(0.2, 0.9, Math.cos(a)) : 0, cx = Math.sin(a), cz = Math.cos(a), L = 0.40 + rng() * 0.34 - 0.20 * front, w = 1 + rng() * 0.25;
-    lock(B.hair, [[cx * 0.074, 1.835, cz * 0.082], [cx * 0.096 * w, 1.74, cz * 0.098 * w + 0.004], [cx * 0.115 * w + (rng() - 0.5) * 0.03, 1.60, cz * 0.115 * w + 0.022 * front], [cx * (0.150 + 0.03 * rng()), 1.60 - L * 0.45, cz * (0.140 + 0.03 * rng()) + 0.045 * front], [cx * (0.150 + 0.09 * rng()), 1.60 - L, cz * (0.145 + 0.07 * rng()) + 0.050 * front]], 0.0135 + rng() * 0.010, { u0: rng(), sway: 0.09, ao: 0.95 });
-  }
-  for (const [x0, x1, l] of [[-0.030, -0.052, 0.17], [-0.012, -0.030, 0.11], [0.022, 0.044, 0.15], [0.040, 0.066, 0.22], [0.004, 0.012, 0.075]]) lock(B.hair, [[x0, 1.835, 0.088], [x0 * 1.05, 1.785, 0.108], [x1, 1.785 - l * 0.55, 0.116], [x1 * 1.12, 1.785 - l, 0.108]], 0.0075, { u0: rng(), sway: 0.03 });
-  return B;
-}
 
 // ---------------------------------------------------------------------------------------- the Свечница
 /** Five candle flames in the space of the raised arm: [x, y, z]. */

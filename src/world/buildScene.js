@@ -327,10 +327,11 @@ export function buildCastleScene(scene) {
 
   // The castle stands 260 m from the open realms, yet its wide batches still cross the view frustum.
   // Drop them while the player is out there; anything carried by the camera stays.
-  const hiddenByRealm = [], ownVisibility = new Set([...forest.meshes, ...dusk.meshes]);
+  const hiddenByRealm = [];
   function setRealmIsolation(on) {
     if (!on) { for (const m of hiddenByRealm.splice(0)) m.isVisible = true; return; }
     if (hiddenByRealm.length) return;
+    const ownVisibility = new Set([...forest.meshes, ...dusk.meshes]); // asked each time: the knight arrives after the rest
     for (const m of scene.meshes) {
       if (ownVisibility.has(m) || !m.isVisible) continue;
       let top = m; while (top.parent) top = top.parent;
