@@ -4,6 +4,14 @@ No external image, model, music, or sound-recording assets have been added for t
 
 Research references and their reuse restrictions are recorded in [`SCRIPTORIUM_RESEARCH.md`](./SCRIPTORIUM_RESEARCH.md). That document is not a license grant for the referenced pages or images.
 
+## Characters of «Алый Предел»
+
+`public/models/knight.glb` and `public/models/bearer.glb` are built by `tools/figures/` from two public-domain sources. Armour, clothes, hair, props and shaders are the project's own; the knight's face paint is a generated image projected onto the mesh.
+
+- MakeHuman base mesh, targets and rig — CC0 1.0 (`LICENSE.ASSETS.md`) — https://github.com/makehumancommunity/makehuman
+- Universal Animation Library, free Standard version, by Quaternius — CC0 1.0 — taken from https://github.com/J-Ponzo/gltf-universal-animation-library
+- Changes made: body reshaped, clips retargeted to our rig, re-posed with inverse kinematics and trimmed into loops. License checked on 2026-12-23.
+
 ## Audio recordings
 
 When a recording is enabled in `public/audio/manifest.json`, add its attribution here before distribution:

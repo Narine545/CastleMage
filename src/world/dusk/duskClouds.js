@@ -33,7 +33,7 @@ export const CLOUD_FIELD = `
       return c - .60 * smoothstep(9.5, 5.6, length(p));     // none of them comes near enough to stand overhead
     }
     float gate;
-    float heapTop(float c) { float t = 15.7 * max(c - gate - .50, -.2); return t > 0.0 ? 3.9 * (1.0 - exp(-t * .62)) : t * .62; }
+    float heapTop(float c) { float t = 11.5 * max(c - gate - .49, -.25); return t > 0.0 ? 4.1 * (1.0 - exp(-t * .52)) : t * .60; }
     /** Signed depth inside the cloud, kilometres (positive = inside). \`fine\` adds the small billows. */
     float heap(vec3 p, float fine) {
       float y = p.y - FOOT; if (y < -.5 || y > 4.9) return -max(abs(y - 2.2) - 2.6, .1) - .1;
@@ -52,7 +52,7 @@ export const CLOUD_FIELD = `
       // The field turns with the wind, the sun does not. No heap may hide the moon or the castle beneath it.
       vec3 ms = normalize(cross(MOON, vec3(0.0, 1.0, 0.0))); vec2 m = vec2(dot(az, normalize(ms.xz)), el); float ahead = smoothstep(-.1, .3, dot(az, normalize(MOON.xz)));
       gate = ahead * (.27 * exp(-(m.x * m.x) * 5.5) + .12 * exp(-(m.x * m.x) * 1.6)) - .055 * smoothstep(.2, -.8, dot(az, normalize(MOON.xz)));
-      float ca = cos(uTurn), sa = sin(uTurn); mat3 w = mat3(ca, 0.0, sa, 0.0, 1.0, 0.0, -sa, 0.0, ca); vec3 r = w * rd, s = normalize(SUN + vec3(0.0, .42, 0.0) - .62 * normalize(vec3(SUN.z, 0.0, -SUN.x)) * smoothstep(.45, -.5, dot(az, SUN2))); s = w * s;   // a painter's sun: a little higher, and aslant for the heaps that face it
+      float ca = cos(uTurn), sa = sin(uTurn); mat3 w = mat3(ca, 0.0, sa, 0.0, 1.0, 0.0, -sa, 0.0, ca); vec3 r = w * rd, s = normalize(SUN + vec3(0.0, .50, 0.0) - .85 * normalize(vec3(SUN.z, 0.0, -SUN.x)) * smoothstep(.45, -.5, dot(az, SUN2))); s = w * s;   // a painter's sun: a little higher, and aslant for the heaps that face it
       float t1 = min((FOOT + 4.6) / max(rd.y, .030), 34.0), t = 5.2, last = t, f = -1.0, best = -9.0, bt = t; bool hit = false;
       for (int i = 0; i < 150; i++) {
         if (t > t1) break; f = heap(r * t, t < 16.0 ? 2.0 : 1.0); float px = f / t; if (px > best) { best = px; bt = t; } if (f > 0.0) { hit = true; break; }
@@ -64,7 +64,7 @@ export const CLOUD_FIELD = `
       float g = .34; vec3 n2 = normalize(-vec3(heap(p + vec3(g, 0.0, 0.0), 1.0) - heap(p - vec3(g, 0.0, 0.0), 1.0), heap(p + vec3(0.0, g, 0.0), 1.0) - heap(p - vec3(0.0, g, 0.0), 1.0), heap(p + vec3(0.0, 0.0, g), 1.0) - heap(p - vec3(0.0, 0.0, g), 1.0)) + 1e-5); n = normalize(n * .9 + n2 * 1.25);
       float thick = 0.0, st = .10; vec3 q = p + n * .05; for (int i = 0; i < 6; i++) { q += s * st; thick += max(heap(q, i < 3 ? 1.0 : 0.0) + .05, 0.0) * st; st *= 1.62; }
       float open = clamp(1.0 - max(heap(p + n * .22, 1.0) + .16, 0.0) * 1.9 - max(heap(p + n * .7 + vec3(0.0, .25, 0.0), 0.0) + .30, 0.0) * .55, 0.0, 1.0);
-      float ndl = dot(n, s), high = clamp((p.y - FOOT) / 3.2, 0.0, 1.0), lit = smoothstep(-.18, 1.10, ndl) * exp(-thick * 4.6) * (.25 + .75 * open) * (.62 + .38 * sqrt(high));
+      float ndl = dot(n, s), high = clamp((p.y - FOOT) / 3.2, 0.0, 1.0), lit = smoothstep(-.12, 1.12, ndl) * exp(-thick * 4.6) * (.25 + .75 * open) * (.62 + .38 * sqrt(high));
       float sky = open * (.30 + .40 * smoothstep(-.6, .9, n.y) + .30 * high), graze = pow(1.0 - clamp(-dot(n, r), 0.0, 1.0), 2.4) * exp(-thick * 1.6) * open;
       return vec4(lit, sky, graze, 1.0) * a;
     }
@@ -102,7 +102,9 @@ export class CloudRoom {
     this.puffs.wrapU = this.puffs.wrapV = this.puffs.wrapR = Texture.WRAP_ADDRESSMODE;
     this.maps = [0, 1, 2].map((i) => {
       const t = new RenderTargetTexture(`dusk_clouds_${i}`, { width: CLOUD_MAP.w, height: CLOUD_MAP.h }, scene, { generateMipMaps: false, generateDepthBuffer: false, type: Constants.TEXTURETYPE_UNSIGNED_BYTE, samplingMode: Texture.BILINEAR_SAMPLINGMODE });
-      t.wrapU = Texture.WRAP_ADDRESSMODE; t.wrapV = Texture.CLAMP_ADDRESSMODE; return { t, turn: 0 };
+      t.wrapU = Texture.WRAP_ADDRESSMODE; t.wrapV = Texture.CLAMP_ADDRESSMODE;
+      t.anisotropicFilteringLevel = 1;                 // where the panorama closes, a stretched footprint would smear the whole sky into one column
+      return { t, turn: 0 };
     });
     this.brush = new EffectRenderer(engine, { positions: [0, 0, 1, 0, 1, 1, 0, 1], indices: [0, 1, 2, 0, 2, 3] });
     this.paint = new EffectWrapper({ engine, name: 'dkClouds', vertexShader: CLOUD_PAINT_VERTEX, fragmentShader: CLOUD_PAINT_FRAGMENT, attributeNames: ['position'], uniformNames: ['uStrip', 'uAge', 'uTurn'], samplerNames: ['uPuffs'] });

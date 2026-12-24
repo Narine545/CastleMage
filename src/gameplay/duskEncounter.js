@@ -12,7 +12,7 @@ const turn = (a) => { const t = Math.PI * 2; return ((a + Math.PI) % t + t) % t 
 const ease = (v, to, rate, dt) => v + (to - v) * (1 - Math.exp(-rate * dt));
 
 export const OFFERINGS = 3;
-export const DUSK_RULES = Object.freeze({ sight: 24, reach: 1.25, notice: 1.0, take: 0.75, vigil: 0.78, chase: [1.55, 3.05], ramp: 6.5, wade: 0.62, brush: 1.35, wick: 1.7 });
+export const DUSK_RULES = Object.freeze({ sight: 24, reach: 1.25, notice: 1.0, take: 1.15, vigil: 0.78, chase: [1.55, 3.05], ramp: 6.5, wade: 0.62, brush: 1.35, wick: 1.7 });
 /** Her round: [x, z, seconds she stands there]. */
 export const VIGIL = Object.freeze([[-14.4, -108.5, 0], [-14.4, -124.0, 3.5], [-8.6, -131.0, 0], [-4.6, -113.0, 0], [0.6, -109.0, 5], [8.8, -115.0, 0], [14.6, -121.5, 4], [14.0, -128.5, 0], [6.2, -129.5, 0], [0.6, -132.6, 4.5], [-8.4, -126.2, 0], [-8.8, -103.4, 2.5]].map(Object.freeze));
 /** Where she stops for good: knee-deep, facing the mourner. */
@@ -62,7 +62,7 @@ export function createDuskEncounter() {
       const went = Math.hypot(nx - s.x, nz - s.z); s.stuck = went < step * 0.35 ? s.stuck + dt : Math.max(0, s.stuck - dt * 0.6); s.x = nx; s.z = nz;
       s.stride += went * 5.6; s.gait = ease(s.gait, clamp(s.speed / 1.4, 0, 1), 6, dt);
     } else s.gait = ease(s.gait, 0, 6, dt);
-    s.y = duskFloorLocal(s.x, s.z);
+    s.y = Math.max(duskFloorLocal(s.x, s.z), P.y - 0.55);   // she stands in the bowl to her knees, whatever its depth
     return left;
   }
   const face = (x, z, rate, dt) => { s.yaw += clamp(turn(Math.atan2(x - s.x, z - s.z) - s.yaw), -rate * dt, rate * dt); };

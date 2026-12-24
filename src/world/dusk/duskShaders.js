@@ -375,7 +375,9 @@ export function registerDuskShaders() {
       // A breath of teal high over the castle, where the sun never reaches.
       c += vec3(.000, .046, .058) * smoothstep(.20, .85, dot(az, normalize(MOON.xz))) * smoothstep(.08, .35, up) * smoothstep(1.0, .45, up);
 
-      vec2 su = vec2(atan(rd.x, rd.z) * 52.0, el * 58.0), id = floor(su), f = fract(su) - .5;
+      // One full turn, 0..1. Where it closes the other reading of the angle is used, or textures would smear there.
+      float ang = atan(rd.x, rd.z) / 6.2831853, ang2 = fract(ang); if (fwidth(ang) > fwidth(ang2) + .0001) ang = ang2;
+      vec2 su = vec2(ang * 327.0, el * 58.0), id = floor(su), f = fract(su) - .5; id.x = mod(id.x, 327.0);
       float hs = h21(id); vec2 so = (vec2(h21(id + 3.1), h21(id + 7.7)) - .5) * .6;
       float st = step(.70, hs) * smoothstep(.12, .0, length(f - so)) * (.30 + .70 * h21(id + 1.3)) * (.72 + .28 * sin(uTime * (1.1 + hs * 2.2) + hs * 40.0));
       c += vec3(.66, .80, 1.0) * st * smoothstep(.16, .52, rd.y) * (1.0 - .85 * pow(a, 3.0));
@@ -383,10 +385,16 @@ export function registerDuskShaders() {
       vec3 ms = normalize(cross(MOON, vec3(0.0, 1.0, 0.0))), mv = cross(ms, MOON);
       vec2 mp = vec2(dot(rd, ms), dot(rd, mv)) / .112; float mr = length(mp), veil = 0.0;
       if (dot(rd, MOON) > 0.0) {
-        vec2 q = mp * .25 + .41;
-        float maria = texture2D(uNoise, q).r * .55 + texture2D(uNoise, q * 2.6 + .3).g * .30 + texture2D(uNoise, q * 6.5 + .1).b * .15;
-        float limb = sqrt(max(0.0, 1.0 - mr * mr));
-        vec3 mc = mix(vec3(.34, .31, .27), vec3(.92, .84, .66), smoothstep(.30, .70, maria)) * (.42 + .58 * limb);
+        float limb = sqrt(max(0.0, 1.0 - mr * mr)); vec2 ball = mp / (1.0 + .55 * limb) * 1.55;   // the map wraps round a globe
+        vec2 q = ball * .115 + .41; float seas = texture2D(uNoise, q).r * .74 + texture2D(uNoise, q * 2.7 + .3).g * .26, dust = texture2D(uNoise, ball * .52 + .1).b;
+        float sea2 = smoothstep(.44, .56, seas); vec2 dent = vec2(0.0); float ray = 0.0;
+        if (mr < 1.02) for (int i = 0; i < 3; i++) {                // three sizes of craters, one to a cell
+          float s = 2.6 * pow(2.1, float(i)); vec2 g = ball * s + float(i) * 17.3, id = floor(g), f = fract(g) - .5; float r = h21(id + 2.0), o = h21(id + 9.0); f -= (vec2(o, h21(id + 5.0)) - .5) * .45;
+          float R = .07 + .20 * r * r * r, d = length(f) / R, on = step(.45, o) * (1.0 - .55 * (1.0 - sea2));
+          dent += f / (R * max(d, .05)) * on * (smoothstep(1.35, 1.0, d) * smoothstep(.72, 1.0, d) * 1.0 - smoothstep(1.0, .75, d) * smoothstep(.35, .75, d)) * (.50 - .12 * float(i)); ray += on * step(.86, r) * exp(-d * .9) * .16;
+        }
+        float relief = dot(dent, normalize(vec2(dot(SUN, ms), dot(SUN, mv) + .2)));
+        vec3 mc = mix(vec3(.33, .305, .270), vec3(.80, .73, .58), sea2 * .85 + .15 * seas) * (.86 + .28 * dust) * (1.0 + relief * .34) + ray; mc *= .50 + .52 * limb;
         float disc = smoothstep(1.0, .985, mr); veil = disc;
         c = mix(c, mc * .86, disc);
         c += (vec3(.30, .34, .26) * .40 * exp(-max(mr - 1.0, 0.0) * 2.6) + vec3(.03, .17, .19) * .75 * exp(-max(mr - 1.0, 0.0) * .55)) * (1.0 - disc);
@@ -404,14 +412,13 @@ export function registerDuskShaders() {
       c = mix(c, hc, hi * .62);
 
       // Heaps of cumulus out of duskClouds.js: two panoramas dissolving into each other.
-      vec2 cp = vec2(atan(rd.x, rd.z) / 6.2831853 + .5, (el - (${CLOUD_BAND[0].toFixed(4)})) / ${(CLOUD_BAND[1] - CLOUD_BAND[0]).toFixed(4)});
+      vec2 cp = vec2(ang + .5, (el - (${CLOUD_BAND[0].toFixed(4)})) / ${(CLOUD_BAND[1] - CLOUD_BAND[0]).toFixed(4)});
       if (cp.y > 0.0 && cp.y < 1.0) {
         vec4 k = mix(texture2D(uCloudA, vec2(cp.x + uCloudAt.x, cp.y)), texture2D(uCloudB, vec2(cp.x + uCloudAt.y, cp.y)), smoothstep(0.0, 1.0, uCloudAt.z));
         k.rgb /= max(k.a, .004); c = mix(c, cloudColour(k, a, el, exp(-mr * .35), low), k.a);
       }
 
       // Two ranges of mountains drowned in the haze.
-      float ang = atan(rd.x, rd.z) / 6.28318;
       for (int i = 0; i < 2; i++) {
         float k = float(i), r = texture2D(uNoise, vec2(ang * (4.0 + 3.0 * k), .21 + .37 * k)).r;
         r = abs(r - .5) * 1.3 + .5 * texture2D(uNoise, vec2(ang * (15.0 + 8.0 * k), .63)).g + .11 * texture2D(uNoise, vec2(ang * 57.0, .3 + k * .3)).b;
@@ -443,26 +450,61 @@ export function registerDuskShaders() {
 
   // ---------------------------------------------------------------- the castle nobody reaches
   S.dkCastleVertexShader = `${COMMON}
-    attribute vec3 position; attribute vec2 uv; uniform mat4 viewProjection; varying vec2 vUV; varying vec3 vD;
+    attribute vec3 position; attribute vec3 normal; attribute vec2 uv; attribute vec4 color; attribute vec4 aux; uniform mat4 viewProjection;
+    varying vec3 vP; varying vec3 vD; varying vec3 vN; varying vec2 vUV; varying vec4 vA; varying float vWin;
     void main() {
       // It keeps half a step ahead of whoever walks towards it.
-      vec3 p = position + vec3(uCam.x, 0.0, uCam.z) * .5; vUV = uv; vD = p - uCam; gl_Position = viewProjection * vec4(p, 1.0);
+      vec3 p = position + vec3(uCam.x, 0.0, uCam.z) * .5; vP = position; vUV = uv; vN = normal; vA = aux; vWin = color.a; vD = p - uCam; gl_Position = viewProjection * vec4(p, 1.0);
     }
   `;
   S.dkCastleFragmentShader = `${COMMON}
-    varying vec2 vUV; varying vec3 vD; uniform sampler2D uMap; uniform sampler2D uNoise; ${AIR}
+    varying vec3 vP; varying vec3 vD; varying vec3 vN; varying vec2 vUV; varying vec4 vA; varying float vWin; uniform sampler2D uNoise; uniform vec2 uSpan; uniform float uPlinth; ${AIR} ${LIGHT}
+    float h21(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+    /** Pointed light, w wide and h tall, standing on the line y = 0. */
+    float lancet(vec2 q, float w, float h, float e) { float k = q.y - (h - w * 1.7); vec2 a = vec2(abs(q.x) + w * .9, max(k, 0.0)); return smoothstep(e, -e, length(a) - w * 1.9) * smoothstep(-e, e, q.y); }
     void main() {
-      vec4 t = texture2D(uMap, vUV); vec3 rd = normalize(vD);
-      float glow = max(t.r - max(t.g, t.b) * 1.25, 0.0);
-      vec3 c = mix(vec3(dot(t.rgb, vec3(.33))) * vec3(.50, .46, .85), t.rgb * vec3(1.18, .80, .82), smoothstep(.02, .22, glow));
-      float fl = .86 + .22 * sin(uTime * 2.1 + vUV.x * 41.0) * sin(uTime * 1.3 + vUV.y * 57.0);
-      c += vec3(1.5, .42, .10) * glow * fl * .95;
-      c += vec3(.020, .070, .085) * smoothstep(.45, 1.0, vUV.y);
-      vec3 air = duskAir(rd);
-      float mist = texture2D(uNoise, vec2(vUV.x * .34 + uTime * .0035, vUV.y * .30 - uTime * .0009)).r;
-      float drown = smoothstep(.46, .10, vUV.y + (mist - .5) * .42);
-      c = mix(c, air * vec3(1.05, 1.05, 1.15) + vec3(.02, .035, .05), .17 + .80 * drown);
-      gl_FragColor = vec4(c, t.a * smoothstep(.02, .24, vUV.y + (mist - .5) * .22));
+      vec3 rd = normalize(vD), n = normalize(vN); float ndv = max(-dot(n, rd), 0.0), roof = smoothstep(.2, .4, vA.z) * smoothstep(.8, .6, vA.z), rock = smoothstep(.75, .9, vA.z), px = length(vD) * .0011;
+      vec3 nz = texture2D(uNoise, vec2(vP.x + vP.z * .7, vP.y) * .021).rgb; float fine = texture2D(uNoise, vec2(vP.x - vP.z, vP.y * .55) * .11).g;
+      // Courses of stone, slates and the bedding of the rock, each only as strong as distance allows.
+      vec2 br = vec2(vUV.x * 3.0 + step(.5, fract(vUV.y * 3.0)) * .5, vUV.y * 6.0); float block = h21(floor(br) + 3.0);
+      vec3 stone = vec3(.300, .262, .300) * (.62 + .50 * nz.r + .22 * block + .24 * fine); stone *= 1.0 - .25 * smoothstep(.35, .75, nz.g);
+      vec3 slate = vec3(.070, .082, .150) * (.70 + .7 * fine + .25 * sin(vP.y * 9.0) * smoothstep(.45, .2, px));
+      if (rock > .5) {                                             // cracks and ledges bend the light, not only the colour
+        vec3 w = abs(n); w = w * w; float e = .35, wx = w.x / (w.x + w.z + .001); vec3 q = vP; q.y += 2.2 * (nz.b - .5) * 4.0;
+        #define CRAG(P) mix(texture2D(uNoise, (P).xy * vec2(.030, .013)).r * .62 + texture2D(uNoise, (P).xy * vec2(.083, .041) + .37).g * .38, texture2D(uNoise, (P).zy * vec2(.030, .013) + .5).r * .62 + texture2D(uNoise, (P).zy * vec2(.083, .041) + .11).g * .38, wx)
+        float r0 = abs(CRAG(q) - .5), ry = abs(CRAG(q + vec3(0.0, e, 0.0)) - .5) - r0, rs = abs(CRAG(q + vec3(n.z, 0.0, -n.x) * e) - .5) - r0;
+        n = normalize(n - vec3(n.z, 0.0, -n.x) * rs * 9.0 - vec3(0.0, 1.0, 0.0) * ry * 9.0);
+        stone = vec3(.128, .104, .138) * (.30 + 1.2 * smoothstep(.0, .11, r0)) * (.72 + .56 * fine) * (.45 + .75 * vA.x);
+        stone = mix(stone, vec3(.200, .040, .036), .70 * smoothstep(.45, .85, n.y) * smoothstep(.40, .62, nz.g + .12 * smoothstep(-22.0, 0.0, vP.y - uPlinth)));
+      }
+      vec3 alb = mix(stone, slate, roof);
+      float ndl = max(dot(n, SUN), 0.0);
+      vec3 c = alb * (duskAmbient(n) * vA.x * 1.5 + SUN_COL * ndl * vA.y * 1.25);
+      float breath = .84 + .16 * sin(uTime * 1.7 + vP.x * .35) * sin(uTime * 1.1 + vP.z * .5 + vP.y * .2);
+      c += alb * EMBER * vA.w * 2.4 * breath;
+      // Moonlight comes round every edge from behind.
+      c += vec3(.070, .190, .250) * pow(1.0 - ndv, 3.0) * max(dot(n, MOON) + .25, 0.0) * vA.x * mix(1.3, .30, rock);
+      if (vWin > .02 && rock < .5) {
+        vec2 id = floor(vUV), f = fract(vUV) - vec2(.5, .26); f *= vec2(1.9, 3.3); float q = h21(id + 17.0), e = clamp(px * 1.4, .02, .4);
+        float on = step(1.0 - vWin * .62, q), w = lancet(f, .30, 1.42, e), frame = lancet(f + vec2(0.0, .16), .50, 1.80, e);
+        c *= 1.0 - .45 * frame * (1.0 - w) * on;
+        float live = step(.30, h21(id + 51.0)), fl = .80 + .20 * sin(uTime * (1.4 + q * 3.0) + q * 60.0);
+        c = mix(c, live > .5 ? vec3(2.70, 1.02, .30) * fl * (.55 + .6 * h21(id + 5.0)) : vec3(.030, .040, .090), w * on);
+      }
+      if (vWin < .02 && roof < .5 && rock < .5 && n.z > .8 && abs(vP.x - uSpan.x) < 3.4 && vP.z > uSpan.y + 9.0 && vP.z < uSpan.y + 10.5) {
+        // The great window over the gate: five lights under one arch.
+        vec2 g = vec2(vP.x - uSpan.x, vP.y - uPlinth - 8.5); float e = clamp(px, .02, .3), arch = lancet(g, 2.5, 10.5, e), bars = smoothstep(.06, .06 + e, abs(fract(g.x + .5) - .5)) * smoothstep(.07, .07 + e, abs(mod(g.y, 2.6) - 1.3) - .02);
+        c = mix(c, vec3(2.4, .80, .22) * (.55 + .45 * smoothstep(10.0, 0.0, g.y)) * breath * mix(.18, 1.0, bars), arch);
+      }
+      if (vWin < .02 && rock < .5 && n.z > .8 && abs(vP.x - uSpan.x + .25) < 1.95 && vP.z > uSpan.y + 16.4 && vP.z < uSpan.y + 16.8) {
+        // The gate stands open, and what burns inside is seen through the raised grating.
+        vec2 g = vec2(vP.x - uSpan.x + .25, vP.y - uPlinth + .6); float e = clamp(px, .02, .3), arch = lancet(g, 1.35, 5.6, e), bars = 1.0 - (1.0 - smoothstep(.07, .07 + e, abs(fract(g.x * 1.6) - .5) / 1.6) * smoothstep(.07, .07 + e, abs(fract(g.y * 1.4) - .5) / 1.4)) * smoothstep(3.0, 3.1, g.y);
+        c = mix(c, vec3(2.6, .92, .26) * breath * smoothstep(6.5, -1.0, g.y) * mix(.12, 1.0, bars), arch);
+      }
+      vec3 air = duskAir(rd); float h = (vP.y - uPlinth + 60.0) / 127.0;
+      float mist = texture2D(uNoise, vec2((vP.x + vP.z * .4) * .0050 + uTime * .0035, h * .30 - uTime * .0009)).r, drown = smoothstep(.46, .10, h + (mist - .5) * .42);
+      c = mix(c, air * vec3(1.05, 1.02, 1.08) + vec3(.010, .015, .022), .20 + .66 * drown);
+      gl_FragColor = vec4(c, smoothstep(.10, .38, h + (mist - .5) * .26));
     }
   `;
 

@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   ARCADE, arcadeCentre, DUSK, DUSK_ORIGIN, DUSK_SWORDS, DUSK_TRAIL, duskFloorLocal, duskMovementLayer, getDuskFloorHeight, getDuskSurface, getDuskZoneName, isPointInDusk, resolveDuskMove,
+  DUSK_SUN,
 } from '../src/world/duskState.js';
 import { createDuskEncounter, DUSK_RULES, inDuskCourt, OFFERINGS, VIGIL } from '../src/gameplay/duskEncounter.js';
 import { BearerActor, CANDLE_TIPS, PACE } from '../src/world/dusk/duskBearer.js';
+import { buildFarCastle, cragRadius, lightCastle } from '../src/world/dusk/duskCastle.js';
 import { puffVolume } from '../src/world/dusk/duskClouds.js';
 import { buildDuskStatues } from '../src/world/dusk/duskFigures.js';
 import { buildDuskArchitecture } from '../src/world/dusk/duskArchitecture.js';
@@ -139,6 +141,14 @@ test('the sky has puffs that tile, and no shader comment that would break the pr
   for (let i = 0; i < 64; i++) for (let j = 0; j < 64; j++) jump = Math.max(jump, Math.abs(at(63, i, j) - at(64, i, j)), Math.abs(at(i, 63, j) - at(i, 64, j)), Math.abs(at(i, j, 63) - at(i, j, 64)));
   assert.ok(jump < 0.45, `${jump}`);
   for (const f of ['duskShaders', 'peopleShaders', 'duskClouds']) for (const glsl of readFileSync(new URL(`../src/world/dusk/${f}.js`, import.meta.url), 'utf8').match(/= `[\s\S]*?`;/g)) for (const c of glsl.match(/\/\/[^\n]*/g) ?? []) assert.ok(!c.includes(';'), `${f}: ${c}`);
+});
+
+test('the far castle is a sound building: closed crag, lit yards, sun on one side only', () => {
+  const { batch: b, solids } = buildFarCastle(); lightCastle({ batch: b, solids }, DUSK_SUN); let top = 0, sun = 0, warm = 0, dark = 0;
+  assert.ok(b.m / 3 > 20000 && b.m / 3 < 48000, `${b.m / 3}`); assert.ok(b.n < 65536);
+  for (let i = 0; i < b.n; i++) { const y = b.pos[i * 3 + 1]; assert.ok(Number.isFinite(y + b.pos[i * 3] + b.nor[i * 3])); top = Math.max(top, y); sun += b.aux[i * 4 + 1] > 0; warm += b.aux[i * 4 + 3] > 40; dark += b.aux[i * 4] < 90; }
+  assert.ok(top > 60 && top < 72); assert.ok(sun > b.n * 0.1 && sun < b.n * 0.7); assert.ok(warm > 1500); assert.ok(dark > 500);
+  for (let a = 0; a < 6.28; a += 0.2) assert.ok(cragRadius(a, -55) > cragRadius(a, 0) * 1.2 && cragRadius(a, 0) > 13, `${a}`);
 });
 
 test('the soundscape knows the verge from the Great Hall and the court from the meadow', () => {

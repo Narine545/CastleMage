@@ -579,7 +579,11 @@ export function buildCastleScene(scene) {
         beginPortalWarp(controller, audio, toast, FOREST.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА');
       }
     } else if (curRealm === 'dusk') {
-      const dp = DUSK.RETURN_PORTAL;
+      const dp = DUSK.RETURN_PORTAL, she = vigil.state;
+      if (she.mode === 'take') {                                   // whoever is robbed looks at the one who does it
+        const turn = Math.atan2(she.x + DUSK_ORIGIN.x - px, she.z + DUSK_ORIGIN.z - pz) - controller.yaw, k = 1 - Math.exp(-6.5 * dt);
+        controller.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * k; controller.pitch -= controller.pitch * k;
+      }
       if (vigil.takeCaught()) beginPortalWarp(controller, audio, toast, DUSK.MERCY, duskMovementLayer, 'ОНА ЗАБРАЛА ОГОНЬ И ОСТАВИЛА ТЕБЯ СРЕДИ ЛИЛИЙ');
       else if (Math.abs(px - dp.x) < 1.18 && py < dp.y + 2.2 && pz >= dp.z - 0.55 && pz <= dp.z + 0.78) {
         beginPortalWarp(controller, audio, toast, DUSK.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА');

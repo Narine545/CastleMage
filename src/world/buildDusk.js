@@ -24,6 +24,7 @@ import { Batch, LightField } from './forest/forestBatch.js';
 import { duskMarchShader, FIGURE_MAP, registerDuskShaders, SUN_MAP } from './dusk/duskShaders.js';
 import { buildDuskArchitecture } from './dusk/duskArchitecture.js';
 import { CANDLE_TIPS, createBearer } from './dusk/duskBearer.js';
+import { buildFarCastle, lightCastle } from './dusk/duskCastle.js';
 import { CLOUD_MAP, CloudRoom } from './dusk/duskClouds.js';
 import { buildDuskStatues, mournerSpout } from './dusk/duskFigures.js';
 import { createKnight } from './dusk/duskKnight.js';
@@ -36,6 +37,8 @@ const IDLE = Object.freeze({ awake: false, gaze: 0, act: null, id: 0, speaking: 
 const TAU = Math.PI * 2, OX = DUSK_ORIGIN.x, OZ = DUSK_ORIGIN.z;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const u = clamp((v - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+/** Where the crag of the far castle rises from the clouds. */
+const CASTLE_AT = Object.freeze([-164, 17, -92]);
 /** Area covered by the control maps, in local metres. */
 const MAP = Object.freeze({ x0: -56, z0: -154, w: 112, h: 224, px: 384, py: 768 });
 
@@ -148,8 +151,8 @@ export function buildDusk(scene, sharedTex) {
   };
   const share = (key, url, cut) => sharedTex?.[key] ?? load(url, cut);
   const T = {
-    blocks: load('dusk_blocks.jpg'), flags: load('dusk_flags.jpg'), cliff: load('dusk_cliff.jpg'), grass: load('dusk_grass.jpg'), cloth: load('dusk_cloth.jpg'), hair: load('dusk_hair.jpg'), shawl: load('dusk_shawl.jpg'),
-    castle: load('dusk_castle.webp', true), carved: load('necro_carved_limestone.jpg'), rubble: load('cw_rubble_blocks.jpg'), slate: load('skyline_slate.jpg'), bark: load('necro_bark.jpg'), wood: load('forest_oldbark.jpg'),
+    blocks: load('dusk_blocks.jpg'), flags: load('dusk_flags.jpg'), cliff: load('dusk_cliff.jpg'), grass: load('dusk_grass.jpg'), cloth: load('dusk_cloth.jpg'),
+    carved: load('necro_carved_limestone.jpg'), rubble: load('cw_rubble_blocks.jpg'), slate: load('skyline_slate.jpg'), bark: load('necro_bark.jpg'), wood: load('forest_oldbark.jpg'),
     trail: load('forest_trail.jpg'), moss: load('necro_grave_moss.jpg'), vine: load('forest_vine.webp', true), flower: load('necro_night_flowers.png', true),
     iron: share('necroWroughtIron', 'necro_wrought_iron.jpg'), bronze: share('necroBell', 'necropolis_bell.jpg'), frame: share('necroPortalFrame', 'necro_portal_frame.jpg'), glyphs: share('necroPortalGlyphs', 'necro_portal_glyphs.jpg', true), paving: share('necroSlate', 'necropolis_paving.jpg'),
     white: RawTexture.CreateRGBATexture(new Uint8Array(16).fill(255), 2, 2, scene, false, false, Texture.NEAREST_SAMPLINGMODE), noise: noiseTexture(scene),
@@ -221,10 +224,10 @@ export function buildDusk(scene, sharedTex) {
     for (let i = 0; i < la; i++) for (let j = 0; j < lo; j++) { const a = i * (lo + 1) + j, b = a + lo + 1; idx.push(a, a + 1, b + 1, a, b + 1, b); }
     plain('skyDome', skyMat, { positions: pos, indices: idx });
   }
-  const castleMat = make('castle', 'dkCastle', { attributes: ['position', 'uv'], samplers: ['uMap'], blend: Constants.ALPHA_COMBINE, twoSided: true, depthWrite: false }); castleMat.setTexture('uMap', T.castle);
+  const castleMat = make('castle', 'dkCastle', { uniforms: ['uSpan', 'uPlinth'], blend: Constants.ALPHA_COMBINE }); castleMat.forceDepthWrite = true;   // only its foot is thin, the walls must hide each other
   {
-    const cx = -164, cz = -92, y0 = -40, H = 124, W = H * 595 / 1049 / 2;
-    plain('farCastle', castleMat, { positions: [cx - W, y0, cz, cx + W, y0, cz, cx + W, y0 + H, cz, cx - W, y0 + H, cz], uvs: [1, 0, 0, 0, 0, 1, 1, 1], indices: [0, 1, 2, 0, 2, 3] }).alphaIndex = 0;
+    const [cx, cy, cz] = CASTLE_AT, b = lightCastle(buildFarCastle(), DUSK_SUN); for (let i = 0; i < b.n; i++) { b.pos[i * 3] += cx; b.pos[i * 3 + 1] += cy; b.pos[i * 3 + 2] += cz; }
+    castleMat.setVector2('uSpan', new Vector2(cx, cz)); castleMat.setFloat('uPlinth', cy); const m = b.toMesh('dusk_farCastle', scene, castleMat); m.alwaysSelectAsActiveMesh = true; m.alphaIndex = 0; meshes.push(m);
   }
   const birdMat = make('birds', 'dkBird', { attributes: ['position', 'normal', 'color'], twoSided: true });
   {
