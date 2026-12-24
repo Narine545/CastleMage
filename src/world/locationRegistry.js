@@ -11,7 +11,7 @@ import { SERVICE_ROOMS, SERVICE } from './counterweightService.js';
 import { UTILITY } from './counterweightUtilityGallery.js';
 import { GROTTO as G, LANDING_Y, LAKE_FLOOR, shoreRings } from './grottoState.js';
 import { LOGGIA, LOGGIA_EDGE, LOGGIA_ROOF } from './castle/loggiaPlan.js';
-import { WARDS, MOUNTAINS } from './exteriorState.js';
+import { WARDS, MOUNTAINS, ridgeOffset, MAX_RIDGE_OFFSET } from './exteriorState.js';
 
 export const LEVELS={upper:'Верхние этажи',main:'Основной этаж',court:'Дворы и открытые переходы',lower:'Нижние помещения',deep:'Подземные уровни',outside:'Внешнее окружение'};
 const rectangle=(a,b,c,d)=>[[Math.min(a,b),Math.min(c,d)],[Math.max(a,b),Math.min(c,d)],[Math.max(a,b),Math.max(c,d)],[Math.min(a,b),Math.max(c,d)]];
@@ -82,7 +82,13 @@ const rooms=[
   record('lake-platform','Мост и обсерватория на озере','deep',grotto,[...gc(28.5,41.17,1.1),around(G.originX+44,G.originZ,3.63,48)],[LAKE_FLOOR-.02,LAKE_FLOOR+.045],LAKE_FLOOR+6.9,'feature'),
   record('bell-shrine','Навес погребального колокола','court',necro,rects([29.14,32.46,-38.62,-36.98]),N.COURT_FLOOR_Y,N.COURT_FLOOR_Y+4.29,'feature'),
   ...WARDS.map(w=>scenery(w.id,w.name,'exteriorState.js / castle/upperWard.js',w.x,w.z,0,w.scale*w.radius,w.y+w.bottom*w.scale,w.y+w.top*w.scale)),
-  ...MOUNTAINS.map(({r,width,base,crown},i)=>scenery(`ridge-${i+1}`,`Горный пояс ${i+1}`,'castle/mountains.js',0,0,r-width,r+3,-45,base+crown)),
+  ...MOUNTAINS.map(({r,width,base,crown},i)=>{
+    const belt=scenery(`ridge-${i+1}`,`Горный пояс ${i+1}`,'castle/mountains.js',0,0,r-width,r+3+MAX_RIDGE_OFFSET,-45,base+crown);
+    belt.outline=[r+3,r-width].map(radius=>around(0,0,1,128).map(([x,z])=>{
+      const d=radius+ridgeOffset(Math.atan2(x,z));return [x*d,z*d];
+    }));
+    return belt;
+  }),
   scenery('eastern-needle','Восточный утёс и его отроги','castle/mountains.js',105,147,0,75,-21,62),
 ];
 export const LOCATIONS=Object.freeze(rooms);

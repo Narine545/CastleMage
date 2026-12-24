@@ -136,7 +136,7 @@ function lantern(b, anchors, x, y, z, wallZ) {
     b.iron.addStrut([x+dx,y-.075,z+dz],[x+dx,y+.15,z+dz],.012,.012,5);
   }
   b.wax.addLathe(x,y-.09,z,[[.033,0],[.031,.083]],8);
-  anchors.push([x,y+.04,z]);
+  anchors.push([x,y-.007,z,.105]);
 }
 
 // Emit just the exposed upper part of an end wall where it shares its

@@ -350,7 +350,7 @@ function buildGothicLanternTabernacle(b, cx, cz, rotY, lanternAnchors) {
     );
   }
   b.wax.addLathe(cx, lBot + 0.03, cz, [[0.036, 0], [0.038, 0.12], [0.028, 0.16]], 7);
-  lanternAnchors.push([cx, lBot + 0.28, cz]);
+  lanternAnchors.push([cx, lBot + 0.19, cz]);
 }
 
 /**

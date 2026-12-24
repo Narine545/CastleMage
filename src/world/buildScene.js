@@ -1,3 +1,5 @@
+import { ForestAir } from './forest/forestAir.js';
+import { CASTLE_AIR_SHADER, castleAirZone } from '../rendering/castleAir.js';
 import { loggiaFloor } from './castle/loggiaPlan.js';
 import { buildTarin } from './buildTarin.js';
 import { buildMagePreview } from './buildMagePreview.js';
@@ -101,7 +103,7 @@ export function buildCastleScene(scene) {
   // Borrow material instances, not other rooms' bounds. A shaft on the oriel
   // must not bring the whole crypt or conservatory into the camera frustum.
   const chapelStone={chapelLime:mats.necroPortal, chapelMarble:mats.consMarble,
-    chapelTrim:mats.cloisterPortal, watchFlags:mats.cloisterFlagstone, chancelSlate:mats.ghRoofSlate};
+    chapelTrim:mats.cloisterPortal, watchPanel:mats.grottoStair, watchFlags:mats.cloisterFlagstone, chancelSlate:mats.ghRoofSlate};
   const keys = [
     ...Object.keys(chapelStone),
     'ashlar', 'dressed', 'statue', 'frieze', 'vault', 'vaultPlain', 'soot', 'floor',
@@ -115,10 +117,10 @@ export function buildCastleScene(scene) {
     // Grand East-West Connecting Corridor (Галерея Сводов)
     'corrStone', 'corrFloor', 'corrRug', 'corrPainting1', 'corrPainting2',
     // East Wing: Gothic Viaduct & Eclipse Observatory Tower (Башня Затмений)
-    'viaductCobble', 'obsStone', 'obsFloor', 'obsDome', 'obsCopper',
+    'windGlass', 'viaductCobble', 'obsStone', 'obsFloor', 'obsDome', 'obsCopper',
     'obsDarkWood', 'obsBanner', 'obsStarchart', 'obsClockRose',
     // West Wing: Great Hall of Ash & Oaths + Sunken Crypt
-    'cwPipeBronze', 'cwPipeIron', 'cwSumpJet', 'cwCisternStone', 'cwSumpWater', 'cwGrate', 'cwServiceMasonry', 'cwWorkTraces', 'cwGuide', 'cwService', 'cwTunnel', 'cwRibs', 'cwWall', 'cwTreads', 'cwOak', 'cwIron', 'cwBronze', 'cwBallast',
+    'cwPipeBronze', 'cwPipeIron', 'castleFooting','cwSumpJet', 'cwCisternStone', 'cwSumpWater', 'cwGrate', 'cwServiceMasonry', 'cwWorkTraces', 'cwGuide', 'cwService', 'cwTunnel', 'cwRibs', 'cwWall', 'cwTreads', 'cwOak', 'cwIron', 'cwBronze', 'cwBallast',
     'ghStone', 'ghFloor', 'ghTimber', 'ghCarpet', 'ghBanner',
     'ghCryptStone', 'ghRoofSlate', 'ghGlass',
     // Open-Air Cloister (Открытый Клуатр — 12 bespoke austere textures, ZERO gold/brass)
@@ -234,6 +236,10 @@ export function buildCastleScene(scene) {
   ]);
   lighting.lightDefs.push(...scriptorium.lightDefs, ...cloister.lightDefs, ...necropolis.lightDefs, ...necroDetails.lightDefs, ...counterweight.lightDefs);
   matLib.setWorldLights(lighting.lightDefs);
+  const casters=['ashlar','dressed','vault','vaultPlain','chancelSlate','chapelLime','chapelMarble',
+    'chapelTrim','watchPanel','obsStone','obsCopper','obsDome','viaductCobble','watchFlags','corrStone','necroStone','necroSlate','necroCopper'];
+  const depth=matLib.setMasonryDepth(casters.map(k=>builders[k]));
+  const castleAir=new ForestAir(scene,{name:'castle',shader:CASTLE_AIR_SHADER,shadow:depth});
 
   // 5. Compile batched meshes and populate the planar floor MirrorTexture renderList!
   const meshes = {};
@@ -276,6 +282,7 @@ export function buildCastleScene(scene) {
     if (k === 'consGlass') m.alphaIndex = 2;
     if (k === 'clearGlass') m.alphaIndex = 3;
     if (k === 'clocheGlass') m.alphaIndex = 3;
+    if (k === 'windGlass') m.alphaIndex = 6.5; // in front of the wick, behind the halo
     if (k === 'waterJet') m.alphaIndex = 3;
     meshes[k] = m;
     totalTris += builders[k].triangleCount;
@@ -307,6 +314,7 @@ export function buildCastleScene(scene) {
   }
   if (lighting.flameHearthMesh) mirror.renderList.push(lighting.flameHearthMesh);
   if (lighting.flameCandleMesh) mirror.renderList.push(lighting.flameCandleMesh);
+  if (lighting.wickMesh) mirror.renderList.push(lighting.wickMesh);
   if (lighting.haloMesh) mirror.renderList.push(lighting.haloMesh);
   for (const r of animated.armillaryRings) mirror.renderList.push(r.mesh);
   if (animated.starCore) mirror.renderList.push(animated.starCore);
@@ -469,6 +477,11 @@ export function buildCastleScene(scene) {
       setRealmVisibility(realm);
     }
     if(realm==='castle'){
+      const zone=castleAirZone(cameraPos);
+      if(zone&&castleAir.supported&&castleAir.enabled)castleAir.sync(time,dt,null,1,0);
+      // Legacy geometry only for devices without sampleable scene depth.
+      lighting.godRayMesh.isVisible=!castleAir.supported&&castleAir.enabled;
+      observatory.animated.obsGodRayMesh.isVisible=lighting.godRayMesh.isVisible;
       // Opaque, depth-writing cathedral panes supply their own transmitted sky.
       // No silhouette can be visible in either the view or its floor reflection here.
       const enclosed=Math.abs(cameraPos.x)<4.7 && cameraPos.y>0 && cameraPos.y<7.35 && cameraPos.z> -6.4 && cameraPos.z<9.4;
@@ -651,6 +664,7 @@ export function buildCastleScene(scene) {
     scriptorium,
     astralSea,
     forest,
+    castleAir,
     dusk,
     vigil,
     duskMovementLayer,

@@ -1,6 +1,6 @@
 import { Batch } from '../forest/forestBatch.js';
 import { grainNoise } from '../../rendering/castleTiles.js';
-import { MOUNTAINS } from '../exteriorState.js';
+import { MOUNTAINS, ridgeOffset } from '../exteriorState.js';
 
 // A cross section from scree, up fluted faces to a narrow crest and down the
 // other side. Prominent summits are placed rather than spaced around a ring.
@@ -21,7 +21,7 @@ export function buildRidge(layer, b=new Batch()){
     }
     const spine=.78+.07*(ridge-.5), profile=t<spine?1-Math.pow((spine-t)/spine,.78):1-Math.pow((t-spine)/(1-spine),1.13)*.6;
     const crest=base+crown*(peak*.86+.23*ridge+.08*fold),drain=1-Math.abs(fold*2-1);
-    const rr=r-width+width*t+(5*ridge+6*drain+1.9*chip)*(toe+.18),x=s*rr,z=c*rr;
+    const rr=ridgeOffset(a)+r-width+width*t+(5*ridge+6*drain+1.9*chip)*(toe+.18),x=s*rr,z=c*rr;
     const y=-42*(1-profile)+crest*profile+(drain-.5)*9.7*Math.sin(t*Math.PI)+(chip-.5)*(2.2+3.3*peak);
     return {p:[x,y,z],uv:[j/cols*100+t*2, y/5.1+t*3.2],shade:.86+.26*drain};
   },p=>[-p[0],r*.44,-p[2]],{wrap:true});

@@ -150,7 +150,7 @@ function addCloisterIronLantern(b, lanternAnchors, x, topY, z, drop, scale = 1.0
   ], 8, { smooth: false, capTop: true });
   if (lit) {
     iron.addStrut([x, lBot + 0.046 * s, z], [x, lBot + 0.095 * s, z], 0.008 * s, 0.006 * s, 5);
-    lanternAnchors?.push([x, lBot + 0.165 * s, z]);
+    lanternAnchors?.push([x, lBot + 0.095 * s, z, 0.12 * s]);
   }
 }
 

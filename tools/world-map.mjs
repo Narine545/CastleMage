@@ -1,9 +1,10 @@
+import { buildBuriedShell } from '../src/world/castle/buriedShell.js';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { LOCATIONS, LEVELS } from '../src/world/locationRegistry.js';
 import { buildHall } from '../src/world/buildHall.js';
 import { GeoBuilder } from '../src/utils/geoBuilder.js';
 
-import { SETBACK, roomGaps, verifyShell, planGap } from './scenery-clearance.mjs';
+import { SETBACK, roomGaps, mountainGap, verifyBuriedCover, verifyShell, planGap } from './scenery-clearance.mjs';
 import { WARDS, MOUNTAINS } from '../src/world/exteriorState.js';
 import { buildWard } from '../src/world/castle/upperWard.js';
 import { buildNeedle, buildRidge } from '../src/world/castle/mountains.js';
@@ -87,11 +88,16 @@ const shells=new Map([
   ...MOUNTAINS.map((_,i)=>[`ridge-${i+1}`,()=>buildRidge(i)]),
   ['eastern-needle',buildNeedle],
 ]);
-const sceneryRows=[];
+const sceneryRows=[], mountainRows=[];
 for (const r of LOCATIONS.filter(r=>r.kind==='scenery')) {
   const emit=shells.get(r.id);
   if(!emit) throw Error(`No geometry builder for ${r.id}`);
-  verifyShell(r,emit()); shells.delete(r.id);
+  const mesh=emit();verifyShell(r,mesh);shells.delete(r.id);
+  if(!WARDS.some(w=>w.id===r.id)) for(const w of WARDS){
+    const gap=mountainGap(LOCATIONS.find(site=>site.id===w.id),mesh);
+    if(gap<SETBACK)throw Error(`${w.id} intersects mountain ${r.id}: ${n(gap)} m`);
+    mountainRows.push(`| \`${w.id}\` | \`${r.id}\` | ${n(gap)} |`);
+  }
   const gaps=roomGaps(r,LOCATIONS), conflicts=gaps.filter(g=>g.gap<SETBACK);
   for (const g of conflicts) {
     console.error(`Scenery clearance: ${r.id} ↔ ${g.room}: ${n(g.gap)} m (need ${SETBACK} m)`);
@@ -99,6 +105,13 @@ for (const r of LOCATIONS.filter(r=>r.kind==='scenery')) {
   }
   const nearest=gaps[0];
   sceneryRows.push(`| \`${r.id}\` | ${nearest?'\`'+nearest.room+'\`':'—'} | ${nearest?n(nearest.gap):'—'} | ${conflicts.map(g=>g.room).join(', ')||'—'} |`);
+}
+const backing=new GeoBuilder('basement-rock',null);buildBuriedShell(backing);verifyBuriedCover(backing,LOCATIONS);
+const bank={pos:backing.positions,idx:Uint32Array.from(backing.indices),m:backing.indices.length};
+for(const w of WARDS){
+  const gap=mountainGap(LOCATIONS.find(site=>site.id===w.id),bank);
+  if(gap<SETBACK)throw Error(`${w.id} intersects the basement shoulder: ${n(gap)} m`);
+  mountainRows.push(`| \`${w.id}\` | Уступ над техническим ярусом | ${n(gap)} |`);
 }
 if (shells.size) throw Error(`Unregistered scenery: ${[...shells.keys()]}`);
 
@@ -117,4 +130,4 @@ const apertures=windows.map(({center,inward,right,winHalfW,sillY,topY},i)=>{
   }
   return `| ${i+1} | ${n(x)}, ${n(z)} | ${n(sillY)}…${n(topY)} | ${candidates.map(r=>'`'+r.id+'`').join(', ')||'—'} |`;
 });
-output('maps/REVIEW.md', `# Проверка пространственных конфликтов\n\nСгенерировано: \`npm run world:map\`. Для пар помещений это список кандидатов: пересекаются габариты компонентов по X/Z и диапазоны Y (допуск 2 см). Для внешнего окружения ниже действует отдельный обязательный допуск. Наклонные полы и своды проверяйте по мешам.\n\n## Помещения\n\n${pairs.join('\n')||'Нет кандидатов.'}\n\n## Скалы, замки и горы: обязательный отступ\n\nСначала проверены вершины реальных мешей и пустота внутри горных колец. Затем полный цилиндр замка со скалой (либо кольцо гор) проверен против габарита **каждой** части помещений и вложенных элементов всех этажей. Минимум ${SETBACK} м, включая запас по Y; открытое пространство защищено от пола вверх. Зазор ниже — по X/Z при пересечении диапазонов высот с запасом. Несоблюдение завершает команды карты и тестов с ошибкой.\n\n| Окружение | Ближайший контур | Зазор, м | Нарушения |\n|---|---|---:|---|\n${sceneryRows.join('\n')}\n\n## Окна нефа и апсиды\n\nГабарит зоны от 0,8 до 12 м наружу от центра остекления. Проверка не моделирует толщину стен, грунт и форму арки. Другие окна и крыши пока требуют ручного разреза.\n\n| № | X, Z | Y | Кандидаты |\n|---:|---:|---:|---|\n${apertures.join('\n')}\n`);
+output('maps/REVIEW.md', `# Проверка пространственных конфликтов\n\nСгенерировано: \`npm run world:map\`. Для пар помещений это список кандидатов: пересекаются габариты компонентов по X/Z и диапазоны Y (допуск 2 см). Для внешнего окружения ниже действует отдельный обязательный допуск. Наклонные полы и своды проверяйте по мешам.\n\n## Помещения\n\n${pairs.join('\n')||'Нет кандидатов.'}\n\n## Скалы, замки и горы: обязательный отступ\n\nСначала проверены вершины реальных мешей и пустота внутри горных колец. Затем полный цилиндр замка со скалой (либо кольцо гор) проверен против габарита **каждой** части помещений и вложенных элементов всех этажей. Минимум ${SETBACK} м, включая запас по Y; открытое пространство защищено от пола вверх. Зазор ниже — по X/Z при пересечении диапазонов высот с запасом. Несоблюдение завершает команды карты и тестов с ошибкой.\n\n| Окружение | Ближайший контур | Зазор, м | Нарушения |\n|---|---|---:|---|\n${sceneryRows.join('\n')}\n\n## Замки перед горами\n\nОт полного основания каждого замка до габарита ближайшего треугольника каждого хребта и восточного утёса в плане. Высота не освобождает от проверки. Уступ над техническим ярусом — полая наружная оболочка: габариты **каждой грани**, с запасом 5 см, также проверены против многоугольных объёмов всех помещений и элементов.\n\n| Замок | Гора | Зазор не менее, м |\n|---|---|---:|\n${mountainRows.join('\n')}\n\n## Окна нефа и апсиды\n\nГабарит зоны от 0,8 до 12 м наружу от центра остекления. Проверка не моделирует толщину стен, грунт и форму арки. Другие окна и крыши пока требуют ручного разреза.\n\n| № | X, Z | Y | Кандидаты |\n|---:|---:|---:|---|\n${apertures.join('\n')}\n`);

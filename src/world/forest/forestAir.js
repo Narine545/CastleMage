@@ -18,7 +18,7 @@ const FULL_RES_BELOW = 400;
 export class ForestAir {
   constructor(scene, { shadow, noise, map, rect, lightVP, moon, name = 'forest', shader = airMarchShader(moon) }) {
     const engine = scene.getEngine();
-    this.scene = scene; this.engine = engine;
+    this.scene = scene; this.engine = engine; this.name = name;
     this.supported = engine.webGLVersion > 1 && !!engine.getCaps().depthTextureExtension;
     this.enabled = true;          // player preference
     this.live = false;            // set by the forest each frame it is on screen
@@ -47,11 +47,15 @@ export class ForestAir {
       Vector3.TransformNormalToRef(Vector3.UpReadOnly, w, up); up.scaleInPlace(t);
       Vector3.TransformNormalToRef(Vector3.LeftHandedForwardReadOnly, w, fwd);
       e._bindTexture('uDepth', this.depth);
-      e.setTexture('uShadow', shadow); e.setTexture('uNoise', noise); e.setTexture('uAirMap', map);
+      e.setTexture('uShadow', shadow);
+      // The castle marches the static masonry depth alone; the outdoor realms
+      // also carry a weather map, terrain rectangle and a light-space matrix.
+      if(noise)e.setTexture('uNoise',noise);
+      if(map){e.setTexture('uAirMap',map);e.setVector4('uRect',rect);e.setFloat2('uGround',AIR_HEIGHT.min,AIR_HEIGHT.span);}
+      if(lightVP)e.setMatrix('uLightVP',lightVP);
       e.setVector3('uCam', cam.globalPosition); e.setVector3('uFwd', fwd); e.setVector3('uRight', right); e.setVector3('uUp', up);
-      e.setFloat2('uClip', this.near, this.far); e.setMatrix('uLightVP', lightVP);
-      e.setFloat('uTime', this.time); e.setVector4('uTorch', this.torch); e.setFloat('uFlick', this.flick); e.setFloat('uHush', this.hush);
-      e.setVector4('uRect', rect); e.setFloat2('uGround', AIR_HEIGHT.min, AIR_HEIGHT.span);
+      e.setFloat2('uClip', this.near, this.far);
+      e.setFloat('uTime', this.time); if(this.torch)e.setVector4('uTorch', this.torch); e.setFloat('uFlick', this.flick); e.setFloat('uHush', this.hush);
     });
     this.blur.onApplyObservable.add(() => {
       const e = this.blur.effect;
@@ -64,7 +68,7 @@ export class ForestAir {
   /** Filtered (scatter, transmittance) of the current frame. */
   get texture() { return this.targets[0]; }
 
-  /** Called by the forest while the player is inside it. */
+  /** Called by the active realm while the camera is in its atmospheric volume. */
   sync(time, dt, torch, flick, hush) {
     this.live = true; this.time = time; this.torch = torch; this.flick = flick; this.hush = hush;
     this.strength = Math.min(1, this.strength + dt * 0.9);
@@ -76,7 +80,7 @@ export class ForestAir {
     for (const t of this.targets) t.dispose();
     this.width = W; this.height = H;
     this.targets = [0, 1].map((i) => {
-      const t = new RenderTargetTexture(`forest_air_${i}`, { width: W, height: H }, this.scene, {
+      const t = new RenderTargetTexture(`${this.name}_air_${i}`, { width: W, height: H }, this.scene, {
         generateMipMaps: false, type: this.type, samplingMode: Texture.NEAREST_SAMPLINGMODE, generateDepthBuffer: false,
       });
       t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE;
@@ -86,7 +90,7 @@ export class ForestAir {
 
   /** March and filter using the scene's own depth buffer. Returns false when there is nothing to add. */
   render(camera, depth, w, h) {
-    const on = this.live && this.enabled && !!depth && !!this.torch && this.ready;
+    const on = this.live && this.enabled && !!depth && this.ready;
     if (!this.live) this.strength = 0;
     this.live = false;
     if (!on) return false;

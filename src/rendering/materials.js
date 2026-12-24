@@ -1,3 +1,4 @@
+import { bakeCastleMoon, MOON_SHEET } from './castleMoon.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture.js';
@@ -93,6 +94,7 @@ export function createMaterialLibrary(scene) {
     corrPainting2: loadTex(scene, './textures/corr_painting_2.avif', { repeat: false, bilinear: true }),
     // Unique textures for the East Wing: Gothic Viaduct & Eclipse Observatory Tower (Башня Затмений)
     viaductCobble: loadTex(scene, './textures/viaduct_cobble.avif'),
+    windPane: loadTex(scene, './textures/forest_pane.avif', { repeat: false }),
     obsStone: loadTex(scene, './textures/obs_stone.avif'),
     obsFloor: loadTex(scene, './textures/obs_floor.avif', { repeat: false }),
     obsDome: loadTex(scene, './textures/obs_dome.avif'),
@@ -219,6 +221,8 @@ export function createMaterialLibrary(scene) {
     clock: createClockFaceTexture(scene),
   };
 
+  tex.windPane.anisotropicFilteringLevel=2; // shared with the forest lamp material
+
   // Real-time planar MirrorTexture for worn dark slate floor reflections
   const mirror = new MirrorTexture('floorMirror', { width: 512, height: 512 }, scene, false);
   mirror.mirrorPlane = new Plane(0, -1, 0, 0.0);
@@ -242,7 +246,8 @@ export function createMaterialLibrary(scene) {
     const m = new ShaderMaterial(name, scene, { vertex: 'psxWorld', fragment: 'psxWorld' }, {
       attributes: ['position', 'normal', 'uv', 'color'],
       uniforms: WORLD_UNIFORMS,
-      samplers: ['uDiffuseTex', 'uCookieTex','uLightGrid','uLightAtlas'],
+      defines: opts.footing ? ['#define BURIED_SHELL'] : [],
+      samplers: ['uDiffuseTex', 'uCookieTex','uLightGrid','uLightAtlas','uMasonryDepth'],
       needAlphaBlending: false,
       needAlphaTesting: (opts.alphaCutoff || 0) > 0.01,
     });
@@ -282,7 +287,7 @@ export function createMaterialLibrary(scene) {
   const floorMat = new ShaderMaterial('mat_floor', scene, { vertex: 'psxFloor', fragment: 'psxFloor' }, {
     attributes: ['position', 'normal', 'uv', 'color'],
     uniforms: [...WORLD_UNIFORMS, 'uReflectStrength'],
-    samplers: ['uDiffuseTex', 'uPolishTex', 'uMirrorTex', 'uCookieTex','uLightGrid','uLightAtlas'],
+    samplers: ['uDiffuseTex', 'uPolishTex', 'uMirrorTex', 'uCookieTex','uLightGrid','uLightAtlas','uMasonryDepth'],
   });
   floorMat.setTexture('uDiffuseTex', tex.floor);
   floorMat.setTexture('uPolishTex', tex.floorPolish);
@@ -347,6 +352,16 @@ export function createMaterialLibrary(scene) {
     return m;
   }
 
+  const windGlass = new ShaderMaterial('mat_windGlass',scene,{vertex:'stainedGlass',fragment:'windGlass'},{
+    attributes:['position','normal','uv'],uniforms:['world','viewProjection','uCameraPos','uMoonSkyDir','uTime'],
+    samplers:['uPane'],needAlphaBlending:true,
+  });
+  windGlass.setTexture('uPane',tex.windPane);
+  windGlass.setVector3('uMoonSkyDir',moonSkyDir);
+  windGlass.backFaceCulling=true;
+  windGlass.disableDepthWrite=true;
+  windGlass.alphaMode=Constants.ALPHA_COMBINE;
+
   // Volumetric moonlight shafts
   const godRayMat = new ShaderMaterial('mat_godray', scene, { vertex: 'godRay', fragment: 'godRay' }, {
     attributes: ['position', 'normal', 'uv'],
@@ -360,16 +375,17 @@ export function createMaterialLibrary(scene) {
   godRayMat.alphaMode = Constants.ALPHA_ADD;
 
   // Candle & hearth flames
-  function makeFlameMat(name, flutter) {
+  function makeFlameMat(name, flutter, wick=false) {
     const m = new ShaderMaterial(name, scene, { vertex: 'flame', fragment: 'flame' }, {
       attributes: ['position', 'normal', 'uv', 'color'],
-      uniforms: ['world', 'viewProjection', 'uTime', 'uFlutter'],
+      uniforms: ['world','view','viewProjection','uTime','uFlutter'],
+      defines: wick ? ['#define WICK_LAMP'] : [],
       needAlphaBlending: true,
     });
     m.setFloat('uFlutter', flutter);
     m.backFaceCulling = false;
     m.disableDepthWrite = true;
-    m.alphaMode = Constants.ALPHA_ADD;
+    m.alphaMode = wick ? Constants.ALPHA_COMBINE : Constants.ALPHA_ADD;
     return m;
   }
 
@@ -462,15 +478,15 @@ export function createMaterialLibrary(scene) {
     balustrade: makeWorldMat('mat_balustrade', tex.balustrade, { tint: '#e2c4a8', bump: 0.38, spec: 0.22, alphaCutoff: 0.45, doubleSided: true }),
     ironTracery: makeWorldMat('mat_ironTracery', tex.balustrade, { tint: '#5d6370', bump: 0.32, spec: 0.55, specPower: 36, alphaCutoff: 0.45, doubleSided: true }),
     bookshelf: makeWorldMat('mat_bookshelf', tex.bookshelf, { tint: '#f0e2d0', bump: 0.52, spec: 0.22, specPower: 22 }),
-    brass: makeWorldMat('mat_brass', tex.brass, { tint: '#f6d89c', bump: 0.28, spec: 0.95, specPower: 42, roughMix: 0.25, emissiveGain: 0.12, emissiveTint: '#c98e3a' }),
-    copper: makeWorldMat('mat_copper', tex.brass, { tint: '#ff9a68', bump: 0.22, spec: 0.98, specPower: 46, roughMix: 0.18, emissiveGain: 0.18, emissiveTint: '#df6a36' }),
+    brass: makeWorldMat('mat_brass', tex.brass, { tint: '#f6d89c', bump: 0.28, spec: 0.95, specPower: 42, roughMix: 0.25 }),
+    copper: makeWorldMat('mat_copper', tex.brass, { tint: '#ff9a68', bump: 0.22, spec: 0.98, specPower: 46, roughMix: 0.18 }),
     iron: makeWorldMat('mat_iron', tex.iron, { tint: '#b5becf', bump: 0.35, spec: 0.65, specPower: 34, roughMix: 0.3 }),
     pewter: makeWorldMat('mat_pewter', tex.iron, { tint: '#d4dbe8', bump: 0.20, spec: 0.88, specPower: 44, roughMix: 0.2, emissiveGain: 0.06, emissiveTint: '#8da2c4' }),
     velvet: makeWorldMat('mat_velvet', tex.velvet, { tint: '#ebccd0', bump: 0.28, spec: 0.14, specPower: 14, roughMix: 0.7 }),
     leather: makeWorldMat('mat_leather', tex.leather, { tint: '#f4eee8', bump: 0.24, spec: 0.30, specPower: 22, roughMix: 0.52 }),
     pages: makeWorldMat('mat_pages', tex.pages, { tint: '#f5ebd6', bump: 0.18, spec: 0.08, specPower: 10, roughMix: 0.85 }),
     statue: makeWorldMat('mat_statue', tex.consMarble, { tint: '#b8c4d4', bump: 0.34, spec: 0.28, specPower: 26, roughMix: 0.52 }),
-    wax: makeWorldMat('mat_wax', tex.wax, { tint: '#fff0d8', bump: 0.15, spec: 0.20, specPower: 18, emissiveGain: 0.28, emissiveTint: '#ffb25c' }),
+    wax: makeWorldMat('mat_wax', tex.wax, { tint: '#fff0d8', bump: 0.15, spec: 0.20, specPower: 18, emissiveGain: 0.035, emissiveTint: '#ffb25c' }),
     rug: makeWorldMat('mat_rug', tex.rug, { tint: '#f2e0d2', bump: 0.34, spec: 0.08, specPower: 10, roughMix: 0.8 }),
     banner: makeWorldMat('mat_banner', tex.banner, { tint: '#f5e2d6', bump: 0.26, spec: 0.18, sway: 1.0, doubleSided: true }),
     tapestry: makeWorldMat('mat_tapestry', tex.tapestry, { tint: '#f5e2d6', bump: 0.26, spec: 0.16, doubleSided: true }),
@@ -508,12 +524,13 @@ export function createMaterialLibrary(scene) {
     viaductCobble: makeWorldMat('mat_viaductCobble', tex.viaductCobble, { tint: '#bcc8d8', bump: 0.58, spec: 0.52, specPower: 38, roughMix: 0.34, receiveCookie: false }),
     obsStone: makeWorldMat('mat_obsStone', tex.obsStone, { tint: '#b8c0d4', bump: 0.54, spec: 0.20, specPower: 24, roughMix: 0.60, receiveCookie: false }),
     obsFloor: makeWorldMat('mat_obsFloor', tex.obsFloor, { tint: '#e4e2ec', bump: 0.26, spec: 0.68, specPower: 46, roughMix: 0.28, emissiveGain: 0.08, emissiveTint: '#9c8652', receiveCookie: false }),
-    obsDome: makeWorldMat('mat_obsDome', tex.obsDome, { tint: '#cfd0ec', bump: 0.16, spec: 0.34, specPower: 30, roughMix: 0.50, emissiveGain: 0.22, emissiveTint: '#7a72b8', receiveCookie: false }),
+    obsDome: makeWorldMat('mat_obsDome', tex.obsDome, { tint: '#cfd0ec', bump: 0.16, spec: 0.34, specPower: 30, roughMix: 0.50, receiveCookie: false }),
     obsCopper: makeWorldMat('mat_obsCopper', tex.obsCopper, { tint: '#a4b2c4', bump: 0.42, spec: 0.62, specPower: 36, roughMix: 0.38, receiveCookie: false }),
     obsDarkWood: makeWorldMat('mat_obsDarkWood', tex.wood, { tint: '#543c44', bump: 0.40, spec: 0.32, specPower: 28, roughMix: 0.52, receiveCookie: false }),
     obsBanner: makeWorldMat('mat_obsBanner', tex.obsBanner, { tint: '#f0e8f4', bump: 0.24, spec: 0.18, specPower: 16, roughMix: 0.78, emissiveGain: 0.12, emissiveTint: '#a078b8', doubleSided: true, sway: 0.22, receiveCookie: false }),
     obsStarchart: makeWorldMat('mat_obsStarchart', tex.obsStarchart, { tint: '#fff2dc', bump: 0.10, spec: 0.16, specPower: 18, emissiveGain: 0.18, emissiveTint: '#d8be88', receiveCookie: false }),
     // Unique West Wing (Great Hall of Ash & Oaths + Sunken Crypt) materials
+    castleFooting: makeWorldMat('mat_castleFooting', quarry.crag, { tint:'#bbb9c4', bump:.46, spec:.10, footing:true, receiveCookie:false }),
     cwCisternStone: makeWorldMat('mat_cwCisternStone', tex.cwCisternStone, { tint: '#989e89', bump: .54, spec: .18, receiveCookie: false }),
     cwPipeBronze: makeWorldMat('mat_cwPipeBronze', tex.cwPipeBronze, { tint:'#b8a58a', bump:.39, spec:.36, roughMix:.48, receiveCookie:false }),
     cwPipeIron: makeWorldMat('mat_cwPipeIron', tex.cwPipeIron, { tint:'#938f88', bump:.38, spec:.23, receiveCookie:false }),
@@ -625,7 +642,9 @@ export function createMaterialLibrary(scene) {
     consGlass: makeGlassMat('mat_consGlass', tex.consGlass, false, true),
     clearGlass: makeGlassMat('mat_clearGlass', tex.wax, false, true),
     clocheGlass: makeGlassMat('mat_clocheGlass', tex.wax, false, true),
+    windGlass,
     godRay: godRayMat,
+    lampWick: makeFlameMat('mat_lampWick', .45, true),
     flameCandle: makeFlameMat('mat_flameCandle', 0.85),
     flameHearth: makeFlameMat('mat_flameHearth', 2.6),
     ember: emberMat,
@@ -755,6 +774,12 @@ export function createMaterialLibrary(scene) {
   necroIncenseMat.disableDepthWrite = true;
   mats.necroIncense = necroIncenseMat;
 
+  function setMasonryDepth(casters) {
+    const depth=RawTexture.CreateRGBATexture(bakeCastleMoon(casters),MOON_SHEET.w,MOON_SHEET.h,scene,false,false,Texture.NEAREST_SAMPLINGMODE);
+    depth.name='masonry-moon-depth';depth.wrapU=depth.wrapV=Texture.CLAMP_ADDRESSMODE;
+    for(const m of worldMats)m.setTexture('uMasonryDepth',depth);
+    return depth;
+  }
   let grid,gridTexture,lightTexture,lightData,stationary=[];
   function setWorldLights(lights) {
     stationary=lights;
@@ -918,6 +943,7 @@ export function createMaterialLibrary(scene) {
     mats.clearGlass.setFloat('uTime', time);
     mats.clocheGlass.setVector3('uCameraPos', cameraPos);
     mats.clocheGlass.setFloat('uTime', time);
+    windGlass.setVector3('uCameraPos',cameraPos);windGlass.setFloat('uTime',time);
     for (const fw of fountainWaterMats) {
       fw.setVector3('uCameraPos', cameraPos);
       fw.setFloat('uTime', time);
@@ -943,6 +969,7 @@ export function createMaterialLibrary(scene) {
     necroIncenseMat.setFloat('uTime', time);
     mats.necroOculus.setVector3('uCameraPos', cameraPos);
     mats.necroOculus.setFloat('uTime', time);
+    mats.lampWick.setFloat('uTime', time);
     mats.flameCandle.setFloat('uTime', time);
     mats.flameHearth.setFloat('uTime', time);
     emberMat.setFloat('uTime', time);
@@ -971,5 +998,5 @@ export function createMaterialLibrary(scene) {
     }
   }
   setGraphicsOptions({contactAO:true,cloudShadows:true});
-  return { mats, tex, mirror, get floorReflectionEnabled() {return floorReflectionEnabled;}, applyRetroParams, updateFrame, setGraphicsOptions, setWorldLights };
+  return { mats, tex, mirror, get floorReflectionEnabled() {return floorReflectionEnabled;}, applyRetroParams, updateFrame, setGraphicsOptions, setWorldLights, setMasonryDepth };
 }

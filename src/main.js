@@ -65,7 +65,7 @@ function boot() {
   let presetIndex = 0;
   const retro = new RetroPipeline(camera, engine, world.matLib);
   retro.applyPreset(RETRO_PRESETS[presetIndex]);
-  retro.attachAir(world.forest.air, world.dusk.air);
+  retro.attachAir(world.forest.air, world.dusk.air, world.castleAir);
 
   // Audio & smooth walking controller
   const audio = new DungeonSynthAudio();
@@ -165,7 +165,7 @@ function boot() {
   });
   function applyGraphicsOptions() {
     world.matLib.setGraphicsOptions(graphicsOptions);
-    world.forest.air.enabled=world.dusk.air.enabled=graphicsOptions.forestAir;
+    world.castleAir.enabled=world.forest.air.enabled=world.dusk.air.enabled=graphicsOptions.forestAir;
     fpsCounter.hidden=!graphicsOptions.fps;
     nextFpsUpdate=0;
   }

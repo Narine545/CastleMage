@@ -1,3 +1,4 @@
+import { buildBuriedShell } from './castle/buriedShell.js';
 import { GROTTO } from './grottoState.js';
 import { buildCrystalGrotto } from './buildCrystalGrotto.js';
 import { buildCounterweightService, serviceWalkable, servicePipeClear, SERVICE } from './counterweightService.js';
@@ -69,7 +70,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns,waterSupply={
     }
     iron.addLathe(cx,y+.195,z,[[.175,0],[.18,.045],[.092,.14],[.043,.171]],8,{uvScaleV:.42});
     bronze.addLathe(cx,y+.36,z,[[.043,0],[.032,.056],[.016,.072]],8);
-    lanterns.push([cx,y+.015,z]);
+    lanterns.push([cx,y-.105,z,.15]);
     addLight(cx-s*.18,y+.05,z,7.9,1,.70,.43,1.52);
   }
   const stairRun=(TOP-LANDING)/C.STEPS, riser=C.DROP/C.STEPS;
@@ -351,7 +352,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns,waterSupply={
     iron.addLathe(X+x,y-.18,z,[[.06,0],[.137,.09],[.122,.12]],8);
     iron.addLathe(X+x,y+.19,z,[[.14,0],[.13,.06],[.05,.15]],8);
     for(const dx of [-.095,.095]) box(guide,x+dx,y+.066,z,.029,.255,.039,.55);
-    lanterns.push([X+x,y+.05,z]);
+    lanterns.push([X+x,y-.06,z,.14]);
     addLight(X+x,y+.08,z+.37,5.8,1,.72,.46,1.46);
   }
   box(guide,-2.72,wellDeck+.48,END+.27,.23,.96,.22,.81);
@@ -370,6 +371,7 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns,waterSupply={
   for(let i=startLamp;i<lanterns.length;i++) { lanterns[i][1]+=C.Y_SHIFT;lanterns[i][2]+=C.Z_SHIFT; }
   for(const l of lightDefs) { l.y+=C.Y_SHIFT;l.z+=C.Z_SHIFT; }
   buildCounterweightTunnel(b,colliders,lamp);
+  buildBuriedShell(b.castleFooting);
   let now=0, atTop=false, trip=null, rider=null, sound=null, beat=0, doorStart=null, doorOpen=false, wasOpened=false;
   let bridgeY=wellDeck, gate=0;
   const closeTime=.64, openTime=.55;

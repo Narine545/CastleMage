@@ -69,7 +69,7 @@ function addGalleryLantern(b, x, topY, z, rodLen, lanternAnchors, scale = 1.0) {
   b.wax.addLathe(x, lBot + 0.03 * scale, z, [
     [0.034 * scale, 0], [0.036 * scale, 0.11 * scale], [0.028 * scale, 0.15 * scale],
   ], 8, { smooth: true });
-  lanternAnchors.push([x, lBot + 0.26 * scale, z]);
+  lanternAnchors.push([x, lBot + 0.18 * scale, z, 0.12 * scale]);
 }
 
 /**

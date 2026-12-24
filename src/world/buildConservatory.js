@@ -137,7 +137,7 @@ function buildHangingLantern(b, x, topY, z, rodLen, lanternAnchors, scale = 1.0)
   b.wax.addLathe(x, lBot + 0.025 * scale, z, [
     [0.032 * scale, 0], [0.035 * scale, 0.10 * scale], [0.026 * scale, 0.14 * scale],
   ], 10, { smooth: true });
-  lanternAnchors.push([x, lBot + 0.24 * scale, z]);
+  lanternAnchors.push([x, lBot + 0.165 * scale, z, 0.12 * scale]);
 }
 
 /**

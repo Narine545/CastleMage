@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LOCATIONS } from '../src/world/locationRegistry.js';
-import { SETBACK, roomGaps, verifyShell } from '../tools/scenery-clearance.mjs';
+import { SETBACK, roomGaps, mountainGap, verifyShell } from '../tools/scenery-clearance.mjs';
 
 const bell=LOCATIONS.find(r=>r.id==='bell-ward');
 test('the misplaced bell crag is rejected in the service loop, not excused as scenery',()=>{
@@ -26,4 +26,12 @@ test('three ridge vertices outside the inner radius do not excuse a triangle spa
   const site={id:'ring',floor:[-2,-2],top:3,radial:{x:0,z:0,inner:5,outer:12}};
   assert.throws(()=>verifyShell(site,mesh),/face enters/);
   assert.throws(()=>verifyShell({...site,top:.8},mesh),/vertex outside/);
+});
+
+test('a mountain face spanning the belfry fails even when all three vertices miss its cylinder',()=>{
+  const mesh={m:3,pos:Float32Array.of(-70,4,-115, -51,6,-115, -61,-8,-99),idx:Uint32Array.of(0,1,2)};
+  const keep={radial:{x:-61,z:-109,inner:0,outer:3}};
+  assert.ok(mountainGap(keep,mesh)<0);
+  for(let i=2;i<mesh.pos.length;i+=3)mesh.pos[i]-=22;
+  assert.ok(mountainGap(keep,mesh)>=SETBACK);
 });

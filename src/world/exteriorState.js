@@ -9,3 +9,23 @@ export const MOUNTAINS = [
   {r:177, width:46, base:9, crown:52, seed:91},
   {r:129, width:33, base:1, crown:23, seed:741},
 ];
+
+// Each ward sits on its own island. Both escarpments sweep BEHIND its
+// entire foundation, not through the rear wall of the hall. Leave the
+// skyline unchanged in bearings that don't see an island. Angles from +Z.
+const toes = Math.min(...MOUNTAINS.map(m=>m.r-m.width));
+const coves = WARDS.map(w=>{
+  const distance=Math.hypot(w.x,w.z), rock=w.scale*w.radius+4;
+  return {az:Math.atan2(w.x,w.z), half:Math.asin(rock/distance)+.04,
+    reach:Math.max(0,distance+rock-toes)};
+});
+export const MAX_RIDGE_OFFSET=Math.max(...coves.map(c=>c.reach));
+export function ridgeOffset(az) {
+  let push=0;
+  for(const c of coves){
+    const angle=Math.abs(Math.atan2(Math.sin(az-c.az),Math.cos(az-c.az)));
+    const t=Math.min(1,Math.max(0,(angle-c.half)/.40));
+    push=Math.max(push,c.reach*(1-t*t*(3-2*t)));
+  }
+  return push;
+}

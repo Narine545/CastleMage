@@ -1,8 +1,27 @@
 // Local coordinates for a mason working along one face of the polygon. Positive
 // depth is outside. Pieces described here have beds and reveals on *both* faces.
-export function bayFrame([x,z],[a,c]) {
-  const w=Math.hypot(a-x,c-z), tx=(a-x)/w, tz=(c-z)/w;
-  return {w, out:[tz,0,-tx], p:(u,y,d=0)=>[(x+a)/2+tx*u+tz*d,y,(z+c)/2+tz*u-tx*d]};
+// An offset bay ends at the intersection of the TWO offset face lines,
+// not above the endpoint of the centreline. Use the same arris at every
+// course height, on both skins, even on the re-entrant stair returns.
+export function masonryBays(points, closed=false) {
+  const n=points.length, count=closed?n:n-1;
+  const bays=Array.from({length:count},(_,i)=>{
+    const [x,z]=points[i],[a,c]=points[(i+1)%n],w=Math.hypot(a-x,c-z);
+    return {w,out:[(c-z)/w,0,(x-a)/w]};
+  });
+  const miters=points.map((_,i)=>{
+    const a=bays[closed?(i+n-1)%n:Math.max(0,i-1)].out, b=bays[i%count].out;
+    if(!closed && i===count)return a;
+    const k=1/(1+a[0]*b[0]+a[2]*b[2]);return [(a[0]+b[0])*k,0,(a[2]+b[2])*k];
+  });
+  return bays.map(({w,out},i)=>{
+    const j=(i+1)%n, A=points[i], B=points[j], a=miters[i], b=miters[j];
+    const p=(u,y,d=0)=>{
+      const t=u/w+.5, s=1-t;
+      return [s*(A[0]+d*a[0])+t*(B[0]+d*b[0]),y,s*(A[1]+d*a[2])+t*(B[1]+d*b[2])];
+    };
+    return {w,out,p};
+  });
 }
 
 // Pierce one slab, not a foil stuck onto a solid wall. Four intersecting compass
@@ -12,11 +31,11 @@ export function piercedPanel(mat,{p,out},cx,cy,hw,bottom,top,r,depth) {
   for(let i=0;i<=steps;i++) {
     const a=(i%steps)*2*Math.PI/steps, co=Math.cos(a), si=Math.sin(a);
     const k=Math.max(Math.abs(co),Math.abs(si)), u=cx+hw*co/k;
-    const y=bottom+(top(u)-bottom)*(.5+.5*si/k);
+    const edge=d=>p(u,bottom+(top(u,d)-bottom)*(.5+.5*si/k),d);
     // Union of four equal discs whose centres are on the four axes.
     const lobe=.53*r, offset=r-lobe, rim=offset*k+Math.sqrt(lobe*lobe-offset*offset*(1-k*k));
     const at=(rad,d)=>p(cx+rad*co,cy+rad*si,d);
-    rings.push([p(u,y,-depth),at(rim+.024,-depth),at(rim,-depth+.027),at(rim,depth-.027),at(rim+.024,depth),p(u,y,depth)]);
+    rings.push([edge(-depth),at(rim+.024,-depth),at(rim,-depth+.027),at(rim,depth-.027),at(rim+.024,depth),edge(depth)]);
   }
   for(let i=1;i<rings.length;i++) {
     const a=rings[i-1],b=rings[i];
@@ -46,7 +65,7 @@ export function arcadeBay(b,frame,{front,rear,spring,roofAt,boss}) {
     const notch=rear?0:Math.min(.22,half*.23)*lobe*lobe*Math.max(0,1-dr/.15);
     return archPoint(t,half,rise,spring,dr-notch);
   };
-  const top=u=>roofAt(p(u,0)[0]);
+  const top=(u,d=0)=>roofAt(p(u,0,d)[0]);
   const head=front?spring+rise+band+.09:null;
   // Soffit -> hollowed and rolled face mould -> drip -> outer masonry.
   const mould=[[0,-.105],[0,.105],[.042,.16],[.067,.16],[.088,.14],[.104,.18],[.13,.19],[.15,.17],[.178,.128],[.206,.19],[band,.17],[band,.115]];
@@ -61,8 +80,9 @@ export function arcadeBay(b,frame,{front,rear,spring,roofAt,boss}) {
     const q=(t,[dr,d])=>p(...arc(t,dr),d);
     const face=(a,c,back=false)=>{
       const sign=back?-1:1, A=[a[0],sign*a[1]], C=[c[0],sign*c[1]];
-      const under=c[1]!==a[1] && c[0]===a[0];
-      const facing=under?p(0,spring-.5).map((n,j)=>n-q(t,A)[j]):out.map(n=>sign*n);
+      // For an equal-radius bed, increasing depth exposes an intrados;
+      // a step back in depth exposes the opposite (weathering) face.
+      const facing=a[0]===c[0] ? p(0,spring-.5).map((n,j)=>(n-q(t,A)[j])*Math.sign(c[1]-a[1])) : out.map(n=>sign*n);
       b.chapelLime.addQuad(q(t,A),q(v,A),q(v,C),q(t,C),facing);
     };
     const tint=.82+.16*((i*7)%11)/10; // individually jointed voussoirs, not painted bands
@@ -70,7 +90,7 @@ export function arcadeBay(b,frame,{front,rear,spring,roofAt,boss}) {
     for(let j=1;j<mould.length;j++) {face(mould[j-1],mould[j]);if(j>1)face(mould[j-1],mould[j],true);}
     b.chapelLime.resetTint();
     const [u,y]=arc(t,band),[U,Y]=arc(v,band);
-    for(const side of [-1,1])b.obsStone.addQuad(p(u,y,side*.115),p(U,Y,side*.115),p(U,head??top(U),side*.115),p(u,head??top(u),side*.115),out.map(k=>side*k));
+    for(const side of [-1,1])b.obsStone.addQuad(p(u,y,side*.115),p(U,Y,side*.115),p(U,head??top(U,side*.115),side*.115),p(u,head??top(u,side*.115),side*.115),out.map(k=>side*k));
     // The vault is not the underside of the roof: webs bow up between the ribs.
     for(let j=0;j<5;j++) {
       const a=web(t,j/5), c=web(v,j/5), d=web(t,(j+1)/5);

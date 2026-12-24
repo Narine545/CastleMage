@@ -86,7 +86,7 @@ export function buildServiceSconce(b,X,floor,x,z,nx,nz,addLight,lanterns,y=1.96)
     const a=j*Math.PI/3, dx=.106*Math.cos(a), dz=.106*Math.sin(a);
     arm([cx+dx,cy-.15,cz+dz],[cx+dx,cy+.108,cz+dz],.013);
   }
-  lanterns.push([cx,cy-.065,cz]);
+  lanterns.push([cx,cy-.128,cz]);
   addLight(cx,floor+y-.09,cz,5.9,1,.74,.49,3.8,.018);
 }
 

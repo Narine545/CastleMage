@@ -592,7 +592,7 @@ function addVaultLantern(b, lanternAnchors, x, ceilY, z, drop, scale = 1.0, lit 
     b.wax.addLathe(x, lBot + 0.04 * s, z, [
       [0.034 * s, 0], [0.036 * s, 0.12 * s], [0.026 * s, 0.16 * s],
     ], 8, { smooth: true, capTop: true });
-    lanternAnchors?.push([x, lBot + 0.25 * s, z]);
+    lanternAnchors?.push([x, lBot + 0.20 * s, z, 0.12 * s]);
   }
 }
 

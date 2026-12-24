@@ -145,7 +145,7 @@ export function buildForest(scene, sharedTex) {
     bark: load('forest_oldbark.avif'), litter: load('forest_litter.avif'), trail: load('forest_trail.avif'), moss: load('necro_grave_moss.avif'),
     stone: load('necro_carved_limestone.avif'), masonry: load('necropolis_ashlar.avif'), frieze: load('necro_carved_frieze.avif'),
     bough: load('forest_bough.webp', true), frond: load('forest_frond.webp', true), sedge: load('forest_sedge.webp', true), bramble: load('forest_bramble.webp', true),
-    vine: load('forest_vine.webp', true), lichen: load('forest_lichen.webp', true), shelf: load('forest_shelf.avif'), osseous: load('forest_bone.avif'), pane: load('forest_pane.avif', true), idol: load('forest_idol.avif'), rushnyk: load('forest_rushnyk.webp', true), flower: load('necro_night_flowers.avif', true),
+    vine: load('forest_vine.webp', true), lichen: load('forest_lichen.webp', true), shelf: load('forest_shelf.avif'), osseous: load('forest_bone.avif'), pane: share('windPane','forest_pane.avif',true), idol: load('forest_idol.avif'), rushnyk: load('forest_rushnyk.webp', true), flower: load('necro_night_flowers.avif', true),
     glass: load('stained_glass.avif'), iron: share('necroWroughtIron', 'necro_wrought_iron.avif'), bronze: share('necroBell', 'necropolis_bell.avif'),
     frame: share('necroPortalFrame', 'necro_portal_frame.avif'), glyphs: share('necroPortalGlyphs', 'necro_portal_glyphs.avif', true), slate: share('necroSlate', 'necropolis_paving.avif'),
     white: RawTexture.CreateRGBATexture(new Uint8Array(16).fill(255), 2, 2, scene, false, false, Texture.NEAREST_SAMPLINGMODE), noise: noiseTexture(scene),

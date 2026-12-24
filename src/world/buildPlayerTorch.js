@@ -1,6 +1,6 @@
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
-import { addFlameCross } from './buildLightingProps.js';
+import { addLampTongue } from './buildLightingProps.js';
 
 /** Camera-space prop; its light stays at the player so the viewmodel never
  * moves the gameplay light source through a wall when inspecting a corner. */
@@ -33,9 +33,12 @@ export function buildPlayerTorch(scene,camera,mats) {
     for(const [y,r] of [[.038,.058],[.074,.071],[.116,.077]]) g.addLathe(-.038,y,0,
       [[r-.002,0],[r+.005,.006],[r+.005,.013],[r-.003,.018]],12,{uvScaleU:1,uvScaleV:.29});
   });
-  const fire=part('torch-flame',mats.flameHearth,g=>{
-    addFlameCross(g,-.035,.135,0,.27,.39,.22);
-    addFlameCross(g,-.061,.14,.013,.132,.26,.72);
+  const fire=part('torch-flame',mats.lampWick,g=>{
+    // One luminous body and two intermittent licks on the charred wrap,
+    // not two overexposed crosses that fill the corner in the PSX preset.
+    addLampTongue(g,-.063,.147,.025,.091,.205,.72,.96);
+    addLampTongue(g,-.009,.152,.014,.094,.241,.38,.83);
+    addLampTongue(g,-.037,.158,-.013,.164,.306,.22,.74);
   });
   fire.alphaIndex=6;
   const light={x:0,y:0,z:0,r:1,g:.69,b:.39,range:7.4,intensity:2.48};

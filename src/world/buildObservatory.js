@@ -103,13 +103,13 @@ function addFlamingBrazier(b, x, baseY, z, brazierSpots, scale = 1.0, onPedestal
   b.ember.addLathe(x, bowlY + 0.16 * scale, z, [
     [bowlR * 0.84, 0], [bowlR * 0.68, 0.065 * scale], [bowlR * 0.34, 0.11 * scale], [0.02 * scale, 0.125 * scale],
   ], 14, { smooth: true, capBottom: false });
-  brazierSpots.push({ x, y: bowlY + 0.24 * scale, z, scale });
+  brazierSpots.push({ x, y: bowlY + 0.24 * scale, z, scale, windBowl:true });
 }
 
 /**
  * Helper: suspended octagonal oxidized-bronze & brass astral sanctuary lantern.
  */
-function addAstralLantern(b, x, topY, z, chainLen, lanternAnchors, scale = 1.0) {
+function addAstralLantern(b, x, topY, z, chainLen, lanternAnchors, scale = 1.0, glazed = false) {
   const lTop = topY - chainLen;
   const lBot = lTop - 0.38 * scale;
   const lR = 0.135 * scale;
@@ -132,11 +132,23 @@ function addAstralLantern(b, x, topY, z, chainLen, lanternAnchors, scale = 1.0) 
       [x + Math.cos(a) * lR * 1.08, lTop + 0.01 * scale, z + Math.sin(a) * lR * 1.08],
       0.008 * scale, 0.008 * scale, 5
     );
+    if (glazed) {
+      // The glass beds into the six bars, the turned tray and the cap. Only
+      // the lamps exposed to the wind are glazed; the chapel cages stay open.
+      const pane = (j,v) => {
+        const angle = j*Math.PI/3, r = lR*(.91+.16*v);
+        return [x+r*Math.cos(angle), lBot+(.027+.354*v)*scale, z+r*Math.sin(angle)];
+      };
+      const N = [Math.cos(a+Math.PI/6),0,Math.sin(a+Math.PI/6)];
+      b.windGlass.addQuad(pane(i,0),pane(i+1,0),pane(i+1,1),pane(i,1),N,[[0,0],[1,0],[1,1],[0,1]]);
+      for (const v of [.075,.91]) b.obsCopper.addStrut(pane(i,v),pane(i+1,v),.0045*scale,.0045*scale,5);
+    }
   }
   b.wax.addLathe(x, lBot + 0.03 * scale, z, [
     [0.034 * scale, 0], [0.038 * scale, 0.12 * scale], [0.026 * scale, 0.16 * scale],
   ], 10, { smooth: true });
-  lanternAnchors.push([x, lBot + 0.25 * scale, z]);
+  const flameH=.13*scale;
+  lanternAnchors.push([x,lBot+.19*scale,z,flameH]);
 }
 
 /**
@@ -291,7 +303,7 @@ function buildViaductBridge(b, lanternAnchors, brazierSpots) {
         0.10, { sides: 8, smooth: true }
       );
       // Warm hanging astral wind-lantern suspended centrally beneath the flying arch apex!
-      addAstralLantern(b, bx, 7.30, zc, 1.85, lanternAnchors, 1.05);
+      addAstralLantern(b, bx, 7.30, zc, 1.85, lanternAnchors, 1.05, true);
     }
   }
 
@@ -1107,7 +1119,7 @@ export function buildObservatory(scene, b, mats, colliders, candleSpots, lantern
   buildViaductBridge(b, lanternAnchors, brazierSpots);
   buildLoggia(b,colliders);
   const lamp=LOGGIA_LAMP;
-  addAstralLantern(b,lamp.x,lamp.y+.38,lamp.z,.25,lanternAnchors);
+  addAstralLantern(b,lamp.x,lamp.y+.38,lamp.z,.25,lanternAnchors,1,true);
 
   // 3. Observatory Entry Gatehouse Throat: walls/vault butt strictly against outer rotunda face (32.40 .. 33.0719)
   // so there is ZERO coplanar overlap with k = 6's dressed jamb reveal (33.0719 .. 33.7919); floor runs cleanly to 33.7919!

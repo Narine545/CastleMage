@@ -1,3 +1,4 @@
+import { CASTLE_MOON_GLSL } from './castleMoon.js';
 import { SKY_CLOUD_GLSL, NIGHT_AIR } from './nightSky.js';
 import { GROTTO as G } from '../world/grottoState.js';
 import { PLANTER_BEDS as PB, CONS_FOUNTAIN as CF, CONS_TREE_BED as CT, CONS_BENCH as CB, CONS_FLOOR_POTS as CP, CONS_POT_FOOT_RATIO as PR, CONS_LANTERN_POSTS as LP } from '../world/conservatoryPlanters.js';
@@ -59,6 +60,8 @@ uniform vec3 uLightGridDims;
 uniform vec2 uLightGridTexSize;
 uniform float uLightGridStride;
 uniform float uLightAtlasWidth;
+uniform sampler2D uMasonryDepth;
+${CASTLE_MOON_GLSL}
 uniform sampler2D uLightGrid;
 uniform sampler2D uLightAtlas;
 uniform vec4 uTorchPosRange;
@@ -371,6 +374,13 @@ void indexedWorldLight(float id, vec3 wp,vec3 N,vec3 V,vec3 ao,inout vec3 diffus
 }
 
 vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, float rimStrength, float contactReceiver) {
+  #ifdef BURIED_SHELL
+    // The rock backing is outside. No room lamps, caustics or interior
+    // ambient reach through it. A carried torch outside may still light it.
+    vec3 fill=vec3(0.),shine=vec3(0.);
+    worldPointLight(uTorchPosRange,uTorchColorInt,wp,N,V,ao,fill,shine);
+    return albedo*(mix(vec3(.063,.068,.086),vec3(.185,.218,.263),N.y*.5+.5)+uMoonColor*.54*max(dot(N,-uMoonDir),0.)+fill)+shine*specMask*uSpecStrength;
+  #endif
   // Hemisphere ambient with baked vertex AO
   float cloisterSky=cloisterSkyMask(wp);
   float hemi = N.y * 0.5 + 0.5;
@@ -396,10 +406,17 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   ambient = mix(ambient, ambient * vec3(0.68, 0.80, 0.74), cryptT * 0.88);
   ambient = mix(ambient, ambient * vec3(0.76, 0.82, 0.96), necroT * 0.88);
   ambient=mix(ambient,mix(vec3(.113,.111,.103),vec3(.204,.216,.240),hemi)*ao,cloisterSky*.88);
+  float eastAir=smoothstep(8.,15.,wp.x)*smoothstep(-58.,-55.,wp.z);
+  float naveAir=(1.-smoothstep(5.,7.,abs(wp.x)))*smoothstep(-9.,-7.5,wp.z);
+  float surveyed=max(naveAir,eastAir)*smoothstep(-12.,-8.,wp.y);
+  float lunar=1.;
+  if(surveyed>.001)lunar=moonClear(uMasonryDepth,wp+N*.095+(-uMoonDir)*.04);
   vec3 Lmoon = normalize(mix(-uMoonDir, vec3(0.08, 0.92, -0.38), clamp(consT * 0.65 + viaT * 0.45 + obsT * 0.35 + necroT * 0.25, 0.0, 0.8)));
+  Lmoon=normalize(mix(Lmoon,-uMoonDir,surveyed));
   float ndlM = dot(N, Lmoon);
   float wrapM = clamp(ndlM * 0.65 + 0.35, 0.0, 1.0);
   wrapM=mix(wrapM,max(ndlM,0.),necroT*.58);
+  wrapM=mix(wrapM,max(ndlM,0.),surveyed*.88);
   // Attenuate moonlight slightly in deep West shadows & under gallery (Hall 1 only)
   float hallMoonVis = smoothstep(-5.8, 3.8, wp.x) * 0.55 + 0.45;
   if (wp.z > -8.15 && wp.x < -3.35 && wp.y < 4.35) hallMoonVis *= 0.42;
@@ -450,6 +467,8 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
     vec2 cloudUV=(wp.xz+moonRay.xz*(19.-wp.y)/moonRay.y)/40.;
     moonVis*=1.-cloudExposure*.34*cloudField(cloudUV,uTime);
   }
+  // A little cool bounce survives in shade; candles and glass do not depend on this visibility.
+  moonVis*=mix(1.,.16+.84*lunar,surveyed);
   vec3 moonTint = mix(uMoonColor, vec3(0.54, 0.86, 0.82), consT * 0.62);
   moonTint = mix(moonTint, vec3(0.66, 0.78, 1.0), viaT * 0.58);
   moonTint = mix(moonTint, vec3(0.70, 0.78, 0.98), necroT * 0.68);
@@ -495,6 +514,7 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   float fres = pow(1.0 - max(dot(N, V), 0.0), 3.4);
   vec3 rim = mix(vec3(0.11,0.17,0.28),vec3(.126,.148,.181),cloisterSky) * fres * (0.25 + 0.75 * moonVis) * ao * (1.0-.82*shelter)*(1.0-.91*utilityShelter);
 
+  rim*=mix(vec3(1.),(.12+.88*lunar)*(.13+.70*albedo),surveyed);
   vec3 col = albedo * (ambient + diffuse) + spec * uSpecStrength * specMask + rim * rimStrength * (0.4 + 0.6 * specMask);
   if (necroT > 0.05) {
     col += albedo * necroBasinCaustics(wp, N, uTime) * ao;
@@ -571,11 +591,21 @@ vec3 applyAtmosphere(vec3 col, vec3 wp, vec3 camPos) {
   float cloisterAir=cloisterSkyMask(wp);
   fogTint=mix(fogTint,vec3(.092,.108,.127),cloisterAir*.62);
   mistF*=1.-cloisterAir*.52;
-  col = mix(col, fogTint, fogF);
-  col = mix(col, mistTint, mistF);
-  if(wp.y < -7.35 && gr < .995) {
+  // Wing-coloured floor incense belongs inside rooms, not on the outside of
+  // every tower at that X coordinate. Open air has one long extinction path.
+  float openAir=max(smoothstep(7.,15.,wp.x)*smoothstep(-35.,-29.,wp.z),necroT*(1.-necropolisShelter(wp)));
+  // Long views over several roofs are not a single 40 m long incense-filled room.
+  openAir=max(openAir,smoothstep(15.,34.,dist)*smoothstep(8.,15.,camPos.y));
+  openAir*=1.-max(gr,serviceAir);
+  float bankMask=1.-max(gr,max(machine,serviceAir));
+  #ifdef BURIED_SHELL
+    openAir=1.;bankMask=1.;
+  #endif
+  vec3 clearAir=mix(col,vec3(.034,.046,.077),1.-exp(-.0038*max(dist-3.,0.)));
+  col=mix(mix(mix(col,fogTint,fogF),mistTint,mistF),clearAir,openAir);
+  if(wp.y < -7.35 && bankMask>.001) {
     vec4 abyss=abyssMist(camPos,(wp-camPos)/max(dist,.001),dist,uTime);
-    col=mix(col,abyss.rgb,abyss.a*(1.-max(gr,max(machine,serviceAir))));
+    col=mix(col,abyss.rgb,abyss.a*bankMask);
   }
   return col;
 }
@@ -866,10 +896,14 @@ export function registerShaders() {
       vWorldPos = wp.xyz;
       vDir = normalize(position);
       gl_Position = viewProjection * wp;
+      gl_Position.z = gl_Position.w; // sky is behind every ridge, even in the free camera
     }
   `;
 
   Effect.ShadersStore.skyDomeFragmentShader = `
+    #ifdef GL_OES_standard_derivatives
+    #extension GL_OES_standard_derivatives : enable
+    #endif
     precision highp float;
     uniform float uTime;
     uniform vec3 uCameraPos;
@@ -898,7 +932,10 @@ export function registerShaders() {
       col+=vec3(.53,.57,.68)*exp(-starDist*360.);
       float dist=length(d-moon);
       float radius=.054;
-      float edge=max(fwidth(dist)*.67,.00055);
+      float edge=.0009;
+      #if defined(GL_OES_standard_derivatives) || (__VERSION__ >= 300)
+        edge=max(fwidth(dist)*.67,.00055);
+      #endif
       float disc=1.-smoothstep(radius-edge,radius+edge,dist);
       if(disc>.001) {
         vec3 right=normalize(cross(vec3(0.,1.,0.),moon));
@@ -961,6 +998,7 @@ export function registerShaders() {
     void main(){
       vUV=uv;vDir=position;vColor=color.rgb;
       gl_Position=viewProjection*world*vec4(position,1.);
+      gl_Position.z=gl_Position.w;
     }
   `;
   Effect.ShadersStore.skyStarsFragmentShader = `
@@ -1007,6 +1045,31 @@ export function registerShaders() {
       vUV = uv;
       vNormal = normalize(mat3(world) * normal);
       gl_Position = viewProjection * wp;
+    }
+  `;
+
+  // Warm blown glass of the four outdoor wind lanterns. Only the near panes
+  // blend over the flame. Dark soot at the cap, clear glass around the wick,
+  // a cool glancing reflection rather than a uniformly emissive yellow cube.
+  Effect.ShadersStore.windGlassFragmentShader = `
+    precision highp float;
+    uniform sampler2D uPane;
+    uniform vec3 uCameraPos,uMoonSkyDir;
+    uniform float uTime;
+    varying vec3 vWorldPos,vNormal;
+    varying vec2 vUV;
+    void main(){
+      vec3 grain=texture2D(uPane,vUV).rgb;
+      float lum=dot(grain,vec3(.40,.45,.15));
+      float soot=(1.-smoothstep(.07,.55,lum))*(.44+.56*vUV.y);
+      vec3 V=normalize(uCameraPos-vWorldPos),N=normalize(vNormal+vec3(.075,0.,-.054)*(lum-.45));
+      float fres=pow(1.-max(0.,dot(V,N)),3.);
+      float glint=pow(max(dot(reflect(-V,N),uMoonSkyDir),0.),44.);
+      vec2 q=(vUV-vec2(.50,.63))*vec2(1.1,2.0);
+      float glow=exp(-2.8*dot(q,q))*(.95+.05*sin(7.*uTime+vWorldPos.x));
+      vec3 ember=grain*grain*(.27+2.25*glow)*vec3(1.48,1.26,1.12);
+      vec3 colour=mix(ember,vec3(.105,.143,.192)+.48*glint,fres*.61);
+      gl_FragColor=vec4(colour,clamp(.27+.47*soot+.20*fres,.20,.85));
     }
   `;
 
@@ -1252,36 +1315,74 @@ export function registerShaders() {
     attribute vec2 uv;
     attribute vec4 color;  // color.r = phase seed
     uniform mat4 world;
+    uniform mat4 view;
     uniform mat4 viewProjection;
     uniform float uTime;
     uniform float uFlutter;
     varying vec2 vUV;
     varying float vPhase;
+    #ifdef WICK_LAMP
+      varying float vDraft;
+    #endif
     void main() {
       vec3 p = position;
       float fh = max(normal.y, 0.06);
       float ph = color.r * 62.83;
       vPhase = ph;
       float h = clamp(uv.y, 0.0, 1.0);
-      float swayScale = (fh / 0.22) * uFlutter;
+      float flutter=uFlutter;
+      #ifdef WICK_LAMP
+        vDraft=color.g;flutter+=1.12*vDraft;
+      #endif
+      float swayScale = (fh / 0.22) * flutter;
       float swayX = (sin(uTime * 6.8 + ph) + 0.4 * sin(uTime * 13.1 + ph * 1.7)) * 0.020 * h * h * swayScale;
       float swayZ = (cos(uTime * 6.1 + ph * 1.3) + 0.35 * sin(uTime * 11.7 + ph)) * 0.017 * h * h * swayScale;
-      float stretch = (sin(uTime * 9.5 + ph * 2.1) * 0.11 + sin(uTime * 18.0 + ph) * 0.05) * uFlutter;
+      float stretch = (sin(uTime * 9.5 + ph * 2.1) * 0.11 + sin(uTime * 18.0 + ph) * 0.05) * flutter;
       p.x += swayX;
       p.z += swayZ;
       p.y += h * fh * stretch;
       vUV = uv;
-      gl_Position = viewProjection * world * vec4(p, 1.0);
+      #ifdef WICK_LAMP
+        p.x-=(uv.x-.5)*normal.x;
+        vec3 right=normalize(vec3(view[0][0],0.,view[2][0]));
+        vec4 wp=world*vec4(p,1.);wp.xyz+=right*((uv.x-.5)*normal.x);
+        gl_Position=viewProjection*wp;
+      #else
+        gl_Position=viewProjection*world*vec4(p,1.);
+      #endif
     }
   `;
 
   Effect.ShadersStore.flameFragmentShader = `
+    #ifdef GL_OES_standard_derivatives
+    #extension GL_OES_standard_derivatives : enable
+    #endif
     precision highp float;
     uniform float uTime;
     varying vec2 vUV;
     varying float vPhase;
+    #ifdef WICK_LAMP
+      varying float vDraft;
+    #endif
     void main() {
       float h = clamp(vUV.y, 0.0, 1.0);
+      #ifdef WICK_LAMP
+        float bend=h*h*(.22*sin(uTime*5.3+vPhase)+.10*sin(uTime*9.2+vPhase*1.3));
+        bend+=vDraft*.13*h*sin(uTime*7.9-5.*h+vPhase);
+        float x=abs(vUV.x*2.-1.-bend);
+        float width=.87*pow(max(0.,sin(3.14159*pow(h,.65))),.88);
+        float aa=.045;
+        #if defined(GL_OES_standard_derivatives) || (__VERSION__ >= 300)
+          aa=clamp(fwidth(x-width),.025,.18);
+        #endif
+        float skin=1.-smoothstep(width-aa,width+aa,x);
+        float core=(1.-smoothstep(.39,.81,h))*(1.-smoothstep(.20,.84,x/max(width,.001)));
+        vec3 candle=mix(vec3(.97,.27,.035),vec3(1.64,1.25,.71),core);
+        candle=mix(vec3(.18,.24,.52),candle,smoothstep(.015,.18,h));
+        float body=1.-smoothstep(.22,1.,x/max(.01,width));
+        skin*=mix(.48,.99,body)*(1.-smoothstep(.78,1.,h));
+        gl_FragColor=vec4(candle*(.96+.04*sin(uTime*10.+vPhase)),skin);
+      #else
       float r = abs(vUV.x - 0.5) * 2.0;
       float pulse = 0.92 + 0.08 * sin(uTime * 14.0 + vPhase);
       // Teardrop silhouette mask
@@ -1297,6 +1398,7 @@ export function registerShaders() {
       col = mix(baseBlue, col, smoothstep(0.0, 0.14, h));
       float alpha = mask * (1.0 - smoothstep(0.82, 1.0, h)) * 0.94;
       gl_FragColor = vec4(col * pulse, alpha);
+      #endif
     }
   `;
 

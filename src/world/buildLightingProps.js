@@ -23,6 +23,17 @@ export function addFlameCross(gb, x, y, z, w, h, phase) {
   emitQuad([[x, y, z - hw], [x, y, z + hw], [x, y + h, z + hw], [x, y + h, z - hw]]);
 }
 
+// Enclosed oil/candle lamps: one tongue on the wick. The shader turns its
+// width towards the eye, so it doesn't double in brightness at a diagonal.
+export function addLampTongue(g,x,y,z,w,h,phase,draft=0) {
+  const base=g.vertexCount;
+  for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]){
+    g.positions.push(x+(u-.5)*w,y+v*h,z);g.uvs.push(u,v);
+    g.normals.push(w,h,0);g.colors.push(phase,draft,0,1);
+  }
+  g.indices.push(base,base+1,base+2,base,base+2,base+3);
+}
+
 /**
  * Append a vertex-shader-billboarded halo corona quad (center in pos, size/phase/flicker in normal, rgba in color).
  */
@@ -201,6 +212,7 @@ function buildVolumetricShafts(scene, mats, windows) {
  */
 export function buildLightingProps(scene, b, mats, windows, candleSpots, lanternAnchors, rng, brazierSpots = []) {
   const flamesCandle = new GeoBuilder('flamesCandle', null);
+  const wicks=new GeoBuilder('lantern-wicks',null);
   const flamesHearth = new GeoBuilder('flamesHearth', null);
   const halos = new GeoBuilder('halos', null);
 
@@ -215,11 +227,14 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
     addHaloSprite(halos, cs.x, cs.y + cs.h + r * 2.5, cs.z, (cs.halo || 0.28) * 0.82, 1.0, 0.70, 0.28, 0.36, ph * 62.8, 0.9);
   }
 
-  // 2. Statue lantern warm glowing cores & coronas
-  for (const [lx, ly, lz] of lanternAnchors) {
-    const ph = rng();
-    addFlameCross(flamesCandle, lx, ly - 0.05, lz, 0.09, 0.14, ph);
-    addHaloSprite(halos, lx, ly, lz, 0.38, 1.0, 0.72, 0.34, 0.42, ph * 62.8, 0.7);
+  // The older open nave candles retain their crossed fire. In a small cage
+  // the two additive faces and their large corona used to fill the whole lamp.
+  // Anchors give the actual wax top or oil cup, never the centre of a glow.
+  for (const [x,y,z,h=.12] of lanternAnchors) {
+    const ph=rng(), cy=y+h*.5;
+    b.iron.addStrut([x,y-.009,z],[x+.002,y+.013,z],h*.048,h*.031,6);
+    addLampTongue(wicks,x,y+.004,z,h*.56,h,ph);
+    addHaloSprite(halos,x,cy,z,.28,1.0,.55,.18,.20,ph*62.8,.56);
   }
 
   // 3. Roaring layered Gothic fireplace flames & warm hearth glow corona!
@@ -240,7 +255,9 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
       const rad = i === 0 ? 0.0 : 0.08 * sc;
-      addFlameCross(flamesHearth, br.x + Math.cos(a) * rad, br.y, br.z + Math.sin(a) * rad, (0.20 + (i === 0 ? 0.08 : 0)) * sc, (0.36 + (i === 0 ? 0.16 : 0)) * sc, rng());
+      const x=br.x+Math.cos(a)*rad, z=br.z+Math.sin(a)*rad, ph=rng();
+      if(br.windBowl) addLampTongue(wicks,x,br.y,z,(i===0?.205:.131)*sc,(i===0?.43:.24+.105*ph)*sc,ph,.86);
+      else addFlameCross(flamesHearth,x,br.y,z,(i===0?.28:.20)*sc,(i===0?.52:.36)*sc,ph);
     }
     addHaloSprite(halos, br.x, br.y + 0.22 * sc, br.z, 0.92 * sc, 1.0, 0.56, 0.20, 0.28, rng() * 62.8, 1.15);
   }
@@ -379,6 +396,8 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
 
   const flameCandleMesh = flamesCandle.toMesh(scene, mats.flameCandle);
   const flameHearthMesh = flamesHearth.toMesh(scene, mats.flameHearth);
+  const wickMesh=wicks.toMesh(scene,mats.lampWick);
+  if(wickMesh)wickMesh.alphaIndex=6;
   const haloMesh = halos.toMesh(scene, mats.halo);
   if (flameCandleMesh) flameCandleMesh.alphaIndex = 6;
   if (flameHearthMesh) flameHearthMesh.alphaIndex = 6;
@@ -487,7 +506,7 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
     // 47: Lower Crypt Chamber North sealed catacomb gate & alcove brazier
     { x: -46.16, y: -4.65, z: 33.40, range: 14.0, r: 0.84, g: 0.62, b: 0.36, base: 2.6, fl: 0.12, sp: 6.6 },
     // Sheltered reading lamp on the oriel's western pier. Its reach ends on the balcony.
-    { ...LOGGIA_LAMP, range: 5.4, r: 1.0, g: .65, b: .32, base: 2.25, fl: .05, sp: 6.7 },
+    { ...LOGGIA_LAMP, range: 4.8, r: 1.0, g: .62, b: .29, base: 1.63, fl: .05, sp: 6.7 },
   ].map((l, i) => ({ ...l, intensity: l.base, phase: i * 1.93 }));
 
   return {
@@ -495,7 +514,7 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
     floatingCandles,
     godRayMesh,
     dustMesh,
-    flameCandleMesh,
+    flameCandleMesh, wickMesh,
     flameHearthMesh,
     haloMesh,
     lightDefs,
