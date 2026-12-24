@@ -6,3 +6,5 @@ shots/
 /release/*
 !/release/CastleMage-Windows-x64.zip
 !/release/CastleMage-Windows-x64.zip.sha256
+
+__pycache__/

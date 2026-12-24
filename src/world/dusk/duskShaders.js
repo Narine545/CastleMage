@@ -389,9 +389,9 @@ export function registerDuskShaders() {
         vec2 q = ball * .115 + .41; float seas = texture2D(uNoise, q).r * .74 + texture2D(uNoise, q * 2.7 + .3).g * .26, dust = texture2D(uNoise, ball * .52 + .1).b;
         float sea2 = smoothstep(.44, .56, seas); vec2 dent = vec2(0.0); float ray = 0.0;
         if (mr < 1.02) for (int i = 0; i < 3; i++) {                // three sizes of craters, one to a cell
-          float s = 2.6 * pow(2.1, float(i)); vec2 g = ball * s + float(i) * 17.3, id = floor(g), f = fract(g) - .5; float r = h21(id + 2.0), o = h21(id + 9.0); f -= (vec2(o, h21(id + 5.0)) - .5) * .45;
+          float s = 2.6 * pow(2.1, float(i)); vec2 g = ball * s + float(i) * 17.3, id = floor(g), f = fract(g) - .5; float rim = .5 - max(abs(f.x), abs(f.y)), r = h21(id + 2.0), o = h21(id + 9.0); f -= (vec2(o, h21(id + 5.0)) - .5) * .45;
           float R = .07 + .20 * r * r * r, d = length(f) / R, on = step(.45, o) * (1.0 - .55 * (1.0 - sea2));
-          dent += f / (R * max(d, .05)) * on * (smoothstep(1.35, 1.0, d) * smoothstep(.72, 1.0, d) * 1.0 - smoothstep(1.0, .75, d) * smoothstep(.35, .75, d)) * (.50 - .12 * float(i)); ray += on * step(.86, r) * exp(-d * .9) * .16;
+          dent += f / (R * max(d, .05)) * on * (smoothstep(1.35, 1.0, d) * smoothstep(.72, 1.0, d) * 1.0 - smoothstep(1.0, .75, d) * smoothstep(.35, .75, d)) * (.50 - .12 * float(i)) * smoothstep(0.0, .06, rim); ray += on * step(.86, r) * exp(-d * .9) * .16 * smoothstep(0.0, .24, rim);   // both die out before the cell ends
         }
         float relief = dot(dent, normalize(vec2(dot(SUN, ms), dot(SUN, mv) + .2)));
         vec3 mc = mix(vec3(.33, .305, .270), vec3(.80, .73, .58), sea2 * .85 + .15 * seas) * (.86 + .28 * dust) * (1.0 + relief * .34) + ray; mc *= .50 + .52 * limb;
