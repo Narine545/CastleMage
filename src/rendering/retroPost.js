@@ -182,20 +182,24 @@ export class RetroPipeline {
     this.virtualRes = new Vector2(640, 360);
     this.time = 0;
     this.renderScale = 1;
-    this.air = null;
+    this.airs = [];
+    this.air = null;              // the one that belongs to the realm on screen
     this._airOn = 0;
   }
 
-  /** Volumetric pass that needs the scene depth (see forestAir.js); idle outside its realm. */
-  attachAir(air) {
-    if (!air?.supported) return;
-    this.air = air;
+  /** Volumetric passes that need the scene depth (see forestAir.js); each is idle outside its realm. */
+  attachAir(...airs) {
+    this.airs = airs.filter((air) => air?.supported);
+    if (!this.airs.length) return;
+    this.air = this.airs[0];
     this._rebuild();
     // The scene target is complete here and no longer written: march before the final pass.
     this.camera.getScene().onAfterDrawPhaseObservable.add((scene) => {
       if (scene.activeCamera !== this.camera || !this.post) return;
       const rt = this.post.inputTexture;
-      this._airOn = air.render(this.camera, rt?._depthStencilTexture, rt?.width, rt?.height) ? air.strength : 0;
+      this.air = this.airs.find((air) => air.live) ?? this.air;
+      for (const air of this.airs) if (air !== this.air) air.strength = 0;
+      this._airOn = this.air.render(this.camera, rt?._depthStencilTexture, rt?.width, rt?.height) ? this.air.strength : 0;
     });
   }
 

@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ARCADE, arcadeCentre, DUSK, DUSK_ORIGIN, DUSK_SWORDS, DUSK_TRAIL, duskFloorLocal, duskMovementLayer, getDuskFloorHeight, getDuskSurface, getDuskZoneName, isPointInDusk, resolveDuskMove,
+} from '../src/world/duskState.js';
+import { createDuskEncounter, DUSK_RULES, inDuskCourt, OFFERINGS, VIGIL } from '../src/gameplay/duskEncounter.js';
+import { buildBearer, buildDuskStatues, buildKnight, CANDLE_TIPS } from '../src/world/dusk/duskFigures.js';
+import { buildDuskArchitecture } from '../src/world/dusk/duskArchitecture.js';
+import { Batch, LightField } from '../src/world/forest/forestBatch.js';
+import { DungeonSynthAudio } from '../src/audio/dungeonSynth.js';
+import { LORE_ENTRIES } from '../src/config.js';
+import { isPointInForest } from '../src/world/forestState.js';
+
+const { x: OX, z: OZ } = DUSK_ORIGIN;
+/** Walk a polyline through the real movement layer; returns where it ended. */
+function walk(points, wade = 0) {
+  let [x, z] = points[0].map((v, i) => v + (i ? OZ : OX)), y = getDuskFloorHeight(x, z), slow = 0;
+  for (const [lx, lz] of points.slice(1)) {
+    const tx = lx + OX, tz = lz + OZ;
+    for (let guard = 0; guard < 900 && Math.hypot(tx - x, tz - z) > 0.4; guard++) {
+      const d = Math.hypot(tx - x, tz - z), s = Math.min(0.09, d), [nx, nz] = resolveDuskMove(x + (tx - x) / d * s, z + (tz - z) / d * s, { posX: x, posZ: z });
+      const ny = getDuskFloorHeight(nx, nz);
+      assert.ok(Math.abs(ny - y) < 0.36, `step of ${(ny - y).toFixed(2)} m at ${(nx - OX).toFixed(1)}, ${(nz - OZ).toFixed(1)}`);
+      if (Math.hypot(nx - x, nz - z) < 0.01) slow++; x = nx; z = nz; y = ny;
+    }
+    assert.ok(Math.hypot(tx - x, tz - z) < 0.9, `blocked on the way to ${lx.toFixed(1)}, ${lz.toFixed(1)}: stood at ${(x - OX).toFixed(1)}, ${(z - OZ).toFixed(1)}`);
+  }
+  assert.ok(slow < 60); return [x - OX, z - OZ];
+}
+
+test('the pilgrim road leads from the portal to the balcony without a jump', () => {
+  assert.ok(isPointInDusk(DUSK.SPAWN.x, DUSK.SPAWN.z)); assert.ok(!isPointInForest(DUSK.SPAWN.x, DUSK.SPAWN.z));
+  walk([...DUSK_TRAIL.filter((_, i) => i % 6 === 4), [0, -36], [0, -69], [0, -83], [0, -99.5], [3.4, -104], [8.6, -112], [8.6, -128], [0, -132], [0, -139], [0, -143.6]]);
+  // Out of the court, into each aisle and back.
+  const mid = arcadeCentre(2);
+  for (const s of [-1, 1]) walk([[s * 8, mid], [s * 14.4, mid], [s * 14.4, arcadeCentre(4)], [s * 8, arcadeCentre(4)]]);
+});
+
+test('nobody falls into the abyss', () => {
+  for (const [x, z] of [[14, -40], [-14, -40], [3.5, -52], [-3.5, -52], [0, -146.5], [6.5, -143], [26, -90], [-40, -30]]) {
+    const [rx, rz] = resolveDuskMove(x + OX, z + OZ);
+    assert.ok(duskFloorLocal(rx - OX, rz - OZ) > -1.2, `${x}, ${z} leads to ${duskFloorLocal(rx - OX, rz - OZ).toFixed(1)} m`);
+  }
+  assert.equal(typeof getDuskZoneName(OX, OZ), 'string'); assert.notEqual(getDuskZoneName(OX, OZ), getDuskZoneName(OX, OZ - 115));
+  assert.ok(getDuskSurface(OX, OZ - 104)); assert.ok(duskMovementLayer);
+});
+
+const step = (e, seconds, player, lit, each = null) => { for (let t = 0; t < seconds; t += 1 / 30) { e.update(1 / 30, typeof player === 'function' ? player() : player, lit); each?.(e); } };
+
+test('the Свечница walks her whole round and never gets stuck', () => {
+  const e = createDuskEncounter(), legs = new Set(), away = { x: OX, z: OZ + 20 }; let still = 0, worst = 0, last = [e.state.x, e.state.z];
+  step(e, 420, away, true, ({ state: s }) => { legs.add(s.leg); const moved = Math.hypot(s.x - last[0], s.z - last[1]); last = [s.x, s.z]; still = moved < 0.002 ? still + 1 / 30 : 0; worst = Math.max(worst, still); assert.ok(inDuskCourt(s.x + OX, s.z + OZ)); });
+  assert.equal(legs.size, VIGIL.length); assert.ok(worst < 7, `stood for ${worst.toFixed(1)} s`); assert.equal(e.state.mode, 'vigil');
+});
+
+test('she is blind without a flame, slow to start, and takes only the fire', () => {
+  const e = createDuskEncounter(), me = { x: OX - 4, z: OZ - 106 };
+  step(e, 60, me, false); assert.equal(e.thefts, 0); assert.ok(!['notice', 'chase', 'take'].includes(e.state.mode));
+  e.drain();
+  step(e, 0.2, me, true); assert.equal(e.state.mode, 'notice'); assert.ok(e.drain().includes('notice'));
+  let moved = false; step(e, 40, me, true, () => { moved ||= e.takeCaught(); });
+  assert.ok(moved, 'a pilgrim who stands still is caught'); assert.ok(e.thefts >= 1); assert.ok(e.drain().includes('mercy'));
+  assert.ok(e.state.candleGoal > 3); assert.ok(DUSK_RULES.chase[1] < 4.35, 'one can always outrun her');
+  assert.ok(!inDuskCourt(DUSK.MERCY.x, DUSK.MERCY.z));
+});
+
+test('three fires wake the bowl and let her put out her candles', () => {
+  const e = createDuskEncounter(), bowl = e.actions.find((a) => a.id === 'dusk-bowl'), rest = e.actions.find((a) => a.id === 'dusk-bearer'), player = { x: OX + 6.2, z: OZ - 113 };
+  let doused = 0; const ctx = { player, torchLit: false, toast() {}, douseTorch() { doused++; }, audio: null };
+  assert.equal(bowl.activate(ctx).ok, false); assert.equal(e.offerings, 0);
+  for (let i = 0; i < OFFERINGS; i++) { assert.ok(bowl.isEnabled()); assert.equal(rest.isEnabled(), false); assert.ok(bowl.activate({ ...ctx, torchLit: true }).ok); }
+  assert.equal(doused, OFFERINGS); assert.equal(bowl.isEnabled(), false);
+  step(e, 90, player, true); assert.equal(e.thefts, 0, 'she no longer hunts');
+  assert.ok(e.glow > 0.98); assert.equal(e.state.candleGoal, 0); assert.ok(rest.isEnabled()); assert.ok(e.drain().includes('rest'));
+  let spoken = null; rest.activate({ player, dialogue: (d) => { spoken = d; } }); assert.equal(spoken.speaker, 'СВЕЧНИЦА'); assert.ok(spoken.lines.length >= 3);
+});
+
+test('figures and masonry are finite, wound outwards and affordable', () => {
+  const sound = (b, name) => {
+    let turned = 0, n = 0; assert.ok(b.pos.every(Number.isFinite) || Array.from(b.pos.slice(0, b.n * 3)).every(Number.isFinite), name);
+    for (let i = 0; i < b.m; i += 3) {
+      const [p, q, r] = [0, 1, 2].map((k) => b.idx[i + k]), P = (v, k) => b.pos[v * 3 + k], N = (v, k) => b.nor[v * 3 + k], u = [0, 1, 2].map((k) => P(r, k) - P(p, k)), w = [0, 1, 2].map((k) => P(q, k) - P(p, k));
+      const c = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...c); if (l < 1e-9) continue; n++;
+      if (c.reduce((s, v, k) => s + v * (N(p, k) + N(q, k) + N(r, k)), 0) < 0) turned++;
+    }
+    return n ? turned / n : 0;
+  };
+  const knight = buildKnight(), bearer = buildBearer(), tris = (o) => Object.values(o).reduce((s, b) => s + b.m / 3, 0);
+  assert.equal(CANDLE_TIPS.length, 5); assert.ok(tris(knight) < 62000, `${tris(knight)}`); assert.ok(tris(bearer) < 42000, `${tris(bearer)}`);
+  for (const [k, b] of [...Object.entries(knight), ...Object.entries(bearer)]) assert.ok(sound(b, k) < 0.08, `${k}: ${sound(b, k)}`);
+  const lights = new LightField(), glows = [], B = new Proxy({}, { get: (o, k) => (o[k] ??= new Batch()) });
+  buildDuskArchitecture(B, lights, glows); buildDuskStatues(B);
+  assert.ok(tris(B) < 240000, `${tris(B)}`);
+  for (const k of ['blocks', 'flags', 'rock', 'steps', 'stoneCut']) assert.ok(sound(B[k], k) < 0.06, `${k}: ${sound(B[k], k)}`);
+});
+
+test('the soundscape knows the verge from the Great Hall and the court from the meadow', () => {
+  const audio = new DungeonSynthAudio();
+  audio.setEnvironment(OX, OZ); assert.equal(audio.duskMix, 1); assert.ok(audio.duskCourt < 0.1);
+  for (const k of ['greatMix', 'consMix', 'viaMix', 'obsMix', 'necroMix', 'cryptMix', 'cloisterMix', 'scriptoriumMix', 'forestMix']) assert.equal(audio[k], 0, k);
+  audio.setEnvironment(OX, OZ - 113); assert.ok(audio.duskCourt > 0.8); assert.ok(audio.duskWater > 0.3);
+  audio.setEnvironment(-40, -12); assert.equal(audio.duskMix, 0); assert.ok(audio.greatMix > 0.9);
+  assert.doesNotThrow(() => audio.playDusk('take'));
+});
+
+test('dusk lore covers four places and the swords stand apart', () => {
+  assert.deepEqual(LORE_ENTRIES.filter((e) => e.id.startsWith('dusk_')).map((e) => e.id).sort(), ['dusk_balcony', 'dusk_mourner', 'dusk_swords', 'dusk_tower']);
+  assert.equal(DUSK_SWORDS.filter((s) => s.hat).length, 2); assert.equal(DUSK_SWORDS.length, 10); assert.ok(ARCADE.count >= 5);
+});

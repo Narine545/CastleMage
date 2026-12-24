@@ -27,6 +27,9 @@ import { buildAstralSea } from './buildAstralSea.js';
 import { ASTRAL, astralMovementLayer, getAstralZoneName, isPointInAstralSea } from './astralSeaState.js';
 import { buildForest } from './buildForest.js';
 import { FOREST, forestMovementLayer, getForestZoneName, isPointInForest } from './forestState.js';
+import { buildDusk } from './buildDusk.js';
+import { DUSK, DUSK_ORIGIN, duskMovementLayer, getDuskFloorHeight, getDuskZoneName, isPointInDusk } from './duskState.js';
+import { createDuskEncounter } from '../gameplay/duskEncounter.js';
 import { createPortalRouter } from './portalWindow.js';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
@@ -77,6 +80,10 @@ export const LORE_ANCHORS = {
   forest_chapel: { x: FOREST.ALTAR.x, y: 1.95, z: FOREST.ALTAR.z, radius: 2.6, maxDy: 1.6 },
   forest_menhirs: { x: FOREST.CLEARINGS.circle.x, y: FOREST.CLEARINGS.circle.y + 0.8, z: FOREST.CLEARINGS.circle.z, radius: 2.4, maxDy: 1.6 },
   forest_tree: { x: FOREST.CLEARINGS.elder.x - 2.5, y: 1.35, z: FOREST.CLEARINGS.elder.z, radius: 2.5, maxDy: 1.8 },
+  dusk_swords: { x: DUSK.SWORDS.x, y: getDuskFloorHeight(DUSK.SWORDS.x, DUSK.SWORDS.z) + 1.0, z: DUSK.SWORDS.z, radius: 3.4, maxDy: 1.8 },
+  dusk_tower: { x: DUSK_ORIGIN.x + DUSK.TOWER.x - DUSK.TOWER.half, y: DUSK.WARD_Y + 1.6, z: DUSK_ORIGIN.z + DUSK.TOWER.z, radius: 2.6, maxDy: 1.6 },
+  dusk_mourner: { x: DUSK_ORIGIN.x + DUSK.MOURNER.x, y: DUSK.TERRACE.y + 1.0, z: DUSK_ORIGIN.z + DUSK.MOURNER.z, radius: 2.5, maxDy: 2.2, priority: 0.3 },
+  dusk_balcony: { x: DUSK_ORIGIN.x, y: DUSK.TERRACE.y + 1.1, z: DUSK_ORIGIN.z + DUSK.BALCONY.z - DUSK.BALCONY.r + 0.3, radius: 2.6, maxDy: 1.6 },
 };
 
 /**
@@ -170,7 +177,9 @@ export function buildCastleScene(scene) {
   for (const m of astralSea.meshes) m.setEnabled(false);
   const forest = buildForest(scene, matLib.tex);
   for (const m of forest.meshes) m.setEnabled(false);
-  let lastRealm = 'castle'; // 'castle' | 'astral' | 'forest'
+  const dusk = buildDusk(scene, matLib.tex), vigil = createDuskEncounter();
+  for (const m of dusk.meshes) m.setEnabled(false);
+  let lastRealm = 'castle'; // 'castle' | 'astral' | 'forest' | 'dusk'
   let portalBusy = false;
   let portalCooldown = 0;
   let warpPhase = null; // null | 'in' | 'out'
@@ -312,21 +321,21 @@ export function buildCastleScene(scene) {
   function realmAt(x, z) {
     if (isPointInAstralSea(x, z)) return 'astral';
     if (isPointInForest(x, z)) return 'forest';
+    if (isPointInDusk(x, z)) return 'dusk';
     return 'castle';
   }
 
-  // The castle stands 260 m from the wood, yet its wide batches still cross the view frustum.
-  // Drop them while the player is in there; anything carried by the camera stays.
-  const hiddenByForest = [];
-  function setForestIsolation(on) {
-    if (!on) { for (const m of hiddenByForest.splice(0)) m.isVisible = true; return; }
-    if (hiddenByForest.length) return;
-    const wood = new Set(forest.meshes);
+  // The castle stands 260 m from the open realms, yet its wide batches still cross the view frustum.
+  // Drop them while the player is out there; anything carried by the camera stays.
+  const hiddenByRealm = [], ownVisibility = new Set([...forest.meshes, ...dusk.meshes]);
+  function setRealmIsolation(on) {
+    if (!on) { for (const m of hiddenByRealm.splice(0)) m.isVisible = true; return; }
+    if (hiddenByRealm.length) return;
     for (const m of scene.meshes) {
-      if (wood.has(m) || !m.isVisible) continue;
+      if (ownVisibility.has(m) || !m.isVisible) continue;
       let top = m; while (top.parent) top = top.parent;
       if (top === scene.activeCamera || top.getClassName().includes('Camera')) continue;
-      m.isVisible = false; hiddenByForest.push(m);
+      m.isVisible = false; hiddenByRealm.push(m);
     }
   }
 
@@ -334,10 +343,13 @@ export function buildCastleScene(scene) {
   function setRealmVisibility(realm) {
     const inAstral = realm === 'astral';
     const inForest = realm === 'forest';
+    const inDusk = realm === 'dusk';
     const inCastle = realm === 'castle';
     for (const m of astralSea.meshes) m.setEnabled(inAstral);
     for (const m of forest.meshes) m.setEnabled(inForest);
-    setForestIsolation(inForest);
+    for (const m of dusk.meshes) m.setEnabled(inDusk);
+    if (!inDusk) dusk.leave();
+    setRealmIsolation(inForest || inDusk);
     if (exterior.skyDome) exterior.skyDome.setEnabled(inCastle);
     if (exterior.stars) exterior.stars.setEnabled(inCastle);
     if (exterior.silMesh) exterior.silMesh.setEnabled(inCastle);
@@ -445,6 +457,12 @@ export function buildCastleScene(scene) {
     }
     if (realm === 'astral') astralSea.update(time, cameraPos);
     else if (realm === 'forest') forest.update(time, cameraPos, portableLight);
+    else if (realm === 'dusk') {
+      const pose = vigil.update(dt, cameraPos, !!portableLight);
+      dusk.glow = vigil.glow;
+      dusk.update(time, scene.activeCamera, portableLight, pose);
+      for (const e of vigil.drain()) scriptoriumEvents.push(`dusk-${e}`);
+    }
     else {
       dialCrystal.rotation.y = time * 0.95;
       dialCrystal.position.y = dialY + 1.56 + Math.sin(time * 2.1) * 0.055;
@@ -479,8 +497,7 @@ export function buildCastleScene(scene) {
     priority: 0.28,
     isEnabled: () => !portalBusy,
     prompt: () => {
-      const next = portalWindow.list.find((d) => d.id !== portalWindow.getActiveDestination().id);
-      return `НАСТРОИТЬ ПОРТАЛ: ${next?.shortLabel ?? 'МИР'}`;
+      return `НАСТРОИТЬ ПОРТАЛ: ${portalWindow.getNextDestination().shortLabel}`;
     },
     activate: (ctx) => {
       const dest = portalWindow.cycleDestination();
@@ -491,6 +508,7 @@ export function buildCastleScene(scene) {
     },
   };
 
+  const LAYERS = { astral: astralMovementLayer, forest: forestMovementLayer, dusk: duskMovementLayer };
   function beginPortalWarp(controller, audio, toast, target, layer, toastText) {
     if (portalBusy || !controller) return;
     portalBusy = true;
@@ -546,8 +564,7 @@ export function buildCastleScene(scene) {
     if (curRealm === 'castle') {
       if (Math.abs(px - 24.0) < 1.18 && py < NECROPOLIS.COURT_FLOOR_Y + 2.2 && pz <= -52.18 && pz >= -53.20) {
         const dest = portalWindow.getActiveDestination();
-        const layer = dest.realm === 'forest' ? forestMovementLayer : astralMovementLayer;
-        beginPortalWarp(controller, audio, toast, dest.spawn, layer, dest.label);
+        beginPortalWarp(controller, audio, toast, dest.spawn, LAYERS[dest.realm], dest.label);
       }
     } else if (curRealm === 'astral') {
       const rp = ASTRAL.RETURN_PORTAL;
@@ -558,6 +575,12 @@ export function buildCastleScene(scene) {
       const fp = FOREST.RETURN_PORTAL;
       if (Math.abs(px - fp.x) < 1.18 && py < fp.y + 2.2 && pz >= fp.z - 0.78 && pz <= fp.z + 0.55) {
         beginPortalWarp(controller, audio, toast, FOREST.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА');
+      }
+    } else if (curRealm === 'dusk') {
+      const dp = DUSK.RETURN_PORTAL;
+      if (vigil.takeCaught()) beginPortalWarp(controller, audio, toast, DUSK.MERCY, duskMovementLayer, 'ОНА ЗАБРАЛА ОГОНЬ И ОСТАВИЛА ТЕБЯ СРЕДИ ЛИЛИЙ');
+      else if (Math.abs(px - dp.x) < 1.18 && py < dp.y + 2.2 && pz >= dp.z - 0.55 && pz <= dp.z + 0.78) {
+        beginPortalWarp(controller, audio, toast, DUSK.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА');
       }
     }
   }
@@ -594,17 +617,20 @@ export function buildCastleScene(scene) {
     meshes,
     colliders,
     interactables,
-    actions: [magePreview.action,tarin.action,...scriptorium.actions,bell.action,cloister.wellMechanism.action, ...counterweight.actions, portalSelectorAction],
+    actions: [magePreview.action,tarin.action,...scriptorium.actions,bell.action,cloister.wellMechanism.action, ...counterweight.actions, portalSelectorAction, ...vigil.actions],
     bell,
     scriptorium,
     astralSea,
     forest,
+    dusk,
+    vigil,
+    duskMovementLayer,
     astralMovementLayer,
     forestMovementLayer,
     setPortalDestination: (id) => { const d = portalWindow.setDestination(id); syncDialCrystal(); return d; },
     enterPortal: (controller, audio, toast) => {
       const dest = portalWindow.getActiveDestination();
-      beginPortalWarp(controller, audio, toast, dest.spawn, dest.realm === 'forest' ? forestMovementLayer : astralMovementLayer, dest.label);
+      beginPortalWarp(controller, audio, toast, dest.spawn, LAYERS[dest.realm], dest.label);
     },
     returnPortal: (controller, audio, toast) => beginPortalWarp(controller, audio, toast, ASTRAL.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА'),
     update,
@@ -625,6 +651,7 @@ export function buildCastleScene(scene) {
 export function getZoneName(x, z) {
   if (isPointInAstralSea(x, z)) return getAstralZoneName(x, z);
   if (isPointInForest(x, z)) return getForestZoneName(x, z);
+  if (isPointInDusk(x, z)) return getDuskZoneName(x, z);
   if (isPointInScriptorium(x, z)) return 'ЗАБРОШЕННЫЙ СКРИПТОРИЙ · БИБЛИОТЕКА';
   if (isPointInNecropolis(x, z)) {
     if (isPointInNecropolisCourt(x, z)) {

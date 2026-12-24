@@ -42,7 +42,7 @@ function moonMatrices() {
   return { uv: build(0.5 / HX, 0.5, 0.5 / HY, 0.5, 0.5 / HZ, 0.5), clip: build(1 / HX, 0, 1 / HY, 0, 1 / HZ, 0) };
 }
 
-function noiseTexture(scene) {
+export function noiseTexture(scene) {
   // Four independent tileable fBm channels.
   const N = 128, d = new Uint8Array(N * N * 4), rng = createRng(4411);
   for (let ch = 0; ch < 4; ch++) {

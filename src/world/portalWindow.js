@@ -1,6 +1,7 @@
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import { ASTRAL } from './astralSeaState.js';
 import { FOREST } from './forestState.js';
+import { DUSK } from './duskState.js';
 
 /**
  * Lightweight zero-RTT destination router for the Star Portal.
@@ -29,6 +30,16 @@ export function createPortalRouter({ necroWaterMat }) {
       tintB: Color3.FromHexString('#6ee8a8'),
       crystalHex: '#7ef2a6',
     },
+    {
+      id: 'crimson_verge',
+      realm: 'dusk',
+      shortLabel: 'АЛЫЙ ПРЕДЕЛ',
+      label: 'АЛЫЙ ПРЕДЕЛ · ЗАКАТ, КОТОРЫЙ ЖДЁТ',
+      spawn: DUSK.SPAWN,
+      tintA: Color3.FromHexString('#7a1e34'),
+      tintB: Color3.FromHexString('#ff8a4a'),
+      crystalHex: '#ff7a4e',
+    },
   ];
   const byId = Object.fromEntries(destinations.map((d) => [d.id, d]));
   let activeIndex = 0;
@@ -49,6 +60,8 @@ export function createPortalRouter({ necroWaterMat }) {
     destinations: byId,
     list: destinations,
     getActiveDestination: () => destinations[activeIndex],
+    /** What the selector will switch to next. */
+    getNextDestination: () => destinations[(activeIndex + 1) % destinations.length],
     setDestination(id) {
       const idx = destinations.findIndex((d) => d.id === id);
       if (idx >= 0) activeIndex = idx;

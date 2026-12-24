@@ -19,6 +19,7 @@ import { isPointInCloister, isPointInCloisterGarth } from './world/cloisterState
 import { isPointInNecropolis, isPointInNecropolisCourt } from './world/necropolisState.js';
 import { isPointInAstralSea } from './world/astralSeaState.js';
 import { isPointInForest, getForestSurface } from './world/forestState.js';
+import { isPointInDusk, getDuskSurface } from './world/duskState.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -63,7 +64,7 @@ function boot() {
   let presetIndex = 0;
   const retro = new RetroPipeline(camera, engine, world.matLib);
   retro.applyPreset(RETRO_PRESETS[presetIndex]);
-  retro.attachAir(world.forest.air);
+  retro.attachAir(world.forest.air, world.dusk.air);
 
   // Audio & smooth walking controller
   const audio = new DungeonSynthAudio();
@@ -72,6 +73,7 @@ function boot() {
     let surf = 'stone';
     if (isPointInAstralSea(px, pz)) surf = 'marble';
     else if (isPointInForest(px, pz)) surf = getForestSurface(px, pz);
+    else if (isPointInDusk(px, pz)) surf = getDuskSurface(px, pz);
     else if (isPointInNecropolis(px, pz)) surf = isPointInNecropolisCourt(px, pz) ? 'crypt' : 'stone';
     else if (isPointInCloister(px, pz)) surf = isPointInCloisterGarth(px, pz) ? 'damp' : 'flagstone';
     else if (px < -37.0 && px > -56.0 && pz > -3.2) surf = 'crypt';
@@ -162,7 +164,7 @@ function boot() {
   });
   function applyGraphicsOptions() {
     world.matLib.setGraphicsOptions(graphicsOptions);
-    world.forest.air.enabled=graphicsOptions.forestAir;
+    world.forest.air.enabled=world.dusk.air.enabled=graphicsOptions.forestAir;
     fpsCounter.hidden=!graphicsOptions.fps;
     nextFpsUpdate=0;
   }
@@ -229,6 +231,8 @@ function boot() {
         audio,
         toast: showToast,
         dialogue: data=>dialogue.start(data),
+        torchLit: torchOn,
+        douseTorch: ()=>{if(torchOn)toggleTorch();},
       });
       // Do not activate the same stale target twice before the next proximity update.
       nearestTarget = null;
@@ -566,6 +570,10 @@ function boot() {
     } else controller.update(t, dt);
     const worldEvents = world.update(t, dt, camera.position, pulseBoost, torch.update(t), graphicsOptions.smoothSprites) || [];
     for (const event of worldEvents) {
+      if (event.startsWith('dusk-')) {
+        audio.playDusk(event.slice(5));
+        if (event === 'dusk-mercy' && torchOn) toggleTorch();
+      }
       if (event === 'press-print') audio.playScriptorium('page');
       if (event === 'archive-open') {
         audio.playScriptorium('archive');
@@ -579,6 +587,7 @@ function boot() {
     if (playing && !activeLore && !devCamera.active) {
       const px = controller.posX, pz = controller.posZ;
       audio.setForestHush(world.forest.hush);
+      audio.setDuskMood(world.vigil.state.mode === 'chase' ? 0.15 + 0.85 * world.vigil.state.heat : 0, world.vigil.glow);
       audio.setEnvironment(px, pz, world.waterSupply.enabled);
       const zone = controller.movementLayer?.zone?.(px,pz) ?? getZoneName(px, pz);
       if (zone !== lastZone) {

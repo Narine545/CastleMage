@@ -16,7 +16,7 @@ export const AIR_HEIGHT = Object.freeze({ min: -4, span: 14 });
 const FULL_RES_BELOW = 400;
 
 export class ForestAir {
-  constructor(scene, { shadow, noise, map, rect, lightVP, moon }) {
+  constructor(scene, { shadow, noise, map, rect, lightVP, moon, name = 'forest', shader = airMarchShader(moon) }) {
     const engine = scene.getEngine();
     this.scene = scene; this.engine = engine;
     this.supported = engine.webGLVersion > 1 && !!engine.getCaps().depthTextureExtension;
@@ -32,12 +32,12 @@ export class ForestAir {
     this.type = caps.textureHalfFloatRender ? Constants.TEXTURETYPE_HALF_FLOAT : Constants.TEXTURETYPE_UNSIGNED_BYTE;
     this.renderer = new EffectRenderer(engine);
     this.march = new EffectWrapper({
-      engine, name: 'forestAirMarch', fragmentShader: airMarchShader(moon),
+      engine, name: `${name}AirMarch`, fragmentShader: shader,
       uniformNames: ['uCam', 'uFwd', 'uRight', 'uUp', 'uClip', 'uLightVP', 'uTime', 'uTorch', 'uFlick', 'uHush', 'uRect', 'uGround'],
       samplerNames: ['uDepth', 'uShadow', 'uNoise', 'uAirMap'],
     });
     this.blur = new EffectWrapper({
-      engine, name: 'forestAirBlur', fragmentShader: airBlurShader(),
+      engine, name: `${name}AirBlur`, fragmentShader: airBlurShader(),
       uniformNames: ['uStep', 'uClip'], samplerNames: ['uSource', 'uDepth'],
     });
     const right = new Vector3(), up = new Vector3(), fwd = new Vector3();

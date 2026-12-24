@@ -1,5 +1,6 @@
 import { NECROPOLIS, NECROPOLIS_FIRES, NECROPOLIS_RECTS, isPointInNecropolis } from '../world/necropolisState.js';
 import { forestAmbience, isPointInForest } from '../world/forestState.js';
+import { duskAmbience, isPointInDusk } from '../world/duskState.js';
 import { SampleLayer } from './sampleLayer.js';
 
 /**
@@ -59,6 +60,11 @@ export class DungeonSynthAudio {
     this.forestWater = 0.0;  // Forest brook & spring proximity
     this.forestChapel = 0.0; // Closeness of the ruined chapel
     this.forestHush = 0.0;   // 0 = torch lit, 1 = the wood is listening
+    this.duskMix = 0.0;      // «Алый Предел»
+    this.duskCourt = 0.0;    // Inside the ruined court, where the march falls silent
+    this.duskWater = 0.0;
+    this.duskHeat = 0.0;     // 0..1: the Свечница follows a flame
+    this.duskGlow = 0.0;     // 0..1: how much fire the bowl has been given
     this.hearthProx = 0.55;  // Nearest hearth or cemetery brazier proximity
     this.waterSupplyEnabled = true;
     this.fountainProx = 0.0; // Conservatory fountain proximity (0, -22.2)
@@ -452,6 +458,10 @@ export class DungeonSynthAudio {
       [55.00, 82.41, 123.47, 146.83],  // A7sus / Dorian B
     ];
 
+    // Crimson verge: the slow processional every dungeon-synth tape dreams of, D minor with a true leading note.
+    const duskA = [[73.42, 110.0, 174.61, 220.0], [58.27, 116.54, 174.61, 233.08], [49.00, 98.0, 146.83, 233.08], [55.00, 110.0, 164.81, 277.18]];
+    const duskB = [[87.31, 130.81, 174.61, 261.63], [65.41, 130.81, 164.81, 196.0], [58.27, 116.54, 146.83, 233.08], [55.00, 110.0, 146.83, 220.0]];
+
     const hallScale = [293.66, 329.63, 349.23, 440.0, 466.16, 523.25, 587.33, 659.25];
     const consScale = [293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25, 587.33, 659.25, 783.99];
     const viaScale = [293.66, 311.13, 349.23, 440.0, 466.16, 587.33, 622.25, 659.25];
@@ -473,7 +483,8 @@ export class DungeonSynthAudio {
       const clm = this.cloisterMix;
       const nm = this.necroMix;
       const fm = this.forestMix;
-      const hm = Math.max(0, 1.0 - cm - vm - om - gm - crm - sm - clm - nm - fm);
+      const dm = this.duskMix;
+      const hm = Math.max(0, 1.0 - cm - vm - om - gm - crm - sm - clm - nm - fm - dm);
       const bar = Math.floor(this.step / 8) % 4;
       const useB = Math.floor(this.step / 32) % 2 === 1;
 
@@ -481,7 +492,11 @@ export class DungeonSynthAudio {
         let ch = (useB ? hallB : hallA)[bar];
         let detune = 1.0045;
         let glide = 1.55;
-        if (fm > 0.45) {
+        if (dm > 0.45) {
+          ch = (useB ? duskB : duskA)[bar];
+          detune = 1.0065;
+          glide = 1.7;
+        } else if (fm > 0.45) {
           ch = forestA[bar];
           detune = 1.0055;
           glide = 3.2;
@@ -606,6 +621,7 @@ export class DungeonSynthAudio {
       }
 
       if (fm > 0.15) this._forestTick(now, fm, bar, useB);
+      if (dm > 0.15) this._duskTick(now, dm, bar, useB, (useB ? duskB : duskA)[bar]);
 
       // --- Spatialized ambient micro-SFX (strictly on sfxBus!) ---
       if (this.hearthProx > 0.04 && Math.random() < 0.65 * this.hearthProx + 0.12) {
@@ -658,7 +674,12 @@ export class DungeonSynthAudio {
 
     // The wood lies far beyond the castle's west wing: none of its rooms may leak in.
     this.forestMix = isPointInForest(x, z) ? 1 : 0;
-    const noForest = 1.0 - this.forestMix;
+    this.duskMix = isPointInDusk(x, z) ? 1 : 0;
+    const verge = this.duskMix ? duskAmbience(x, z) : null;
+    this.duskCourt = verge?.court ?? 0;
+    this.duskWater = verge?.water ?? 0;
+    const duskWind = verge?.wind ?? 0;
+    const noForest = 1.0 - this.forestMix - this.duskMix;
     const wood = this.forestMix ? forestAmbience(x, z) : null;
     this.forestWater = wood?.water ?? 0;
     this.forestChapel = wood?.chapel ?? 0;
@@ -696,23 +717,23 @@ export class DungeonSynthAudio {
     if (!this.ctx || !this.enabled) return;
     const now = this.ctx.currentTime;
     this.tapeLP.frequency.setTargetAtTime(
-      2200 + this.consMix * 900 + corrCenter * 200 + this.viaMix * 1050 + this.obsMix * 1200 + this.necroMix * 620 + this.forestMix * 260 - this.greatMix * 180 - this.cryptMix * 950 - this.cloisterMix * 380,
+      2200 + this.consMix * 900 + corrCenter * 200 + this.viaMix * 1050 + this.obsMix * 1200 + this.necroMix * 620 + this.forestMix * 260 + this.duskMix * 700 - this.greatMix * 180 - this.cryptMix * 950 - this.cloisterMix * 380,
       now, 0.9,
     );
     this.padFilter.frequency.setTargetAtTime(
-      590 + this.consMix * 220 - corrCenter * 70 - this.viaMix * 55 + this.obsMix * 310 + this.necroMix * 120 - this.forestMix * 60 + this.greatMix * 95 - this.cryptMix * 280 - this.cloisterMix * 190,
+      590 + this.consMix * 220 - corrCenter * 70 - this.viaMix * 55 + this.obsMix * 310 + this.necroMix * 120 - this.forestMix * 60 + this.duskMix * 260 + this.greatMix * 95 - this.cryptMix * 280 - this.cloisterMix * 190,
       now, 1.1,
     );
     this.padBus.gain.setTargetAtTime(
-      (0.125 + this.greatMix * 0.025 - this.cryptMix * 0.03 - this.cloisterMix * 0.042) * (1 - this.scriptoriumMix * 0.45) * (1 - recordedMusic),
+      (0.125 + this.greatMix * 0.025 + this.duskMix * (0.030 - 0.045 * this.duskCourt) - this.cryptMix * 0.03 - this.cloisterMix * 0.042) * (1 - this.scriptoriumMix * 0.45) * (1 - recordedMusic),
       now, 1.0,
     );
     this.windGain.gain.setTargetAtTime(
-      0.082 - this.consMix * 0.028 + corrCenter * 0.018 + this.viaMix * 0.095 + this.necroMix * 0.065 - this.obsMix * 0.025 - this.forestMix * 0.045 - this.greatMix * 0.018 - this.cryptMix * 0.055 + this.cloisterMix * 0.042,
+      0.082 - this.consMix * 0.028 + corrCenter * 0.018 + this.viaMix * 0.095 + this.necroMix * 0.065 - this.obsMix * 0.025 - this.forestMix * 0.045 + this.duskMix * (duskWind * 0.075 - this.duskCourt * 0.03) - this.greatMix * 0.018 - this.cryptMix * 0.055 + this.cloisterMix * 0.042,
       now, 0.75,
     );
-    this.galeGain.gain.setTargetAtTime(0.0001 + this.viaMix * 0.095 + this.obsMix * 0.012, now, 0.65);
-    this.waterGain.gain.setTargetAtTime(this.fountainProx * 0.175 + this.forestWater * 0.085, now, 0.55);
+    this.galeGain.gain.setTargetAtTime(0.0001 + this.viaMix * 0.095 + this.obsMix * 0.012 + duskWind * 0.085, now, 0.65);
+    this.waterGain.gain.setTargetAtTime(this.fountainProx * 0.175 + this.forestWater * 0.085 + this.duskWater * 0.075, now, 0.55);
     this.forestGain.gain.setTargetAtTime(0.0001 + this.forestMix * 0.17 * (1 - this.forestHush * 0.45), now, 1.1);
     this.hearthBedGain.gain.setTargetAtTime(0.0001 + this.hearthProx * 0.125, now, 0.55);
     this.cryptWindGain.gain.setTargetAtTime(0.0001 + this.cryptMix * 0.11, now, 0.75);
@@ -721,6 +742,77 @@ export class DungeonSynthAudio {
 
   /** 0..1 from the renderer: with the torch out the wind drops and the needles begin to speak. */
   setForestHush(hush) { this.forestHush = Math.min(1, Math.max(0, Number(hush) || 0)); }
+
+  /** From the encounter: how close the Свечница is to a flame, and how bright the bowl has grown. */
+  setDuskMood(heat, glow) { this.duskHeat = Math.min(1, Math.max(0, Number(heat) || 0)); this.duskGlow = Math.min(1, Math.max(0, Number(glow) || 0)); }
+
+  /** One 0.9 s step of the crimson verge: a march in the meadow, a music box in the court. */
+  _duskTick(now, dm, bar, useB, ch) {
+    const step = this.step, k = step % 32, court = this.duskCourt, open = 1 - court * 0.82, heat = this.duskHeat;
+    const theme = useB
+      ? { 0: 440.0, 3: 523.25, 4: 349.23, 8: 392.0, 11: 329.63, 12: 261.63, 16: 293.66, 19: 349.23, 20: 466.16, 24: 440.0, 27: 392.0, 28: 293.66 }
+      : { 0: 293.66, 3: 349.23, 4: 440.0, 8: 466.16, 11: 440.0, 12: 349.23, 16: 392.0, 19: 466.16, 20: 392.0, 24: 440.0, 27: 329.63, 28: 277.18 };
+    const note = theme[k];
+    if (note) {
+      const long = theme[k + 1] || theme[k + 3] ? 2.9 : 4.2;
+      this._horn(note, now, 0.030 * dm * open, long);
+      if (!useB) this._horn(note / 2, now + 0.03, 0.017 * dm * open, long);
+      // In the court the same tune comes back as a music box somebody else winds.
+      if (court > 0.3) this._celesta(note * 2, now + 0.12, 0.019 * court * dm * (1 - heat * 0.7), 4.6);
+    }
+    if (step % 2 === 0 && open > 0.4) this._pluck(ch[[0, 2, 1, 3][(step / 2) % 4]] * 2, now, 0.026 * dm * open, 2.6);
+    if (step % 8 === 0) this._drum(now, 0.13 * dm * (0.35 + 0.65 * open), 62);
+    if (step % 8 === 5) this._drum(now + 0.45, 0.07 * dm * open, 74);
+    if (step % 32 === 30) this._bell(110.0, now + 0.2, 0.030 * dm, 9.0, true);
+    // She has heard a flame: two notes that refuse to agree.
+    if (heat > 0.02) { this._drum(now, 0.10 + 0.10 * heat, 48); this._drum(now + 0.28, 0.06 + 0.06 * heat, 44); if (step % 2 === 0) this._horn(step % 4 ? 155.56 : 146.83, now, 0.020 + 0.026 * heat, 1.9); }
+    if (this.duskGlow > 0.05 && Math.random() < 0.5 * this.duskGlow) this._celesta([587.33, 698.46, 880.0, 1174.66][Math.floor(Math.random() * 4)], now + Math.random() * 0.8, 0.016 * this.duskGlow * (0.3 + 0.7 * court) * dm, 5.5);
+
+    if (this.duskWater > 0.1 && Math.random() < 0.8) this._droplet(now + Math.random() * 0.7, this.duskWater * 0.7);
+    if (court < 0.4 && Math.random() < 0.075) this._crow(now + Math.random() * 0.5, 0.020 * dm);
+    if (court > 0.3 && Math.random() < 0.16) this._whisper(now + Math.random() * 0.5, 0.026 * court * dm);
+    if (court < 0.4 && Math.random() < 0.05) this._bell(330 + Math.random() * 120, now, 0.0045 * dm, 2.2, true);          // a blade rings in the grass
+  }
+
+  /** The cheap brass patch of an old workstation: two sour saws behind a closing filter. */
+  _horn(freq, t, vol, dur) {
+    if (vol <= 0.0005) return;
+    const ctx = this.ctx, lp = ctx.createBiquadFilter(), g = ctx.createGain(); lp.type = 'lowpass'; lp.Q.value = 0.7;
+    lp.frequency.setValueAtTime(freq * 1.6, t); lp.frequency.linearRampToValueAtTime(freq * 4.2, t + 0.35); lp.frequency.linearRampToValueAtTime(freq * 2.0, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.16); g.gain.setTargetAtTime(vol * 0.62, t + 0.3, 0.6); g.gain.setTargetAtTime(0.0001, t + dur * 0.72, dur * 0.10);
+    for (const cents of [-7, 6]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = freq; o.detune.value = cents; o.connect(lp); o.start(t); o.stop(t + dur + 0.4); }
+    lp.connect(g); g.connect(this.musicRev); g.connect(this.musicDry);
+  }
+
+  /** Skin drum heard through a wall. */
+  _drum(t, vol, freq) {
+    if (vol <= 0.0005) return;
+    const ctx = this.ctx, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine';
+    o.frequency.setValueAtTime(freq * 1.7, t); o.frequency.exponentialRampToValueAtTime(freq, t + 0.09);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+    o.connect(g); g.connect(this.musicRev); g.connect(this.musicDry); o.start(t); o.stop(t + 0.95);
+  }
+
+  _crow(t, vol) {
+    const ctx = this.ctx, out = this._placed((Math.random() - 0.5) * 1.7), n = 2 + Math.floor(Math.random() * 3), base = 520 + Math.random() * 120;
+    for (let i = 0; i < n; i++) {
+      const at = t + i * (0.34 + Math.random() * 0.08), o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; f.type = 'bandpass'; f.frequency.value = 1350; f.Q.value = 2.2;
+      o.frequency.setValueAtTime(base, at); o.frequency.linearRampToValueAtTime(base * 1.12, at + 0.06); o.frequency.linearRampToValueAtTime(base * 0.72, at + 0.24);
+      g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(vol, at + 0.03); g.gain.linearRampToValueAtTime(0.0001, at + 0.25); o.connect(f).connect(g).connect(out); o.start(at); o.stop(at + 0.27);
+    }
+  }
+
+  /** One-shots of the encounter with the Свечница. */
+  playDusk(kind) {
+    if (!this.enabled || !this.ctx || this.sfxVol <= 0.001) return;
+    const t = this.ctx.currentTime;
+    if (kind === 'notice') { this._whisper(t, 0.12); this._celesta(233.08, t, 0.07, 3.2, true); this._celesta(246.94, t + 0.05, 0.06, 3.0, true); }
+    else if (kind === 'brush') this._whisper(t, 0.09);
+    else if (kind === 'take') { this._noiseBurst(t, 0.85, 0.12, 620, 'lowpass'); this._bell(77.78, t + 0.1, 0.13, 6.0, true); this._whisper(t + 0.2, 0.13); }
+    else if (kind === 'offer') { this._noiseBurst(t, 0.75, 0.13, 3200, 'highpass'); this._noiseBurst(t + 0.05, 0.35, 0.09, 800, 'lowpass'); [293.66, 440.0, 587.33].forEach((f, i) => this._celesta(f, t + 0.35 + i * 0.22, 0.06, 5.0, true)); }
+    else if (kind === 'wick') { this._noiseBurst(t, 0.22, 0.05, 2600, 'highpass'); this._celesta(440, t + 0.1, 0.035, 4.0, true); }
+    else if (kind === 'rest') [293.66, 369.99, 440.0, 587.33].forEach((f, i) => this._bell(f, t + i * 0.4, 0.06, 8.0, true));
+  }
 
   /** One 0.9 s musical step of the forest: long silences are part of the score. */
   _forestTick(now, fm, bar, useB) {

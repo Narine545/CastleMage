@@ -38,13 +38,13 @@ function candle(B, glows, lights, x, y, z, h, { r = 0.032, lit = true, power = 0
   if (power) lights.addWarm(x, y + h + 0.25, z, 6.5, power);
 }
 
-const archY = (x, half, spring, apex, k = 0.55) => {
+export const archY = (x, half, spring, apex, k = 0.55) => {
   const q = Math.min(1, Math.abs(x) / half), e = (v) => Math.sqrt(Math.max(0, 1 - ((v + k) / (1 + k)) ** 2));
   return spring + (apex - spring) * e(q) / e(0);
 };
 
-/** Ruined masonry wall with an optional pointed opening, built in the chapel's local frame. */
-function ruinedWall(b, W, { a, c, y0, top, thick, opening = null, step = 0.34, moss = 0.45, tint = [1, 1, 1] }) {
+/** Ruined masonry wall with optional pointed openings, built in the local frame that `W` maps to the world. */
+export function ruinedWall(b, W, { a, c, y0, top, thick, opening = null, step = 0.34, moss = 0.45, tint = [1, 1, 1] }) {
   const len = Math.hypot(c[0] - a[0], c[1] - a[1]), dx = (c[0] - a[0]) / len, dv = (c[1] - a[1]) / len, nx = -dv, nv = dx, h = thick * 0.5;
   const P = (s, y, side) => { const [x, z] = W(a[0] + dx * s + nx * side, a[1] + dv * s + nv * side); return [x, y, z]; };
   const dir = (u, v) => { const o = W(0, 0), p = W(u, v); return [p[0] - o[0], 0, p[1] - o[1]]; };
@@ -76,7 +76,7 @@ function ruinedWall(b, W, { a, c, y0, top, thick, opening = null, step = 0.34, m
     const o = ops.find((q) => m > q.c - q.half && m < q.c + q.half);
     let topVisible = tp;
     if (o) {
-      const y = (s) => archY(s - o.c, o.half, o.spring, o.apex), l0 = y(s0), l1 = y(s1);
+      const y = (s) => archY(s - o.c, o.half, o.spring, o.apex, o.k), l0 = y(s0), l1 = y(s1);
       if (o.sill > y0) face(s0, s1, y0, y0, Math.min(o.sill, tp), Math.min(o.sill, tp));
       if (o.sill > y0) b.quad(P(s0, o.sill, h), P(s1, o.sill, h), P(s1, o.sill, -h), P(s0, o.sill, -h), [0, 1, 0], [[s0 / UV, 0], [s1 / UV, 0], [s1 / UV, thick / UV], [s0 / UV, thick / UV]]);
       if (tp > Math.min(l0, l1) + 0.05) {
@@ -86,7 +86,7 @@ function ruinedWall(b, W, { a, c, y0, top, thick, opening = null, step = 0.34, m
     } else face(s0, s1, y0, y0, tp, tp);
     if (topVisible !== null) b.quad(P(s0, tp, h), P(s1, tp, h), P(s1, tp, -h), P(s0, tp, -h), [0, 1, 0], [[s0 / UV, 0], [s1 / UV, 0], [s1 / UV, thick / UV], [s0 / UV, thick / UV]]);
     // Vertical step between neighbouring courses.
-    const cur = topVisible ?? (o ? archY(m - o.c, o.half, o.spring, o.apex) : y0);
+    const cur = topVisible ?? (o ? archY(m - o.c, o.half, o.spring, o.apex, o.k) : y0);
     if (prevTop !== null && Math.abs(prevTop - cur) > 0.01) {
       const lo = Math.min(prevTop, cur), hi = Math.max(prevTop, cur), n = prevTop > cur ? NT : NT.map((v) => -v);
       b.quad(P(s0, lo, h), P(s0, lo, -h), P(s0, hi, -h), P(s0, hi, h), n, [[0, lo / UV], [thick / UV, lo / UV], [thick / UV, hi / UV], [0, hi / UV]]);
@@ -107,7 +107,7 @@ function ruinedWall(b, W, { a, c, y0, top, thick, opening = null, step = 0.34, m
     if (o.roll) for (const side of [h + 0.03, -h - 0.03]) {
       const path = [], lo = Math.max(y0, o.sill);
       path.push(P(o.c - o.half - 0.06, lo, side), P(o.c - o.half - 0.06, o.spring, side));
-      for (let q = -0.9; q <= 0.91; q += 0.15) path.push(P(o.c + q * (o.half + 0.06), archY(q * o.half, o.half, o.spring, o.apex) + 0.07, side));
+      for (let q = -0.9; q <= 0.91; q += 0.15) path.push(P(o.c + q * (o.half + 0.06), archY(q * o.half, o.half, o.spring, o.apex, o.k) + 0.07, side));
       path.push(P(o.c + o.half + 0.06, o.spring, side), P(o.c + o.half + 0.06, lo, side));
       b.tube(path, path.map(() => o.roll), { sides: 6, u: 0.3, v: 2.7 });
     }

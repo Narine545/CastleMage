@@ -37,7 +37,8 @@ const FOG = `
 export const SHADOW_SIZE = 2048;
 /** Lit hanging lanterns that throw a cage shadow. */
 export const LAMPS = 8;
-const SHADOW_FETCH = `
+/** `size` in texels; GLSL literals, so a map need not be square. */
+export const shadowFetch = (w = SHADOW_SIZE, h = w) => `
     uniform sampler2D uShadow;
     float shadowDepth(vec2 uv) { return dot(texture2D(uShadow, uv), vec4(1.0, 1.0/255.0, 1.0/65025.0, 0.0)); }
     float shadowTap(vec3 sp, vec2 o) { return step(sp.z, shadowDepth(sp.xy + o)); }
@@ -45,15 +46,16 @@ const SHADOW_FETCH = `
     // so a shadow edge neither shows squares nor crawls when the player moves.
     float shadowSoft(vec3 sp) {
       if (sp.x < 0.0 || sp.y < 0.0 || sp.x > 1.0 || sp.y > 1.0) return .35;
-      vec2 t = sp.xy * ${SHADOW_SIZE}.0 - .5, b = floor(t), f = t - b; float s = 0.0;
+      vec2 t = sp.xy * vec2(${w}.0, ${h}.0) - .5, b = floor(t), f = t - b; float s = 0.0;
       for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
         float wx = i == 0 ? 1.0 - f.x : i == 3 ? f.x : 1.0, wy = j == 0 ? 1.0 - f.y : j == 3 ? f.y : 1.0;
-        s += wx * wy * step(sp.z, shadowDepth((b + vec2(float(i), float(j)) - .5) / ${SHADOW_SIZE}.0));
+        s += wx * wy * step(sp.z, shadowDepth((b + vec2(float(i), float(j)) - .5) / vec2(${w}.0, ${h}.0)));
       }
       return s / 9.0;
     }
   `;
-const TORCH = `
+const SHADOW_FETCH = shadowFetch();
+export const TORCH = `
     uniform vec4 uTorch;
     vec3 torchLight(vec3 wp, vec3 n, float wrap) {
       if (uTorch.w < .001) return vec3(0.0);
@@ -70,7 +72,7 @@ const LIGHT_CONST = `
     const vec3 FOX_COL = vec3(.18, 1.18, .92);
     vec3 skyAmbient(float ny) { return mix(vec3(.068,.097,.097), vec3(.225,.350,.385), ny * .5 + .5); }
   `;
-const LINEAR_DEPTH = `
+export const LINEAR_DEPTH = `
     uniform sampler2D uDepth; uniform vec2 uClip;
     float linearDepth(vec2 uv) { float z = texture2D(uDepth, uv).r * 2.0 - 1.0; return 2.0 * uClip.x * uClip.y / (uClip.y + uClip.x - z * (uClip.y - uClip.x)); }
   `;
