@@ -1,7 +1,7 @@
 // Both faces are free-standing solids. A negative pocket, not a black decal,
 // makes the mouth readable in profile and casts the upper lip over the teeth.
-import { egg, rod, smin, smax, polygonise, emitSculpt, curve } from '../forest/sculpt.js';
-import { MOUTH as M, SUN as S, EYE, ROOT, shoreHeight, smooth, clamp } from '../hollowShoreState.js';
+import { egg, rod, smin, smax, polygonise, emitSculpt } from '../forest/sculpt.js';
+import { MOUTH as M, SUN as S, EYE, shoreHeight, smooth, clamp } from '../hollowShoreState.js';
 const TAU=2*Math.PI;
 function scream(x,y,z){
   const a=Math.abs(x+.014*Math.sin(4*y)),jaw=.87+.13*smooth(-.83,.37,y);
@@ -121,23 +121,6 @@ export function tideEye(b){
       b.set({tint:[.575,.44,.60]});b.tube(p,n,{sides:7,capStart:true,capEnd:true});
       const stem=[];for(let j=0;j<=16;j++){const f=j/16;stem.push(stone(t0+span*(.25+f*1.28),-.56+.46*f+.085*Math.sin(f*6),side*(side>0?.872:.84)));}
       b.tube(stem,stem.map((_,i)=>.026+.057*Math.sin(Math.PI*i/16)),{sides:6,capStart:true,capEnd:true});
-    }
-  }
-}
-
-// Black roots folded round the pearly cleft. There are no walls or buildings.
-export function rootFrame(b){
-  const y=shoreHeight(ROOT.x,ROOT.z);
-  for(const s of [-1,1])for(let j=0;j<4;j++){
-    const jz=(j-1.5)*.32;
-    const toe=s*(2.45+.29*j),bed=shoreHeight(ROOT.x+toe,ROOT.z+jz+.43);
-    const pts=[[toe,bed-y-.55,jz+.43],[s*(1.93+.16*j),1.05,jz],[s*(1.87+.18*j),2.69,jz+.15],[s*(1.41+.08*j),4.43,jz-.14],[s*(.43+.13*j),5.66,jz+.05],[s*(-.29+.14*j),6.18+.23*j,jz-.27]];
-    const p=curve(pts,4).map(([x,h,z])=>[x+ROOT.x,h+y,z+ROOT.z]);
-    b.set({tint:j%2?[.14,.089,.132]:[.245,.145,.180]});b.tube(p,p.map((_,i)=>.018+.43*(1-i/(p.length-1))**.61),{sides:9,capStart:true,capEnd:true});
-    if(j===0||j===3){
-      const roots=Array.from({length:6},(_,i)=>{const t=i/5,x=ROOT.x+s*(2.27+t*1.79),z=ROOT.z+jz+t*(j===0?-.89:1.26)+.22*Math.sin(t*4);
-        return [x,shoreHeight(x,z)+.38*(1-t)**2-.08*t,z];});
-      b.tube(roots,[.24,.18,.13,.085,.043,.009],{sides:7,capStart:true,capEnd:true});
     }
   }
 }

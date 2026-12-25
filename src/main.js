@@ -18,7 +18,7 @@ import { buildKeeperEncounter } from './world/buildKeeperEncounter.js';
 import { buildCastleScene, getZoneName } from './world/buildScene.js';
 import { isPointInCloister, isPointInCloisterGarth } from './world/cloisterState.js';
 import { isPointInNecropolis, isPointInNecropolisCourt } from './world/necropolisState.js';
-import { isPointInHollowShore, getShoreSurface } from './world/hollowShoreState.js';
+import { HOLLOW, isPointInHollowShore, getShoreSurface } from './world/hollowShoreState.js';
 import { isPointInForest, getForestSurface } from './world/forestState.js';
 import { isPointInDusk, getDuskSurface } from './world/duskState.js';
 
@@ -321,6 +321,10 @@ function boot() {
     }
   }
 
+  $('crypt-btn').addEventListener('click', () => {
+    const {x,z}=HOLLOW.NECRO_RETURN;
+    if(controller.teleport(x,z,Math.PI))enterBtn.click();
+  });
   $('overlook-btn').addEventListener('click', () => {
     if (controller.teleport(...LOGGIA_VIEW)) enterBtn.click();
   });
@@ -664,6 +668,7 @@ function boot() {
   // points; invisible during normal play.
   if (new URLSearchParams(window.location.search).has('debug')) {
     window.__CM_DEBUG__ = {
+      audio,
       camera,
       controller,
       world,

@@ -487,7 +487,7 @@ export function buildCastleScene(scene) {
       setWards(!enclosed);
     }
     if (realm !== 'dusk') dusk.idle();
-    if (realm === 'shore') hollowShore.update(time, scene.activeCamera, portableLight, matLib.floorReflectionEnabled, castleAir.enabled);
+    if (realm === 'shore') hollowShore.update(time, dt, scene.activeCamera, portableLight, matLib.floorReflectionEnabled, castleAir.enabled);
     else if (realm === 'forest') forest.update(time, cameraPos, portableLight);
     else if (realm === 'dusk') {
       const pose = vigil.update(dt, cameraPos, !!portableLight);
@@ -658,7 +658,7 @@ export function buildCastleScene(scene) {
     meshes,
     colliders,
     interactables,
-    actions: [magePreview.action,tarin.action,...scriptorium.actions,bell.action,cloister.wellMechanism.action, ...counterweight.actions, portalSelectorAction, ...vigil.actions],
+    actions: [magePreview.action,tarin.action,...scriptorium.actions,bell.action,cloister.wellMechanism.action, ...counterweight.actions, portalSelectorAction, ...hollowShore.actions, ...vigil.actions],
     bell,
     scriptorium,
     hollowShore,

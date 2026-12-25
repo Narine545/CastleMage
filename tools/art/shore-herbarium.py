@@ -1,55 +1,79 @@
-"""Repaint the shore's four cutouts. Pillow only; no photographic source assets."""
-from math import cos, sin, pi
-from pathlib import Path
+"""Build eight RGBA cutouts. Pass a directory with spray.png, pine.png and
+ling.png for the photographic specimens; without it use the drawn variants.
+Final cutouts are distributed in public/textures, not fetched at runtime.
+"""
+from math import cos,sin,pi,hypot
 from random import Random
-from PIL import Image, ImageDraw
-
-rng = Random(44182)
-S = 256
-atlas = Image.new('RGBA', (2*S, 2*S))
-
-def leaf(x,y,dx,dy,width,colour):
-    length=max(.01,(dx*dx+dy*dy)**.5); nx,ny=-dy*width/length,dx*width/length
-    tip=(x+dx,y+dy); mid=(x+dx*.51,y+dy*.51)
-    d.polygon([(x,y),(mid[0]+nx,mid[1]+ny),tip], fill=colour)
-    d.polygon([(x,y),(mid[0]-nx,mid[1]-ny),tip], fill=tuple(min(255,int(c*1.23)) for c in colour))
-
-def twig(x,y,a,l,n):
-    dx,dy=cos(a)*l,sin(a)*l
-    d.line([(x,y),(x+dx,y+dy)], fill=(73,61,67), width=max(1,n+1))
-    for i in range(1,7):
-        q=i/7; an=a+(-1 if i%2 else 1)*rng.uniform(.49,1.06)
-        size=rng.uniform(7,15)*(1+.14*n)
-        v=rng.uniform(.6,1.26); col=tuple(int(c*v) for c in (73,82,71))
-        leaf(x+q*dx,y+q*dy,size*cos(an),size*sin(an),size*.19,col)
-    if n:
-        for q,shift in [(.41,-.75),(.61,.72),(.92,-.10)]:
-            twig(x+q*dx,y+q*dy,a+shift+rng.uniform(-.22,.22),l*rng.uniform(.53,.74),n-1)
-
-def flowers(black):
-    for j in range(8):
-        x=rng.uniform(53,212); y=rng.uniform(20,141); x0=120+rng.uniform(-38,38)
-        d.line([(x0,254),((x+x0)*.5+3,y+(254-y)*.55),(x,y+8)],fill=(66,73,60),width=2)
-        for q in [.46,.72,.89]:
-            u=x0+(x-x0)*q; v=254+(y-254)*q
-            leaf(u,v,(-1 if rng.random()<.5 else 1)*rng.uniform(7,26),-rng.uniform(11,29),3,(59,76,62))
-        r=rng.uniform(7,12); k=5 if black else 6
-        for i in range(k):
-            a=i*2*pi/k+j*.87; dx,dy=cos(a)*r,sin(a)*r*.75
-            cc=rng.choice([(60,40,66),(86,62,88),(79,53,74)] if black else [(208,196,198),(201,197,177),(199,179,196)])
-            leaf(x,y,dx,dy,r*(.52 if black else .29),cc)
-        d.ellipse([x-2,y-2,x+2,y+2],fill=(206,164,113))
-
-for i in range(4):
-    tile=Image.new('RGBA',(S,S));d=ImageDraw.Draw(tile)
-    if i==0:
-        for a in [-2.20,-1.84,-1.57,-1.26,-.99]:twig(129,253,a,88+rng.uniform(-9,11),3)
-    elif i==1:
-        for j in range(75):
-            x=rng.uniform(46,217);h=rng.uniform(49,204);dx=rng.uniform(-51,51);c=rng.uniform(.60,1.4)
-            leaf(x,255,dx,-h,rng.uniform(.75,3.0),tuple(int(c*v) for v in (80,84,64)))
-            if j%7==0:twig(x+dx,255-h,-pi/2+dx*.008,14,0)
-    else:flowers(i==3)
-    # Texture V=0 is the bottom row in Babylon.
-    atlas.paste(tile,((i%2)*S,(i//2)*S))
-atlas.save(Path(__file__).resolve().parents[2]/'public/textures/shore_herbarium.webp',quality=89,method=6)
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageEnhance
+import sys
+import numpy as np
+rng=Random(71389); S=256; atlas=Image.new('RGBA',(4*S,2*S))
+def ink(col,k):return tuple(min(255,max(0,int(x*k))) for x in col)
+def leaf(x,y,dx,dy,w,col,serrated=False):
+    n=max(.1,hypot(dx,dy));u,v=-dy*w/n,dx*w/n
+    pts=[[],[]]; tip=(x+dx,y+dy);mid=(x+.55*dx,y+.55*dy)
+    for k in range(11):
+        f=k/10; a=sin(pi*f)**.82*(.81 if serrated and k%2 else 1)*(.8+.4*f)
+        for j,s in enumerate([-1,1]):pts[j].append((x+dx*f+s*u*a,y+dy*f+s*v*a))
+    d.polygon([*pts[0],(x,y)],fill=ink(col,.78));d.polygon([*pts[1],(x,y)],fill=ink(col,1.12));d.line([(x,y),mid,tip],fill=ink(col,1.35),width=1)
+    if w>4:
+        for k in (3,5,7): d.line([pts[1][k+1],(x+dx*(k-.7)/10,y+dy*(k-.7)/10)], fill=ink(col,1.22))
+def twig(x,y,a,l,depth,pine=False,heath=False):
+    dx,dy=cos(a)*l,sin(a)*l; end=(x+dx,y+dy);d.line([(x,y),end],fill=ink((105,86,68),.85+.13*depth),width=max(1,depth+1))
+    for j in range(1,13 if pine else 7):
+        f=j/(14 if pine else 8);q=a+(-1 if j%2 else 1)*rng.uniform(.54,1.24);length=rng.uniform(9,25) if not heath else rng.uniform(5,13)
+        c=ink((106,135,105) if not pine else (99,124,108),rng.uniform(.62,1.42))
+        at=(x+f*dx,y+f*dy); ex,ey=cos(q)*length,sin(q)*length
+        leaf(*at,ex,ey,length*(.035 if pine else .21),c,not pine)
+        if heath and depth<2 and f>.24:
+            for t in [.5,.8,1]:
+                X,Y=at[0]+ex*t,at[1]+ey*t;d.ellipse((X-1.6,Y-2.2,X+1.6,Y+.9),fill=ink((171,93,147),rng.uniform(.77,1.32)))
+    if depth:
+        for f,q in [(.38,-.65),(.6,.68),(.91,.06)]:twig(x+dx*f,y+dy*f,a+q+rng.uniform(-.31,.31),l*rng.uniform(.53,.73),depth-1,pine,heath)
+for tile in range(8):
+    im=Image.new('RGBA',(S,S));d=ImageDraw.Draw(im)
+    if tile in (0,1,4):
+        for a in [-2.26,-1.92,-1.59,-1.32,-.99]:twig(127+rng.uniform(-9,9),250,a,rng.uniform(79,99),3,tile==1,tile==4)
+    elif tile in (2,3):
+        for j in range(84 if tile==2 else 26):
+            x=rng.uniform(34,224);dx=rng.uniform(-55,55);h=rng.uniform(60,198);col=ink((119,140,89) if tile==2 else (160,138,91),rng.uniform(.62,1.32));
+            pts=[(x,252),(x+dx*.31,252-h*.63),(x+dx,252-h)]; w=rng.uniform(1.4,3.6)
+            d.polygon([pts[0],(pts[1][0]-w,pts[1][1]),pts[2],(pts[1][0]+w,pts[1][1])],fill=col);d.line(pts,fill=ink(col,1.35),width=1)
+            if tile==3:
+                X,Y=pts[2];d.line([(X,Y),(X+.15*dx,Y-27)],fill=(155,129,98),width=2)
+                for k in range(20):
+                    t=k/20;q=(1-t)*rng.uniform(3,10)*(-1 if k%2 else 1);d.line([(X+dx*t*.15,Y-27*t),(X+dx*t*.15+q,Y-27*t-9)],fill=ink((192,167,131),rng.uniform(.67,1.31)),width=2)
+    elif tile==5: # fern croziers: alternating leaflets along arching fronds
+        for j in range(10):
+            x=128+rng.uniform(-19,19);a=(j-4.5)*.20;h=rng.uniform(126,207);last=(x,248)
+            for k in range(1,24):
+                t=k/24; X=x+sin(a)*t*128;Y=248-h*(1-(1-t)**1.6);d.line([last,(X,Y)],fill=(132,142,84),width=2);last=(X,Y);w=sin(t*pi)**.78*21
+                for side in [-1,1]:leaf(X,Y,side*w*cos(a)+sin(a)*7,side*w*sin(a)-9,2.5,ink((90,141,95),rng.uniform(.73,1.18)))
+    elif tile==6: # cotton-grass: each head has its own curved neck
+        for j in range(19):
+            x=rng.uniform(62,193);X=x+rng.uniform(-44,44);Y=rng.uniform(24,155);d.line([(x,249),(.47*x+.53*X,Y*.55+112),(X,Y)],fill=ink((120,138,90),rng.uniform(.7,1.3)),width=2)
+            for k in range(38):
+                dx,dy=rng.gauss(0,2.5),rng.gauss(0,3);d.line([(X+dx,Y+3),(X+dx*2.1,Y-7+dy)],fill=ink((208,206,179),rng.uniform(.73,1.19)),width=1)
+    else: # trailing catkins and grey beard lichen
+        for j in range(16):
+            x=rng.uniform(28,224);a=rng.uniform(0,6.28);last=(x,250);h=rng.uniform(98,221)
+            for k in range(1,29):
+                t=k/28;X=x+8*sin(a+t*7)+15*t;Y=250-h*t;d.line([last,(X,Y)],fill=ink((141,145,117),rng.uniform(.60,1.27)),width=2);last=(X,Y)
+                if k%3==0:leaf(X,Y,rng.uniform(-10,10),-rng.uniform(9,21),1.5,(138,150,117))
+    atlas.paste(im,((tile%4)*S,(tile//4)*S))
+# Optionally rebake the three specimens from their isolated black mattes.
+# The other five cells are drawn above. Archive originals need not ship to players.
+if len(sys.argv)>1:
+    for tile,name in [(0,'spray'),(1,'pine'),(4,'ling')]:
+        src=Image.open(Path(sys.argv[1])/(name+'.png')).convert('RGB')
+        rgb=np.array(src).astype(float); lum=rgb.max(axis=2);alpha=np.clip((lum-5)/22,0,1)
+        # Remove black premultiplication from soft edge pixels before mip filtering.
+        straight=np.clip(rgb/np.maximum(.01,alpha[:,:,None]),0,255)
+        specimen=Image.fromarray(np.uint8(np.dstack([straight,255*alpha])))
+        clump=Image.new('RGBA',(512,512))
+        layout=([(-10,62,273,-34),(172,2,248,5),(272,76,235,36),(22,206,232,-48),(190,145,274,32),(121,205,286,-9)] if tile!=4 else [(1,98,305,-17),(191,66,302,18),(105,116,372,4)])
+        for j,(x,y,size,angle) in enumerate(layout):
+            im=specimen.resize((size,size),Image.Resampling.LANCZOS).rotate(angle,Image.Resampling.BICUBIC);a=im.getchannel('A');im=ImageEnhance.Brightness(im).enhance(.72+.053*j);im.putalpha(a);clump.alpha_composite(im,(x,y))
+        atlas.paste(clump.resize((S,S),Image.Resampling.LANCZOS),((tile%4)*S,(tile//4)*S))
+atlas.save(Path(__file__).resolve().parents[2]/'public/textures/shore_marsh_atlas.webp',quality=89,method=6)

@@ -14,7 +14,7 @@ export function createPortalRouter({ necroWaterMat }) {
       id: 'hollow_shore',
       realm: 'shore',
       shortLabel: SHORE_NAME,
-      label: `${SHORE_NAME} · СВЕТ В КОРНЯХ`,
+      label: `${SHORE_NAME} · ПОРОГ ПЕРЕПРАВЫ`,
       spawn: HOLLOW.SPAWN,
       tintA: Color3.FromHexString('#672838'),
       tintB: Color3.FromHexString('#bf92d5'),

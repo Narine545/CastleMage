@@ -1,3 +1,4 @@
+import { ShoreMusic } from './shoreScore.js';
 import { isPointInHollowShore, shoreMovementLayer } from '../world/hollowShoreState.js';
 import { NECROPOLIS, NECROPOLIS_FIRES, NECROPOLIS_RECTS, isPointInNecropolis } from '../world/necropolisState.js';
 import { forestAmbience, isPointInForest } from '../world/forestState.js';
@@ -126,6 +127,7 @@ export class DungeonSynthAudio {
     musicDry.connect(tapeLP);
     this.musicRev = musicRev;
     this.musicDry = musicDry;
+    this.shoreMusic=new ShoreMusic(ctx,musicDry,musicRev);
 
     // --- Independent Bus 2: Ambient & SFX (full crisp bandwidth, NO tapeLP muddying water/fire!) ---
     const sfxBus = ctx.createGain();
@@ -494,10 +496,7 @@ export class DungeonSynthAudio {
         let ch = (useB ? hallB : hallA)[bar];
         let detune = 1.0045;
         let glide = 1.55;
-        if (this.shoreMix > .45) {
-          ch = [[65.41,98,146.83,155.56],[65.41,98,130.81,146.83],[58.27,87.31,130.81,155.56],[65.41,98,146.83,196]][bar];
-          detune = 1.0018; glide = 3.8;
-        } else if (dm > 0.45) {
+        if (dm > 0.45) {
           ch = (useB ? duskB : duskA)[bar];
           detune = 1.0065;
           glide = 1.7;
@@ -685,7 +684,8 @@ export class DungeonSynthAudio {
     this.duskWater = verge?.water ?? 0;
     const duskWind = verge?.wind ?? 0;
     this.shoreMix = Number(isPointInHollowShore(x,z));
-    const shoreSurf = this.shoreMix ? 1-sm(.3,3.1,shoreMovementLayer.floor(x,z)) : 0;
+    const height = this.shoreMix ? shoreMovementLayer.floor(x,z) : 0;
+    const shoreSurf = this.shoreMix * (1-sm(.3,3.1,height));
     const castleMix = 1.0 - this.forestMix - this.duskMix - this.shoreMix;
     const wood = this.forestMix ? forestAmbience(x, z) : null;
     this.forestWater = wood?.water ?? 0;
@@ -721,6 +721,7 @@ export class DungeonSynthAudio {
     const dFountain = Math.hypot(x, z + 22.2);
     this.fountainProx = (waterSupplyEnabled ? 1 : 0) * Math.max(0, 1 - dFountain / 13.5) * Math.max(this.consMix, sm(-14.2, -16.2, z) * (1 - westGate) * (1 - eastGate)) * (1 - this.cloisterMix * 0.82);
 
+    this.shoreMusic?.set(!!this.shoreMix&&this.enabled&&this.musicVol>0,sm(0,24,height));
     if (!this.ctx || !this.enabled) return;
     const now = this.ctx.currentTime;
     this.tapeLP.frequency.setTargetAtTime(
@@ -732,7 +733,7 @@ export class DungeonSynthAudio {
       now, 1.1,
     );
     this.padBus.gain.setTargetAtTime(
-      (0.125 + this.greatMix * 0.025 + this.duskMix * (0.030 - 0.045 * this.duskCourt) - this.cryptMix * 0.03 - this.cloisterMix * 0.042) * (1 - this.scriptoriumMix * 0.45) * (1 - recordedMusic),
+      (0.125 + this.greatMix * 0.025 + this.duskMix * (0.030 - 0.045 * this.duskCourt) - this.cryptMix * 0.03 - this.cloisterMix * 0.042) * (1 - this.scriptoriumMix * 0.45) * (1 - recordedMusic) * (1-this.shoreMix),
       now, 1.0,
     );
     this.windGain.gain.setTargetAtTime(
@@ -752,6 +753,15 @@ export class DungeonSynthAudio {
 
   /** From the encounter: how close the Свечница is to a flame, and how bright the bowl has grown. */
   setDuskMood(heat, glow) { this.duskHeat = Math.min(1, Math.max(0, Number(heat) || 0)); this.duskGlow = Math.min(1, Math.max(0, Number(glow) || 0)); }
+
+  playFerryLatch(){if(!this.enabled||!this.ctx||!this.shoreMix||this.sfxVol<=.001)return;
+    const t=this.ctx.currentTime;this._creak(t,.75,.06,127);this._noiseBurst(t+.32,.34,.041,730);}
+
+  // A physical signal on the effects bus, not part of the music slider.
+  // The small answering bell is distant and a fifth above the big casting.
+  playFerrySignal(){if(!this.ctx||!this.enabled||!this.shoreMix||this.sfxVol<=.001)return;const t=this.ctx.currentTime;
+    this._bell(164.81,t+.26,.17,4.1,true);this._bell(164.81,t+.98,.065,3.1,true);
+    this._bell(246.94,t+2.64,.057,3.45,true);this._bell(329.63,t+3.16,.029,2.4,true);}
 
   /** One 0.9 s step of the crimson verge: a march in the meadow, a music box in the court. */
   _duskTick(now, dm, bar, useB, ch) {
@@ -1140,6 +1150,7 @@ export class DungeonSynthAudio {
       this.master.gain.setTargetAtTime(0.46, now, 0.45);
       this.setEnvironment(this._lastX, this._lastZ);
     } else {
+      this.shoreMusic?.set(false);
       this.master.gain.cancelScheduledValues(now);
       this.master.gain.setTargetAtTime(0.0001, now, 0.22);
     }
