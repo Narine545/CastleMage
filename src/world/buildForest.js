@@ -339,14 +339,15 @@ export function buildForest(scene, sharedTex) {
   const gate = [T.bough, T.bramble, T.vine, T.lichen];
   const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
 
+  const dropTarget=t=>{const i=scene.customRenderTargets.indexOf(t);if(i>=0)scene.customRenderTargets.splice(i,1);};
   function prepare() {
     if (stage === 0) {
       if ((gate.every((t) => t.isReady()) && castMats.every(([m, f]) => m.isReadyForSubMesh(f, f.subMeshes[0], false))) || ++wait > 600) { scene.customRenderTargets.push(shadow); shadow.resetRefreshCounter(); stage = 1; wait = 0; }
     } else if (stage === 1 && ++wait > 2) {
-      scene.customRenderTargets.splice(scene.customRenderTargets.indexOf(shadow), 1);
+      dropTarget(shadow);
       scene.customRenderTargets.push(probe.cubeTexture); probe.cubeTexture.resetRefreshCounter(); stage = 2; wait = 0;
     } else if (stage === 2 && ++wait > 2) {
-      scene.customRenderTargets.splice(scene.customRenderTargets.indexOf(probe.cubeTexture), 1); stage = 3;
+      dropTarget(probe.cubeTexture); stage = 3;
     }
   }
 
@@ -356,6 +357,9 @@ export function buildForest(scene, sharedTex) {
     /** 0..1: how deeply the wood listens. Rises when the torch is put out. */
     get hush() { return hush; },
     get ready() { return stage === 3; },
+    // A quick return through the door can interrupt the two warm-up passes.
+    // Never leave either queued over a different sky, or cache an empty probe.
+    leave() { dropTarget(shadow); dropTarget(probe.cubeTexture); if(stage<3)stage=wait=0; last=null; },
     update(time, cameraPos, light = null) {
       prepare();
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, time - last)); last = time;

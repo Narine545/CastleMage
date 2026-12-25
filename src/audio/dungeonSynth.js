@@ -1,3 +1,4 @@
+import { isPointInHollowShore, shoreMovementLayer } from '../world/hollowShoreState.js';
 import { NECROPOLIS, NECROPOLIS_FIRES, NECROPOLIS_RECTS, isPointInNecropolis } from '../world/necropolisState.js';
 import { forestAmbience, isPointInForest } from '../world/forestState.js';
 import { duskAmbience, isPointInDusk } from '../world/duskState.js';
@@ -54,6 +55,7 @@ export class DungeonSynthAudio {
     this.cryptMix = 0.0;     // Sunken Crypt stairwell (NW of Great Hall)
     this.scriptoriumMix = 0.0; // Hidden Scriptorium & Library (west of Hall 1)
     this.cloisterMix = 0.0;  // Open-Air Cloister (west of Conservatory)
+    this.shoreMix = 0;
     this.necroMix = 0.0;     // Lower Necropolis exterior stair & open grave court
     this.necroFireProx = 0.0; // Nearest warm cemetery brazier
     this.forestMix = 0.0;    // «Шепчущий Бор» beyond the star portal
@@ -484,7 +486,7 @@ export class DungeonSynthAudio {
       const nm = this.necroMix;
       const fm = this.forestMix;
       const dm = this.duskMix;
-      const hm = Math.max(0, 1.0 - cm - vm - om - gm - crm - sm - clm - nm - fm - dm);
+      const hm = Math.max(0, 1.0 - cm - vm - om - gm - crm - sm - clm - nm - fm - dm - this.shoreMix);
       const bar = Math.floor(this.step / 8) % 4;
       const useB = Math.floor(this.step / 32) % 2 === 1;
 
@@ -492,7 +494,10 @@ export class DungeonSynthAudio {
         let ch = (useB ? hallB : hallA)[bar];
         let detune = 1.0045;
         let glide = 1.55;
-        if (dm > 0.45) {
+        if (this.shoreMix > .45) {
+          ch = [[65.41,98,146.83,155.56],[65.41,98,130.81,146.83],[58.27,87.31,130.81,155.56],[65.41,98,146.83,196]][bar];
+          detune = 1.0018; glide = 3.8;
+        } else if (dm > 0.45) {
           ch = (useB ? duskB : duskA)[bar];
           detune = 1.0065;
           glide = 1.7;
@@ -679,19 +684,21 @@ export class DungeonSynthAudio {
     this.duskCourt = verge?.court ?? 0;
     this.duskWater = verge?.water ?? 0;
     const duskWind = verge?.wind ?? 0;
-    const noForest = 1.0 - this.forestMix - this.duskMix;
+    this.shoreMix = Number(isPointInHollowShore(x,z));
+    const shoreSurf = this.shoreMix ? 1-sm(.3,3.1,shoreMovementLayer.floor(x,z)) : 0;
+    const castleMix = 1.0 - this.forestMix - this.duskMix - this.shoreMix;
     const wood = this.forestMix ? forestAmbience(x, z) : null;
     this.forestWater = wood?.water ?? 0;
     this.forestChapel = wood?.chapel ?? 0;
 
-    const eastGate = sm(13.8, 17.6, x);
-    const westGate = (1.0 - sm(-24.5, -15.6, x)) * noCloister * noForest;
-    this.obsMix = sm(31.2, 35.2, x) * noNecro;
+    const eastGate = sm(13.8, 17.6, x) * castleMix;
+    const westGate = (1.0 - sm(-24.5, -15.6, x)) * noCloister * castleMix;
+    this.obsMix = sm(31.2, 35.2, x) * noNecro * castleMix;
     this.viaMix = eastGate * (1.0 - this.obsMix) * noNecro;
     const inCrypt = westGate * sm(-3.8, 0.8, z) * sm(-56.5, -53.2, x) * (1.0 - sm(-39.0, -36.2, x));
     this.cryptMix = inCrypt;
     this.greatMix = westGate * (1.0 - inCrypt);
-    this.consMix = sm(-11.8, -15.6, z) * (1.0 - eastGate) * (1.0 - westGate) * noCloister * noNecro * noForest;
+    this.consMix = sm(-11.8, -15.6, z) * (1.0 - eastGate) * (1.0 - westGate) * noCloister * noNecro * castleMix;
 
     const scriptoriumRoom = inRect(x, z, -13.2, -6.5, 2.1, 8.6);
     const scriptoriumThroat = inRect(x, z, -6.5, -5.0, 4.45, 6.25);
@@ -733,7 +740,7 @@ export class DungeonSynthAudio {
       now, 0.75,
     );
     this.galeGain.gain.setTargetAtTime(0.0001 + this.viaMix * 0.095 + this.obsMix * 0.012 + duskWind * 0.085, now, 0.65);
-    this.waterGain.gain.setTargetAtTime(this.fountainProx * 0.175 + this.forestWater * 0.085 + this.duskWater * 0.075, now, 0.55);
+    this.waterGain.gain.setTargetAtTime(this.fountainProx * 0.175 + this.forestWater * 0.085 + this.duskWater * 0.075 + shoreSurf * .088, now, 0.55);
     this.forestGain.gain.setTargetAtTime(0.0001 + this.forestMix * 0.17 * (1 - this.forestHush * 0.45), now, 1.1);
     this.hearthBedGain.gain.setTargetAtTime(0.0001 + this.hearthProx * 0.125, now, 0.55);
     this.cryptWindGain.gain.setTargetAtTime(0.0001 + this.cryptMix * 0.11, now, 0.75);

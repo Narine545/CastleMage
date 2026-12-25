@@ -613,7 +613,7 @@ function crypt(b,c,lights) {
     const joint=[24+Math.cos(t+.19)*.24,top+.98+Math.sin(t+.19)*.24,z+.71];
     b.necroSlate.addSweptTube([tip,joint,[24,top+.98,front+.125]],.036,{sides:6});
   }
-  // Upright Astral Portal monolith — exported so the Astral Sea return portal is an exact twin!
+  // Upright Astral Portal monolith — also used for the return doors in the wood and the verge.
   emitStarPortalArch(b, 24, FLOOR, -52.9, 1, {
     colliders: c,
     lights,
@@ -627,7 +627,7 @@ function crypt(b,c,lights) {
 
 /**
  * Shared Star Portal builder used identically in the Lower Necropolis (dirZ = +1, facing south)
- * and as the exact twin return monolith in the Astral Sea (dirZ = -1, facing north, open back).
+ * and as the exact twin return monolith in other portal realms (dirZ = -1, facing north, open back).
  * Heights clear the central crypt transverse rib at x = 24 ± 1.56 (rib soffit ≈ FLOOR + 4.79)
  * with >0.45 m of visible breathing room above the bronze finials.
  */
@@ -660,7 +660,7 @@ export function emitStarPortalArch(b, x, y, cz, dirZ = 1, opts = {}) {
   // Smooth non-bevelled threshold cap sitting strictly below the iron frame bottom bar (zero z-fighting!)
   b.necroSlate.addBox(x, y0 - 0.03, cz + dirZ * 0.04, 3.58, 0.06, 0.78, 0, 2.0, 0.0);
 
-  // Massive carved obsidian backing stele (kept in Necropolis crypt, omitted in Astral Sea for open horizon)
+  // Massive carved obsidian backing stele (kept in Necropolis crypt, omitted at the return doors for open horizon)
   if (backStele) {
     pFrame.addBox(x, (y0 + y1) * 0.5, cz - dirZ * 0.12, 2.66, y1 - y0 + 0.06, 0.28, 0, 2.2, 0.02);
   }

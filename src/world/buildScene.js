@@ -26,8 +26,9 @@ import { buildLightingProps } from './buildLightingProps.js';
 import { buildObservatory } from './buildObservatory.js';
 import { buildNecropolis } from './buildNecropolis.js';
 import { buildNecropolisDetails } from './buildNecropolisDetails.js';
-import { buildAstralSea } from './buildAstralSea.js';
-import { ASTRAL, astralMovementLayer, getAstralZoneName, isPointInAstralSea } from './astralSeaState.js';
+import { createHollowShore } from './buildHollowShore.js';
+import { registerPortalCrystal } from '../rendering/portalCrystal.js';
+import { HOLLOW, shoreMovementLayer, getShoreZoneName, isPointInHollowShore } from './hollowShoreState.js';
 import { buildForest } from './buildForest.js';
 import { FOREST, forestMovementLayer, getForestZoneName, isPointInForest } from './forestState.js';
 import { buildDusk } from './buildDusk.js';
@@ -76,9 +77,6 @@ export const LORE_ANCHORS = {
   cloister_prayer: { ...CLOISTER_PRAYER, radius: 1.85, maxDy:.85 },
   necro_tomb: { x: 8.14, y: NECROPOLIS.COURT_FLOOR_Y + 1.6, z: -40.2, radius: 3.3 },
   necro_basin: { x: 24, y: NECROPOLIS.COURT_FLOOR_Y + 1.85, z: -52.55, radius: 3.4 },
-  astral_ring: { x: ASTRAL.ISLANDS.center.x, y: ASTRAL.ISLANDS.center.y + 1.4, z: ASTRAL.ISLANDS.center.z + 1.85, radius: 3.4, maxDy: 1.5 },
-  astral_monoliths: { x: ASTRAL.ISLANDS.west.x, y: ASTRAL.ISLANDS.west.y + 1.6, z: ASTRAL.ISLANDS.west.z, radius: 4.2, maxDy: 1.8 },
-  astral_arch: { x: ASTRAL.ISLANDS.east.x + 1.9, y: ASTRAL.ISLANDS.east.y + 1.3, z: ASTRAL.ISLANDS.east.z + 0.5, radius: 3.8, maxDy: 1.6 },
   forest_shrine: { x: FOREST.STELE.x, y: 0.35, z: FOREST.STELE.z + 0.3, radius: 2.7, maxDy: 1.6 },
   forest_chapel: { x: FOREST.ALTAR.x, y: 1.95, z: FOREST.ALTAR.z, radius: 2.6, maxDy: 1.6 },
   forest_menhirs: { x: FOREST.CLEARINGS.circle.x, y: FOREST.CLEARINGS.circle.y + 0.8, z: FOREST.CLEARINGS.circle.z, radius: 2.4, maxDy: 1.6 },
@@ -181,13 +179,12 @@ export function buildCastleScene(scene) {
   // the Viaduct's south parapet opening.
   const necropolis = buildNecropolis(builders, colliders, lanternAnchors, candleSpots);
   const necroDetails = buildNecropolisDetails(scene, mats, colliders);
-  const astralSea = buildAstralSea(scene, mats, matLib.tex);
-  for (const m of astralSea.meshes) m.setEnabled(false);
+  const hollowShore = createHollowShore(scene, matLib.tex);
   const forest = buildForest(scene, matLib.tex);
   for (const m of forest.meshes) m.setEnabled(false);
   const dusk = buildDusk(scene, matLib.tex), vigil = createDuskEncounter();
   for (const m of dusk.meshes) m.setEnabled(false);
-  let lastRealm = 'castle'; // 'castle' | 'astral' | 'forest' | 'dusk'
+  let lastRealm = 'castle'; // 'castle' | 'shore' | 'forest' | 'dusk'
   let portalBusy = false;
   let portalCooldown = 0;
   let warpPhase = null; // null | 'in' | 'out'
@@ -200,7 +197,8 @@ export function buildCastleScene(scene) {
   builders.necroSlate.addLathe(dialX, dialY, dialZ, [[0.34, 0], [0.30, 0.12], [0.16, 0.22], [0.13, 0.92], [0.24, 1.04], [0.28, 1.12]], 8);
   builders.iron.addLathe(dialX, dialY + 1.12, dialZ, [[0.22, 0], [0.26, 0.05], [0.20, 0.08]], 8);
   colliders.push({ x0: dialX - 0.34, x1: dialX + 0.34, z0: dialZ - 0.34, z1: dialZ + 0.34, tag: 'portal-selector-pedestal' });
-  const dialCrystalMat = new ShaderMaterial('mat_portalDialCrystal', scene, { vertex: 'astralCrystal', fragment: 'astralCrystal' }, {
+  registerPortalCrystal();
+  const dialCrystalMat = new ShaderMaterial('mat_portalDialCrystal', scene, { vertex: 'portalCrystal', fragment: 'portalCrystal' }, {
     attributes: ['position', 'normal'],
     uniforms: ['world', 'viewProjection', 'uBaseColor', 'uRimColor', 'uTime', 'uPulse', 'uCameraPos'],
   });
@@ -334,7 +332,7 @@ export function buildCastleScene(scene) {
   scriptorium.bindLore(interactables);
 
   function realmAt(x, z) {
-    if (isPointInAstralSea(x, z)) return 'astral';
+    if (isPointInHollowShore(x, z)) return 'shore';
     if (isPointInForest(x, z)) return 'forest';
     if (isPointInDusk(x, z)) return 'dusk';
     return 'castle';
@@ -346,7 +344,7 @@ export function buildCastleScene(scene) {
   function setRealmIsolation(on) {
     if (!on) { for (const m of hiddenByRealm.splice(0)) m.isVisible = true; return; }
     if (hiddenByRealm.length) return;
-    const ownVisibility = new Set([...forest.meshes, ...dusk.meshes]); // asked each time: the knight arrives after the rest
+    const ownVisibility = new Set([...forest.meshes, ...dusk.meshes, ...hollowShore.meshes]); // asked each time: the knight arrives after the rest
     for (const m of scene.meshes) {
       if (ownVisibility.has(m) || !m.isVisible) continue;
       let top = m; while (top.parent) top = top.parent;
@@ -363,15 +361,16 @@ export function buildCastleScene(scene) {
     showWards=show;for(const mesh of wardMeshes)mesh.setEnabled(show);
   }
   function setRealmVisibility(realm) {
-    const inAstral = realm === 'astral';
+    const inShore = realm === 'shore';
     const inForest = realm === 'forest';
     const inDusk = realm === 'dusk';
     const inCastle = realm === 'castle';
-    for (const m of astralSea.meshes) m.setEnabled(inAstral);
+    hollowShore.show(inShore);
     for (const m of forest.meshes) m.setEnabled(inForest);
     for (const m of dusk.meshes) m.setEnabled(inDusk);
     if (!inDusk) dusk.leave();
-    setRealmIsolation(inForest || inDusk);
+    if (!inForest) forest.leave();
+    setRealmIsolation(!inCastle);
     if (exterior.skyDome) exterior.skyDome.setEnabled(inCastle);
     if (exterior.stars) exterior.stars.setEnabled(inCastle);
     setWards(inCastle);
@@ -488,7 +487,7 @@ export function buildCastleScene(scene) {
       setWards(!enclosed);
     }
     if (realm !== 'dusk') dusk.idle();
-    if (realm === 'astral') astralSea.update(time, cameraPos);
+    if (realm === 'shore') hollowShore.update(time, scene.activeCamera, portableLight, matLib.floorReflectionEnabled, castleAir.enabled);
     else if (realm === 'forest') forest.update(time, cameraPos, portableLight);
     else if (realm === 'dusk') {
       const pose = vigil.update(dt, cameraPos, !!portableLight);
@@ -530,7 +529,7 @@ export function buildCastleScene(scene) {
     priority: 0.28,
     isEnabled: () => !portalBusy,
     prompt: () => {
-      return `НАСТРОИТЬ ПОРТАЛ: ${portalWindow.getNextDestination().shortLabel}`;
+      return `СМЕНИТЬ: ${portalWindow.getActiveDestination().shortLabel} → ${portalWindow.getNextDestination().shortLabel}`;
     },
     activate: (ctx) => {
       const dest = portalWindow.cycleDestination();
@@ -541,7 +540,7 @@ export function buildCastleScene(scene) {
     },
   };
 
-  const LAYERS = { astral: astralMovementLayer, forest: forestMovementLayer, dusk: duskMovementLayer };
+  const LAYERS = { shore: shoreMovementLayer, forest: forestMovementLayer, dusk: duskMovementLayer };
   function beginPortalWarp(controller, audio, toast, target, layer, toastText) {
     if (portalBusy || !controller) return;
     portalBusy = true;
@@ -593,16 +592,16 @@ export function buildCastleScene(scene) {
     const pz = controller.posZ;
     const py = controller.floorY;
     const curRealm = realmAt(px, pz);
-    // Physical walk-through triggers for Necropolis <-> Astral Sea & Whispering Forest!
+    // Physical walk-through triggers for the crypt and its three destinations.
     if (curRealm === 'castle') {
       if (Math.abs(px - 24.0) < 1.18 && py < NECROPOLIS.COURT_FLOOR_Y + 2.2 && pz <= -52.18 && pz >= -53.20) {
         const dest = portalWindow.getActiveDestination();
         beginPortalWarp(controller, audio, toast, dest.spawn, LAYERS[dest.realm], dest.label);
       }
-    } else if (curRealm === 'astral') {
-      const rp = ASTRAL.RETURN_PORTAL;
+    } else if (curRealm === 'shore') {
+      const rp = HOLLOW.RETURN_PORTAL;
       if (Math.abs(px - rp.x) < 1.18 && py < rp.y + 2.2 && pz >= rp.z - 0.78 && pz <= rp.z + 0.55) {
-        beginPortalWarp(controller, audio, toast, ASTRAL.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА');
+        beginPortalWarp(controller, audio, toast, HOLLOW.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА');
       }
     } else if (curRealm === 'forest') {
       const fp = FOREST.RETURN_PORTAL;
@@ -662,20 +661,20 @@ export function buildCastleScene(scene) {
     actions: [magePreview.action,tarin.action,...scriptorium.actions,bell.action,cloister.wellMechanism.action, ...counterweight.actions, portalSelectorAction, ...vigil.actions],
     bell,
     scriptorium,
-    astralSea,
+    hollowShore,
     forest,
     castleAir,
     dusk,
     vigil,
     duskMovementLayer,
-    astralMovementLayer,
+    shoreMovementLayer,
     forestMovementLayer,
     setPortalDestination: (id) => { const d = portalWindow.setDestination(id); syncDialCrystal(); return d; },
     enterPortal: (controller, audio, toast) => {
       const dest = portalWindow.getActiveDestination();
       beginPortalWarp(controller, audio, toast, dest.spawn, LAYERS[dest.realm], dest.label);
     },
-    returnPortal: (controller, audio, toast) => beginPortalWarp(controller, audio, toast, ASTRAL.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА'),
+    returnPortal: (controller, audio, toast) => beginPortalWarp(controller, audio, toast, HOLLOW.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА'),
     update,
     stats: {
       drawCalls: (grottoStats?.drawCalls??0) + (grottoStats?.dynamicDrawCalls??0) + Object.keys(meshes).length + lighting.chandeliers.length * 6 + 12 + scriptorium.stats.dynamicDrawCalls + counterweight.stats.dynamicDrawCalls,
@@ -692,7 +691,7 @@ export function buildCastleScene(scene) {
  * Determine evocative Russian room-zone label for HUD based on player position.
  */
 export function getZoneName(x, z) {
-  if (isPointInAstralSea(x, z)) return getAstralZoneName(x, z);
+  if (isPointInHollowShore(x, z)) return getShoreZoneName(x, z);
   if (isPointInForest(x, z)) return getForestZoneName(x, z);
   if (isPointInDusk(x, z)) return getDuskZoneName(x, z);
   if (isPointInScriptorium(x, z)) return 'ЗАБРОШЕННЫЙ СКРИПТОРИЙ · БИБЛИОТЕКА';

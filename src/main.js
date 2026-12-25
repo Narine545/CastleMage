@@ -18,7 +18,7 @@ import { buildKeeperEncounter } from './world/buildKeeperEncounter.js';
 import { buildCastleScene, getZoneName } from './world/buildScene.js';
 import { isPointInCloister, isPointInCloisterGarth } from './world/cloisterState.js';
 import { isPointInNecropolis, isPointInNecropolisCourt } from './world/necropolisState.js';
-import { isPointInAstralSea } from './world/astralSeaState.js';
+import { isPointInHollowShore, getShoreSurface } from './world/hollowShoreState.js';
 import { isPointInForest, getForestSurface } from './world/forestState.js';
 import { isPointInDusk, getDuskSurface } from './world/duskState.js';
 
@@ -72,7 +72,7 @@ function boot() {
   const controller = new WalkController(camera, canvas, world.colliders, (fast) => {
     const px = controller.posX, pz = controller.posZ;
     let surf = 'stone';
-    if (isPointInAstralSea(px, pz)) surf = 'marble';
+    if (isPointInHollowShore(px, pz)) surf = getShoreSurface(px, pz);
     else if (isPointInForest(px, pz)) surf = getForestSurface(px, pz);
     else if (isPointInDusk(px, pz)) surf = getDuskSurface(px, pz);
     else if (isPointInNecropolis(px, pz)) surf = isPointInNecropolisCourt(px, pz) ? 'crypt' : 'stone';

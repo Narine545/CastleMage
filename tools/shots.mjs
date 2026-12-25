@@ -17,6 +17,7 @@
  * double as a runtime smoke test for the production code path.
  */
 import { execFileSync } from 'node:child_process';
+import { checkPortalCircuit } from './check-portal-circuit.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -94,6 +95,23 @@ const VIEWPOINTS = [
   { slug:'119-loggia-eave', pos:[25.14,4.77,-2.86], target:[24.03,4.30,-5.42] },
   { slug:'120-loggia-wick', pos:[21.25,2.13,-7.28], target:[20.13,2.4,-7.97] },
   { slug:'121-rotunda-moon', pos:[37.31,1.65,-15.52], target:[41.78,4.48,-8.12] },
+  // Reported eyes 20–21, the weather faces of the same stonework, and shore walking views.
+  { slug:'122-masonry-pier', pos:[21.04,2.98,-6.55], target:[19.58,3.23,-8.23] },
+  { slug:'123-masonry-canopy', pos:[-3.71,5.85,8.22], target:[0,5.72,9.94] },
+  { slug:'124-masonry-pier-reverse', pos:[23.3,3.13,-6.73], target:[24.98,3.1,-8.31] },
+  { slug:'125-masonry-canopy-inside', pos:[0,4.77,9.1], target:[-1.5,5.4,10.1] },
+  { slug:'126-masonry-pier-weather', pos:[17.36,2.86,-7.67], target:[19.74,3.17,-7.52] },
+  { slug:'127-masonry-pier-lamp-back', pos:[18.69,2.96,-10.07], target:[19.72,3.08,-8.32] },
+  { slug:'128-masonry-canopy-back', pos:[2.84,6.03,11.74], target:[0.1,5.91,9.74] },
+  { slug:'129-shore-arrival', pos:[263.8,3.882,-233.9], target:[262.152,3.882,-255.838], shore:true },
+  { slug:'130-shore-effigy', pos:[247.6,2.396,-288.3], target:[248,17.5,-313], shore:true },
+  { slug:'131-shore-tidal-eye', pos:[282.65,5.494,-283.1], target:[284.3,7.81,-289.6], shore:true },
+  { slug:'132-shore-sun', pos:[271.7,4.6,-242.2], target:[277,5.221,-252], shore:true },
+  { slug:'133-shore-root-light', pos:[267.6,2.723,-244.9], target:[260,3.073,-227], shore:true },
+  { slug:'134-shore-mirror', pos:[244,2.418,-285], target:[259,3.2,-227], shore:true },
+  { slug:'135-portal-circuit', pos:[24,-5.55,-49.85], target:[24,-5.6,-52.6], portalCircuit:true },
+  { slug:'136-shore-two-faces', pos:[269.1,4.447,-234.9], target:[266.7,7,-310], shore:true },
+  { slug:'137-shore-far-bank', pos:[281,4.007,-294], target:[248,13.3,-313], shore:true },
   { slug: '41-viaduct-moon-silhouettes', pos: [23.1, 1.65, -10.65], target: [25.1, 11.55, 24.0] },
   { slug: '37-viaduct-abyss', pos: [23.2, 1.65, -9.55], target: [19.5, -18, -3.0] },
   { slug: '09-observatory-armillary', pos: [36.0, 1.9, -12.2], target: [39.8, 2.1, -12.2] },
@@ -199,7 +217,7 @@ async function main() {
   const outDir = path.resolve(args.out);
   fs.mkdirSync(outDir, { recursive: true });
 
-  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.encounter && !v.docked && !v.lower && !v.torch && !v.wellCycle && !v.wellAttach && !v.grottoOpen && !v.grotto && !v.service && v.slug !== '31-armillary');
+  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.portalCircuit && !v.encounter && !v.docked && !v.lower && !v.torch && !v.wellCycle && !v.wellAttach && !v.grottoOpen && !v.grotto && !v.service && v.slug !== '31-armillary');
   if (viewpoints.length === 0) {
     console.error('No viewpoints match --only filter.');
     process.exit(2);
@@ -304,6 +322,7 @@ async function main() {
 
     let bridgeTested=false;
     for (const vp of viewpoints) {
+      if(vp.portalCircuit)await checkPortalCircuit(page);
       if ((vp.docked || vp.lower) && !bridgeTested) {
         await page.evaluate(() => window.__CM_DEBUG__.pose([-51.15,-4.71,-54.45],[-52.24,-5.18,-54.45]));
         await page.waitForFunction(() => document.body.innerText.includes('ПОДНЯТЬ МОСТ'), {timeout: 25000});
@@ -411,6 +430,10 @@ async function main() {
         console.log('Opened the new door with E, walked the ramp, and rode the lift to the lake.');
       }
       await page.evaluate((p, t) => window.__CM_DEBUG__.pose(p, t), vp.pos, vp.target);
+      if(vp.shore) { // wait for first-arrival sculpture, the two tiles and mirror shaders
+        await waitFrames(page,2);
+        await page.evaluate(()=>window.__CM_DEBUG__.camera.getScene().whenReadyAsync());
+      }
       if(vp.grottoOpen) {
         await page.evaluate(()=>window.__CM_DEBUG__.pose([-24.62,-9.44,-59.92],[-22.98,-9.64,-59.92]));
         await page.waitForFunction(()=>document.body.innerText.includes('ОТКРЫТЬ ДВЕРЬ В ГРОТ'),{timeout:45000});

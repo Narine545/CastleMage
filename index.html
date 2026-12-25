@@ -20,7 +20,7 @@
     </div>
     <div class="hud-right">
       <span id="zone-label" class="zone-label">НЕФ ОБСЕРВАТОРИИ</span>
-      <span id="discover-count" class="discover-count" title="Найденные записи">0 / 23</span>
+      <span id="discover-count" class="discover-count" title="Найденные записи">—</span>
     </div>
   </header>
 
@@ -88,7 +88,7 @@
         <div id="graphics-panel" class="audio-panel" role="region" aria-label="Настройки графики" hidden>
           <label class="graphics-option"><input id="opt-contact-ao" type="checkbox" /> Контактное затенение (AO)</label>
           <label class="graphics-option"><input id="opt-cloud-shadows" type="checkbox" /> Тени облаков</label>
-          <label class="graphics-option"><input id="opt-forest-air" type="checkbox" /> Объёмный туман и лучи (замок, Бор, Предел)</label>
+          <label class="graphics-option"><input id="opt-forest-air" type="checkbox" /> Объёмный туман и лучи</label>
           <label class="graphics-option"><input id="opt-fps" type="checkbox" /> Показывать FPS</label>
           <label class="graphics-option" for="opt-resolution">Разрешение
             <select id="opt-resolution">
@@ -110,7 +110,7 @@
             </select>
           </label>
           <label class="graphics-option" title="Короткий пиксельный переход без размытия"><input id="opt-smooth-sprites" type="checkbox" /> Плавная смена спрайтов NPC</label>
-          <label class="graphics-option" title="Отключает дополнительный проход зеркала в нефе"><input id="opt-floor-reflection" type="checkbox" /> Живое отражение пола</label>
+          <label class="graphics-option" title="Планарное отражение пола в нефе и воды на Берегу полых ликов"><input id="opt-floor-reflection" type="checkbox" /> Живые отражения</label>
           <output id="resolution-info" aria-live="polite"></output>
           <button id="fullscreen-btn" class="btn-chip" type="button" aria-pressed="false">НА ВЕСЬ ЭКРАН</button>
           <button id="dev-camera-btn" class="btn-chip" type="button" aria-pressed="false" title="Свободная камера для осмотра (F8)">СВОБОДНАЯ КАМЕРА · F8</button>

@@ -75,19 +75,30 @@ export function arcadeBay(b,frame,{front,rear,spring,roofAt,boss}) {
     const x=from[0]+(boss[0]-from[0])*s, z=from[2]+(boss[2]-from[2])*s;
     return [x,Math.min(roofAt(x)-.14,from[1]+(boss[1]-from[1])*Math.sin(s*Math.PI/2)),z];
   };
+  // Trace the CLOSED section in bed order. Depth is sheared at a miter:
+  // the bay normal is not a valid winding hint for a steep hollow there.
+  // With t increasing left to right, front edges run soffit -> extrados;
+  // the rear edges return in the opposite order. This also winds the arris
+  // on the back of the drip (which faces away from the arch opening).
+  const section=[...mould,...mould.slice(1).reverse().map(([r,d])=>[r,-d])];
   for(let i=0;i<stones;i++) {
     const t=i/stones,v=(i+1)/stones;
     const q=(t,[dr,d])=>p(...arc(t,dr),d);
-    const face=(a,c,back=false)=>{
-      const sign=back?-1:1, A=[a[0],sign*a[1]], C=[c[0],sign*c[1]];
-      // For an equal-radius bed, increasing depth exposes an intrados;
-      // a step back in depth exposes the opposite (weathering) face.
-      const facing=a[0]===c[0] ? p(0,spring-.5).map((n,j)=>(n-q(t,A)[j])*Math.sign(c[1]-a[1])) : out.map(n=>sign*n);
-      b.chapelLime.addQuad(q(t,A),q(v,A),q(v,C),q(t,C),facing);
-    };
-    const tint=.82+.16*((i*7)%11)/10; // individually jointed voussoirs, not painted bands
+    const tint=.82+.16*((i*7)%11)/10;
     b.chapelLime.setTint(.83*tint,.80*tint,.76*tint);
-    for(let j=1;j<mould.length;j++) {face(mould[j-1],mould[j]);if(j>1)face(mould[j-1],mould[j],true);}
+    for(let j=1;j<section.length;j++) {
+      const A=section[j-1],B=section[j];
+      b.chapelLime.addQuad(q(t,A),q(v,A),q(v,B),q(t,B),null);
+    }
+    // Bottom beds of the two springers, on the abacus. Use the same
+    // profile vertices, not an oversized plug across the arch opening.
+    if(i===0 || i===stones-1) {
+      const end=i===0?t:v;
+      for(let j=2;j<mould.length;j++) {
+        const [r,d]=mould[j-1],[R,D]=mould[j];
+        if(R!==r)b.chapelLime.addQuad(q(end,[r,d]),q(end,[R,D]),q(end,[R,-D]),q(end,[r,-d]),[0,-1,0]);
+      }
+    }
     b.chapelLime.resetTint();
     const [u,y]=arc(t,band),[U,Y]=arc(v,band);
     for(const side of [-1,1])b.obsStone.addQuad(p(u,y,side*.115),p(U,Y,side*.115),p(U,head??top(U,side*.115),side*.115),p(u,head??top(u,side*.115),side*.115),out.map(k=>side*k));
@@ -114,9 +125,11 @@ export function capitalLeaves(mat,x,y,z,r,h,count=8) {
     const sprig=[p(r,0),p(r*1.04,.32),p(r*1.21,.64),p(r*1.38,.84)];
     mat.addSweptTube(sprig,r*.077,{sides:5,radiusEnd:r*.099});
     for(const side of [-1,0,1]) {
-      const w=r*.31*side, A=p(r*1.13,.45),B=p(r*1.41,.85,w),C=p(r*1.45,side?.76:.92,w),tip=p(r*1.48,side?.64:.81,w*1.14);
-      const left=p(r*1.29,.74,w-r*.14),right=p(r*1.29,.74,w+r*.14);
-      for(const q of [[A,left,B],[A,B,right],[left,tip,C],[left,C,B],[B,C,right],[C,tip,right]])mat.addTri(...q,[c,.16,s]);
+      const w=r*.32*side;
+      const path=[p(r*1.13,.44),p(r*1.28,.69,w*.65),p(r*1.42,side?.79:.90,w),p(r*1.48,side?.64:.81,w*1.16)];
+      // A four-arris leaf with a keel, a back and a rolled tip, not a card.
+      mat.addSweptTube(path,r,{refUp:[c,0,s],profile2D:[[-r*.145,0],[0,r*.069],[r*.145,0],[0,-r*.043]],
+        radiusFn:t=>r*(.12+.88*Math.sin(Math.PI*t)**.7)});
     }
   }
 }

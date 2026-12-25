@@ -1,7 +1,7 @@
 // «Шепчущий Бор» — survey, terrain relief, planting plan and free-roam movement.
 // Pure data/maths (no Babylon imports): the renderer, the collision layer and the
 // node tests all read the same layout, so a trunk you see is a trunk you bump into.
-// Placed far west of the castle and Astral Sea: zero colliders, mirrors or audio overlap.
+// Placed far west of the castle and the other shores: zero colliders, mirrors or audio overlap.
 import { createRng } from '../utils/rng.js';
 
 export const FOREST_ORIGIN = Object.freeze({ x: -260, z: -260 });

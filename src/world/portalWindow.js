@@ -1,5 +1,5 @@
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
-import { ASTRAL } from './astralSeaState.js';
+import { HOLLOW, SHORE_NAME } from './hollowShoreState.js';
 import { FOREST } from './forestState.js';
 import { DUSK } from './duskState.js';
 
@@ -11,14 +11,14 @@ import { DUSK } from './duskState.js';
 export function createPortalRouter({ necroWaterMat }) {
   const destinations = [
     {
-      id: 'astral_sea',
-      realm: 'astral',
-      shortLabel: 'РАЗЛОМ ТИШИНЫ',
-      label: 'РАЗЛОМ ТИШИНЫ · МОРЕ БЕЗ БЕРЕГОВ',
-      spawn: ASTRAL.SPAWN,
-      tintA: Color3.FromHexString('#18589a'),
-      tintB: Color3.FromHexString('#36c8e8'),
-      crystalHex: '#56f0ff',
+      id: 'hollow_shore',
+      realm: 'shore',
+      shortLabel: SHORE_NAME,
+      label: `${SHORE_NAME} · СВЕТ В КОРНЯХ`,
+      spawn: HOLLOW.SPAWN,
+      tintA: Color3.FromHexString('#672838'),
+      tintB: Color3.FromHexString('#bf92d5'),
+      crystalHex: '#ecc1da',
     },
     {
       id: 'whisper_forest',
