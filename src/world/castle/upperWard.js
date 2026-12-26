@@ -233,7 +233,14 @@ export function buildWard(site) {
     for(const x of [-3.4,-1.9,-.4,1.1,2.6])block(x,6.93,-13.9,.8,.68,.48);
     // Portcullis raised under its arch. Warmth in the recess comes from two braziers, not glowing masonry.
     look(IRON);for(let i=-3;i<=3;i++)rod([-.45+i*.55,5.45,-12.9],[-.45+i*.55,3.86-.11*Math.cos(i),-12.9],.055,.019);
-    for(const x of [-3.55,2.74]){lights.addWarm(x,2.1,-14.05,6,2.2);look(LIGHT);drum(x,-13.99,[[.09,2.0],[.15,2.24],[0,2.65]],.15,5);}
+    // Distant LOD: the same corbel / iron cup silhouette. This is scenery
+    // across the gulf, outside the player floor and collision contour.
+    for(const u of [-3.26,3.26]){
+      const z=-12.45-u*Math.sin(.054)-1.60*Math.cos(.054),x=-.4+u*Math.cos(.054)-1.6*Math.sin(.054);
+      wall(.89);block(x,1.25,z-.18,.54,.24,.50,.054);block(x,1.49,z-.29,.69,.14,.77,.054);
+      look(IRON);drum(x,z-.45,[[.18,1.63],[.19,1.69],[.12,1.76],[.26,1.90],[.31,2.01],[.28,2.05]],.31,8);
+      lights.addWarm(x,2.16,z-.45,6,2.2);look(LIGHT);drum(x,z-.45,[[.09,2.01],[.15,2.24],[0,2.65]],.15,5);
+    }
     // Old approach: a switchback gallery along the crag. Its arches, seen from
     // below, give the gate a foundation and establish the scale of the precipice.
     wall();block(-.48,-2.15,-14.85,4.96,2.55,6.1);curtain(-2.91,-12.9,-2.91,-17.84,-3.1,1.03);

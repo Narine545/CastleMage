@@ -166,10 +166,14 @@ test('deep crypt has zero candles and zero lit lanterns, while ascent/landing ke
   const candles = [];
   const lanterns = [];
   let seed = 1;
-  buildGreatHall(b, colliders, candles, lanterns, () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296));
+  const {brazierSpots}=buildGreatHall(b, colliders, candles, lanterns, () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296));
+  const baskets=brazierSpots.filter(f=>f.basket);
+  for(const f of baskets)assert.ok(colliders.some(c=>c.tag==='castle-brazier' && c.x===f.x && c.z===f.z));
+  assert.ok(baskets.every(f=>f.x>GREAT.DAIS_X0+1 || Math.abs(f.z-GREAT.Z_MID)>GREAT.DAIS_HW+.42),'throne approach');
+  assert.ok(candles.every(q=>q.x>GREAT.DAIS_X0),'no candelabrum at the footstool');
   const cryptCandles = candles.filter((c) => c.x < -30 && c.z > GREAT.CRYPT_Z0 - 0.3);
-  const cryptLanterns = lanterns.filter((l) => l[0] < -30 && l[2] > GREAT.CRYPT_Z0 - 0.3);
-  const ascentLanterns = lanterns.filter((l) => l[0] < GREAT.STAIR_X0 && l[0] > GREAT.LAND_X1);
+  const cryptLanterns = lanterns.filter((l) => l.lit && l.x < -30 && l.z > GREAT.CRYPT_Z0 - 0.3);
+  const ascentLanterns = lanterns.filter((l) => l.lit && l.x < GREAT.STAIR_X0 && l.x > GREAT.LAND_X1);
   assert.equal(cryptCandles.length, 0, 'deep crypt must contain zero candles');
   assert.equal(cryptLanterns.length, 0, 'deep crypt hanging lanterns must be unlit');
   assert.equal(ascentLanterns.length, 3, 'west ascent + upper landing should retain 3 lit hanging lanterns');

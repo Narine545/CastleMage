@@ -1,5 +1,5 @@
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
-import { LOGGIA_LAMP } from './castle/loggiaPlan.js';
+import { chain,eye } from './castle/suspension.js';
 import { ARCH } from '../config.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 
@@ -52,7 +52,7 @@ function addHaloSprite(gb, x, y, z, size, r, g, b, alpha, phase, flicker = 1.0) 
 /**
  * Build a hanging two-tier or single-tier Gothic wrought-iron & brass chandelier under a gently swaying pivot!
  */
-function buildChandelier(scene, mats, x, yHang, z, radius, twoTier, rng, ceilY = ARCH.VAULT_APEX_Y - 0.15) {
+function buildChandelier(scene, mats, x, yHang, z, radius, twoTier, rng, ceilY = ARCH.VAULT_APEX_Y - 0.42) {
   const pivot = new TransformNode(`chandelier_${x}_${z}`, scene);
   pivot.position.set(x, ceilY, z);
   const drop = ceilY - yHang;
@@ -65,11 +65,8 @@ function buildChandelier(scene, mats, x, yHang, z, radius, twoTier, rng, ceilY =
   const halos = new GeoBuilder(`ch_halo_${x}_${z}`, null);
 
   // Heavy suspension chain & carved central drop pendant urn
-  iron.addStrut([0, 0, 0], [0, -drop, 0], 0.028, 0.024, 6);
-  // Decorative chain link rings along drop
-  for (let ly = -0.35; ly > -drop + 0.4; ly -= 0.42) {
-    iron.addLathe(0, ly, 0, [[0.04, 0], [0.06, 0.05], [0.04, 0.10]], 5);
-  }
+  chain(iron,0,0,0,drop-.91,1.60);
+  eye(iron,0,-drop+.833,0,.072,.094,.019);
   brass.addLathe(0, -drop - 0.72, 0, [
     [0.015, 0], [0.08, 0.12], [0.22, 0.28], [0.28, 0.48], [0.16, 0.64],
     [0.24, 0.78], [0.12, 0.96], [0.18, 1.18], [0.09, 1.48],
@@ -141,7 +138,10 @@ function buildChandelier(scene, mats, x, yHang, z, radius, twoTier, rng, ceilY =
       meshes.push(m);
     }
   }
-  return { pivot, meshes, phase: rng() * 10 };
+  const great=x< -20, localY=.46-drop;
+  const light={x,y:ceilY+localY,z,gridPad:.19,range:great?21:radius*4.5+7,r:1,g:.69,b:.31,
+    base:great?6.3:twoTier?4.6:3.1,fl:.08,sp:6.2,phase:rng()*10};
+  return {pivot,meshes,phase:light.phase,light,localY};
 }
 
 /**
@@ -230,7 +230,7 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
   // The older open nave candles retain their crossed fire. In a small cage
   // the two additive faces and their large corona used to fill the whole lamp.
   // Anchors give the actual wax top or oil cup, never the centre of a glow.
-  for (const [x,y,z,h=.12] of lanternAnchors) {
+  for (const [x,y,z,h=.12] of lanternAnchors.filter(Array.isArray)) {
     const ph=rng(), cy=y+h*.5;
     b.iron.addStrut([x,y-.009,z],[x+.002,y+.013,z],h*.048,h*.031,6);
     addLampTongue(wicks,x,y+.004,z,h*.56,h,ph);
@@ -256,7 +256,7 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
       const a = (i / 5) * Math.PI * 2;
       const rad = i === 0 ? 0.0 : 0.08 * sc;
       const x=br.x+Math.cos(a)*rad, z=br.z+Math.sin(a)*rad, ph=rng();
-      if(br.windBowl) addLampTongue(wicks,x,br.y,z,(i===0?.205:.131)*sc,(i===0?.43:.24+.105*ph)*sc,ph,.86);
+      if(br.basket) addLampTongue(wicks,x,br.y,z,(i===0?.205:.131)*sc,(i===0?.43:.24+.105*ph)*sc,ph,br.draft);
       else addFlameCross(flamesHearth,x,br.y,z,(i===0?.28:.20)*sc,(i===0?.52:.36)*sc,ph);
     }
     addHaloSprite(halos, br.x, br.y + 0.22 * sc, br.z, 0.92 * sc, 1.0, 0.56, 0.20, 0.28, rng() * 62.8, 1.15);
@@ -280,11 +280,16 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
     buildChandelier(scene, mats, 0, 5.15, 0.0, 1.58, true, rng),
     buildChandelier(scene, mats, 0, 5.75, -5.2, 0.95, false, rng),
     buildChandelier(scene, mats, 0, 5.95, 5.2, 0.95, false, rng),
-    buildChandelier(scene, mats, -33.68, 8.35, -12.20, 2.05, true, rng, 16.55),
-    buildChandelier(scene, mats, -39.92, 8.15, -12.20, 2.18, true, rng, 16.55),
-    buildChandelier(scene, mats, -46.16, 8.35, -12.20, 2.05, true, rng, 16.55),
+    buildChandelier(scene, mats, -33.68, 8.35, -12.20, 2.05, true, rng, 16.34),
+    buildChandelier(scene, mats, -39.92, 8.15, -12.20, 2.18, true, rng, 16.34),
+    buildChandelier(scene, mats, -46.16, 8.35, -12.20, 2.05, true, rng, 16.34),
   ];
 
+  for(const {pivot} of chandeliers){
+    const {x,y,z}=pivot.position;
+    b.necroWroughtIron.addLathe(x,y+.046,z,[[.045,0],[.075,.062],[.150,.085],[.107,.18]],8);
+    eye(b.necroWroughtIron,x,y+.045,z,.058,.055,.020,Math.PI*.62);
+  }
   // 6. Subtle adult Hogwarts touch: 9 enchanted floating beeswax votive tapers drifting high near apse & nave!
   const floatingCandles = [];
   const floatCoords = [
@@ -403,111 +408,50 @@ export function buildLightingProps(scene, b, mats, windows, candleSpots, lantern
   if (flameHearthMesh) flameHearthMesh.alphaIndex = 6;
   if (haloMesh) haloMesh.alphaIndex = 7;
 
-  // 9. 12 dynamic flickering point lights (balanced for dramatic warm-vs-cold chiaroscuro!)
+  // Architectural fill. Each actual lamp and basket supplies its own local light.
   const lightDefs = [
-    // 0: Roaring Gothic hearth (strong warm orange-amber key on West wall!)
-    { x: fx + 1.05, y: 0.95, z: 0.0, range: 11.5, r: 1.0, g: 0.48, b: 0.16, base: 4.8, fl: 0.22, sp: 9.5 },
-    // 1: Grand central two-tier chandelier (warm golden crown illuminating nave & vaults)
-    { x: 0.0, y: 5.75, z: 0.0, range: 14.5, r: 1.0, g: 0.68, b: 0.32, base: 4.6, fl: 0.08, sp: 6.2 },
-    // 2: South crown chandelier (lights entrance portal, spiral stair & organ!)
-    { x: 0.0, y: 6.15, z: -5.2, range: 11.5, r: 1.0, g: 0.64, b: 0.28, base: 3.1, fl: 0.09, sp: 7.4 },
-    // 3: North crown chandelier (frames dais arch & floating candles)
-    { x: 0.0, y: 6.35, z: 5.2, range: 11.5, r: 1.0, g: 0.66, b: 0.32, base: 3.0, fl: 0.09, sp: 5.8 },
-    // 4: Lectern & illuminated grimoire warm reading pool
+    // Roaring Gothic hearth (strong warm orange-amber key on West wall!)
+    { hearth:true,x: fx + .27, y: 0.95, z: 0.0, range: 11.5, r: 1.0, g: 0.48, b: 0.16, base: 4.8, fl: 0.22, sp: 9.5 },
+    // Lectern & illuminated grimoire warm reading pool
     { x: 0.0, y: 2.35, z: 7.75, range: 7.5, r: 1.0, g: 0.68, b: 0.34, base: 2.6, fl: 0.12, sp: 8.1 },
-    // 5: Armillary sealed star-heart (cool-warm mystical astral glow!)
-    { x: 0.0, y: ARCH.DAIS_Y + 2.68, z: 9.75, range: 8.5, r: 0.86, g: 0.88, b: 1.0, base: 3.0, fl: 0.10, sp: 2.6 },
-    // 6: Apse NW 7-branch candelabrum
-    { x: -2.42, y: 3.15, z: 8.92, range: 7.2, r: 1.0, g: 0.64, b: 0.26, base: 2.3, fl: 0.13, sp: 8.8 },
-    // 7: Apse NE 7-branch candelabrum
-    { x: 2.42, y: 3.15, z: 8.92, range: 7.2, r: 1.0, g: 0.64, b: 0.26, base: 2.3, fl: 0.13, sp: 9.2 },
-    // 8: NE Alchemist's table candles + subtle potion warmth
+    // Armillary sealed star-heart (cool-warm mystical astral glow!)
+    { pulse:0.75, x: 0.0, y: ARCH.DAIS_Y + 2.68, z: 9.75, range: 8.5, r: 0.86, g: 0.88, b: 1.0, base: 3.0, fl: 0.10, sp: 2.6 },
+    // Apse NW five-cup candelabrum
+    { x: -2.42, y: 2.53, z: 8.92, range: 7.2, r: 1.0, g: 0.64, b: 0.26, base: 2.3, fl: 0.13, sp: 8.8 },
+    // Apse NE five-cup candelabrum
+    { x: 2.42, y: 2.53, z: 8.92, range: 7.2, r: 1.0, g: 0.64, b: 0.26, base: 2.3, fl: 0.13, sp: 9.2 },
+    // NE Alchemist's table candles + subtle potion warmth
     { x: 2.60, y: 1.65, z: 5.25, range: 7.2, r: 1.0, g: 0.68, b: 0.32, base: 2.5, fl: 0.11, sp: 7.9 },
-    // 9: East lantern tabernacle South
-    { x: 3.55, y: 2.10, z: -2.7, range: 6.5, r: 1.0, g: 0.68, b: 0.32, base: 2.1, fl: 0.10, sp: 6.9 },
-    // 10: East lantern tabernacle North
-    { x: 3.55, y: 2.10, z: 2.7, range: 6.5, r: 1.0, g: 0.68, b: 0.32, base: 2.1, fl: 0.10, sp: 7.2 },
-    // 11: SE Scrying basin mystical moon-cyan glow
-    { x: 3.45, y: 1.75, z: -6.45, range: 7.0, r: 0.42, g: 0.72, b: 1.0, base: 2.4, fl: 0.10, sp: 2.2 },
-    // --- Grand East-West Connecting Corridor (5 atmospheric lights, indices 12..16) ---
-    // 12: Central crossing vaulted hanging lantern (beckons through Hall 1's opened double doors!)
-    { x: 0.0, y: 3.85, z: -12.20, range: 11.5, r: 1.0, g: 0.72, b: 0.38, base: 3.2, fl: 0.08, sp: 6.4 },
-    // 13: West gallery bay (lights viaduct oil painting, oak bench & interior Conservatory window)
-    { x: -6.40, y: 3.65, z: -12.20, range: 10.5, r: 1.0, g: 0.68, b: 0.34, base: 2.9, fl: 0.09, sp: 7.0 },
-    // 14: West sealed portcullis gate (warm amber glow from ascending Clock Tower stairs beyond bars!)
-    { x: -13.95, y: 3.35, z: -12.20, range: 10.0, r: 1.0, g: 0.62, b: 0.28, base: 2.7, fl: 0.11, sp: 5.9 },
-    // 15: East gallery bay (lights abbey willow oil painting, oak bench & interior Conservatory window)
-    { x: 6.40, y: 3.65, z: -12.20, range: 10.5, r: 1.0, g: 0.68, b: 0.34, base: 2.9, fl: 0.09, sp: 6.7 },
-    // 16: East sealed portcullis gate (cool-silver moonlit mist + warm lantern beyond East bars!)
-    { x: 13.95, y: 3.35, z: -12.20, range: 10.0, r: 0.78, g: 0.84, b: 1.0, base: 2.6, fl: 0.09, sp: 6.1 },
-    // --- Hall 2: Moondew Conservatory (5 atmospheric lights, indices 17..21) ---
-    // 17: Moondew Lotus Fountain restrained aquamarine moon-droplet glow (preserves dark stone texture contrast!)
-    { x: 0.0, y: 2.55, z: -22.20, range: 14.0, r: 0.32, g: 0.86, b: 0.78, base: 3.1, fl: 0.08, sp: 2.1 },
-    // 18: Conservatory NW cloister hanging lantern
-    { x: -3.55, y: 3.65, z: -18.75, range: 9.5, r: 1.0, g: 0.72, b: 0.38, base: 2.5, fl: 0.09, sp: 7.1 },
-    // 19: Conservatory NE cloister hanging lantern
-    { x: 3.55, y: 3.65, z: -18.75, range: 9.5, r: 1.0, g: 0.72, b: 0.38, base: 2.5, fl: 0.09, sp: 6.8 },
-    // 20: East herbalist potting bench & SE cloister warm golden-amber glow
+    // SE Scrying basin mystical moon-cyan glow
+    { pulse:0.55, x: 3.45, y: 1.75, z: -6.45, range: 7.0, r: 0.42, g: 0.72, b: 1.0, base: 2.4, fl: 0.10, sp: 2.2 },
+    // Moondew Lotus Fountain restrained aquamarine moon-droplet glow (preserves dark stone texture contrast!)
+    { pulse:0.65, x: 0.0, y: 2.55, z: -22.20, range: 14.0, r: 0.32, g: 0.86, b: 0.78, base: 3.1, fl: 0.08, sp: 2.1 },
+    // East herbalist potting bench & SE cloister warm golden-amber glow
     { x: 4.95, y: 2.55, z: -23.25, range: 10.5, r: 1.0, g: 0.78, b: 0.44, base: 2.8, fl: 0.10, sp: 7.6 },
-    // 21: South weeping Moon-Tree & SW cloister emerald-silver lantern shimmer
+    // South weeping Moon-Tree & SW cloister emerald-silver lantern shimmer
     { x: -1.15, y: 3.05, z: -26.25, range: 12.0, r: 0.46, g: 0.88, b: 0.78, base: 3.0, fl: 0.09, sp: 3.2 },
-    // --- East Wing: Gothic Viaduct & «Башня Затмений» Observatory (8 lights, indices 22..29; nearest 22 uploaded per frame!) ---
-    // 22: Viaduct West flaming braziers & arch lantern
-    { x: 20.40, y: 2.85, z: -12.20, range: 12.0, r: 1.0, g: 0.62, b: 0.28, base: 3.4, fl: 0.14, sp: 8.2 },
-    // 23: Viaduct Center flaming braziers (warm fire vs freezing silver-indigo abyss!)
-    { x: 24.40, y: 3.15, z: -12.20, range: 12.5, r: 1.0, g: 0.60, b: 0.26, base: 3.6, fl: 0.15, sp: 8.9 },
-    // 24: Viaduct East flaming braziers framing Observatory gatehouse arrival
-    { x: 28.40, y: 2.85, z: -12.20, range: 12.0, r: 1.0, g: 0.62, b: 0.28, base: 3.4, fl: 0.14, sp: 7.8 },
-    // 25: Observatory Grand Armillary Sphere golden-violet solar-eclipse heart (pulses on lore discovery!)
-    { x: 39.80, y: 3.75, z: -12.20, range: 15.5, r: 0.92, g: 0.78, b: 1.0, base: 4.4, fl: 0.09, sp: 2.4 },
-    // 26: Observatory East Giant Astral Clock Rose Window radiant amethyst-gold backlight
+    // Observatory Grand Armillary Sphere golden-violet solar-eclipse heart (pulses on lore discovery!)
+    { pulse:0.72, x: 39.80, y: 3.75, z: -12.20, range: 15.5, r: 0.92, g: 0.78, b: 1.0, base: 4.4, fl: 0.09, sp: 2.4 },
+    // Observatory East Giant Astral Clock Rose Window radiant amethyst-gold backlight
     { x: 44.20, y: 5.05, z: -12.20, range: 12.5, r: 0.76, g: 0.58, b: 1.0, base: 3.6, fl: 0.06, sp: 1.9 },
-    // 27: Observatory Upper Dome crown bronze chandelier & celestial fresco wash
+    // Observatory Upper Dome crown bronze chandelier & celestial fresco wash
     { x: 39.80, y: 9.85, z: -12.20, range: 14.5, r: 0.86, g: 0.76, b: 1.0, base: 3.8, fl: 0.07, sp: 5.4 },
-    // 28: Observatory NW & SW braziers warm amber counter-key
-    { x: 37.65, y: 2.15, z: -12.20, range: 11.5, r: 1.0, g: 0.58, b: 0.24, base: 3.2, fl: 0.13, sp: 8.4 },
-    // 29: Observatory NE & SE braziers + chart tables warm golden glow
-    { x: 41.95, y: 2.15, z: -12.20, range: 11.5, r: 1.0, g: 0.60, b: 0.26, base: 3.2, fl: 0.13, sp: 7.9 },
-    // --- West Wing: Great Hall of Ash & Oaths + Sunken Crypt (14 lights, indices 30..43; keeps [5],[11],[17],[25] unmutated!) ---
-    // 30: Ascending West stair gallery warm amber lantern glow
-    { x: -17.85, y: 4.35, z: -12.20, range: 11.5, r: 1.0, g: 0.66, b: 0.30, base: 3.4, fl: 0.10, sp: 6.4 },
-    // 31: Upper Gatehouse Landing lantern & flanking braziers
-    { x: -21.85, y: 5.85, z: -12.20, range: 13.0, r: 1.0, g: 0.68, b: 0.32, base: 3.9, fl: 0.11, sp: 7.1 },
-    // 32: Overlook Terrace & stairhead braziers warm welcome key
-    { x: -26.20, y: 4.85, z: -12.20, range: 15.5, r: 1.0, g: 0.66, b: 0.30, base: 4.4, fl: 0.12, sp: 6.8 },
-    // 33: Overlook Terrace North wing glow
-    { x: -26.00, y: 4.55, z: -6.20, range: 13.5, r: 1.0, g: 0.64, b: 0.28, base: 3.4, fl: 0.11, sp: 7.4 },
-    // 34: Overlook Terrace South wing glow
-    { x: -26.00, y: 4.55, z: -18.20, range: 13.5, r: 1.0, g: 0.64, b: 0.28, base: 3.4, fl: 0.11, sp: 7.0 },
-    // 35: Foot of grand central descending stairs braziers
-    { x: -32.40, y: 3.20, z: -12.20, range: 15.0, r: 1.0, g: 0.62, b: 0.26, base: 4.2, fl: 0.14, sp: 8.1 },
-    // 36: East Giant Wheel Chandelier illuminating banquet tables & hammerbeams
-    { x: -33.68, y: 9.10, z: -12.20, range: 22.0, r: 1.0, g: 0.70, b: 0.34, base: 6.2, fl: 0.08, sp: 5.8 },
-    // 37: Center Giant Wheel Chandelier
-    { x: -39.92, y: 8.95, z: -12.20, range: 24.0, r: 1.0, g: 0.68, b: 0.32, base: 6.8, fl: 0.08, sp: 5.4 },
-    // 38: West Giant Wheel Chandelier
-    { x: -46.16, y: 9.10, z: -12.20, range: 22.0, r: 1.0, g: 0.70, b: 0.34, base: 6.2, fl: 0.08, sp: 6.0 },
-    // 39: North Colossal Roaring Hearth fire key
-    { x: -39.92, y: 1.95, z: -4.85, range: 16.5, r: 1.0, g: 0.48, b: 0.16, base: 6.4, fl: 0.20, sp: 9.2 },
-    // 40: South Colossal Roaring Hearth fire key
-    { x: -39.92, y: 1.95, z: -19.55, range: 16.5, r: 1.0, g: 0.48, b: 0.16, base: 6.4, fl: 0.20, sp: 8.9 },
-    // 41: High Throne Dais & 4 framing cauldrons dramatic amber-gold key
-    { x: -51.40, y: 3.65, z: -12.20, range: 18.0, r: 1.0, g: 0.66, b: 0.30, base: 5.8, fl: 0.13, sp: 7.5 },
-    // 42: High Throne upper stained-glass lancet warm amber wash
+    // North Colossal Roaring Hearth fire key
+    { hearth:true,x: -39.92, y: 1.36, z: -3.52, range: 16.5, r: 1.0, g: 0.48, b: 0.16, base: 6.4, fl: 0.20, sp: 9.2 },
+    // South Colossal Roaring Hearth fire key
+    { hearth:true,x: -39.92, y: 1.36, z: -20.88, range: 16.5, r: 1.0, g: 0.48, b: 0.16, base: 6.4, fl: 0.20, sp: 8.9 },
+    // High Throne upper stained-glass lancet warm amber wash
     { x: -53.20, y: 10.60, z: -12.20, range: 18.0, r: 0.98, g: 0.68, b: 0.36, base: 4.8, fl: 0.06, sp: 2.2 },
-    // 43: Deep Crypt Flight 1 (unlit vault lanterns — faint cool stone spill from above)
+    // Deep Crypt Flight 1 (unlit vault lanterns — faint cool stone spill from above)
     { x: -46.16, y: 0.95, z: 0.60, range: 13.5, r: 0.72, g: 0.70, b: 0.68, base: 2.2, fl: 0.04, sp: 4.2 },
-    // 44: Deep Crypt Mid-Landing twin braziers & arched reliquary niche (y = -3.24)
-    { x: -46.16, y: -0.65, z: 5.80, range: 14.0, r: 0.96, g: 0.56, b: 0.24, base: 3.1, fl: 0.14, sp: 7.9 },
-    // 45: Deep Crypt Flight 2 & Lower Vestibule (unlit lanterns — dim cool limestone gloom)
+    // Deep Crypt Flight 2 & Lower Vestibule (unlit lanterns — dim cool limestone gloom)
     { x: -46.16, y: -4.25, z: 14.80, range: 14.5, r: 0.68, g: 0.72, b: 0.76, base: 2.1, fl: 0.04, sp: 3.8 },
-    // 46: Lower Crypt Chamber central Tomb of the First Castellan (4 flanking braziers, no candles)
-    { x: -46.16, y: -3.65, z: 27.00, range: 19.5, r: 1.0, g: 0.58, b: 0.24, base: 4.5, fl: 0.14, sp: 7.2 },
-    // 47: Lower Crypt Chamber North sealed catacomb gate & alcove brazier
-    { x: -46.16, y: -4.65, z: 33.40, range: 14.0, r: 0.84, g: 0.62, b: 0.36, base: 2.6, fl: 0.12, sp: 6.6 },
-    // Sheltered reading lamp on the oriel's western pier. Its reach ends on the balcony.
-    { ...LOGGIA_LAMP, range: 4.8, r: 1.0, g: .62, b: .29, base: 1.63, fl: .05, sp: 6.7 },
   ].map((l, i) => ({ ...l, intensity: l.base, phase: i * 1.93 }));
+
+  lightDefs.push(...chandeliers.map(ch=>ch.light));
+  for(const f of brazierSpots)if(f.basket && !f.ownLight)lightDefs.push({
+    x:f.x,y:f.y+.16*f.scale,z:f.z,range:8.7*f.scale,r:1,g:.59,b:.26,base:3.1*f.scale,fl:.13,sp:7.2,phase:f.z*.72+f.x,
+  });
 
   return {
     chandeliers,

@@ -1,3 +1,6 @@
+import { outsideCurb } from './castle/glazing.js';
+import { roseGable } from './castle/weatherwork.js';
+import { chain,hangLamp } from './castle/suspension.js';
 import { PLANTER_BEDS, planterTrim, CONS_FOUNTAIN, CONS_TREE_BED, CONS_BENCH, CONS_FLOOR_POTS, CONS_POT_FOOT_RATIO, CONS_LANTERN_POSTS } from './conservatoryPlanters.js';
 import { addConservatoryDecals } from './conservatoryDecals.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
@@ -114,12 +117,11 @@ function addFountainSpout(b, fx, fz, angle, rWall, yWall, rTip, yTip, scale = 1.
  * Helper: suspended hexagonal verdigris-copper & brass open-caged conservatory lantern.
  */
 function buildHangingLantern(b, x, topY, z, rodLen, lanternAnchors, scale = 1.0) {
-  const lTop = topY - rodLen;
+  if(rodLen>0)return hangLamp(b.consVerdigris,lanternAnchors,x,topY,z,rodLen,{scale,group:'glasshouse',range:6.3,draft:.052,shoe:.068});
+  // Rigid pedestal light: its tray is bolted to the column, not hung from above.
+  const lTop = topY;
   const lBot = lTop - 0.36 * scale;
   const lR = 0.125 * scale;
-  if (rodLen > 0.02) {
-    b.consVerdigris.addStrut([x, topY, z], [x, lTop + 0.12 * scale, z], 0.011 * scale, 0.011 * scale, 6);
-  }
   b.consVerdigris.addLathe(x, lBot - 0.055 * scale, z, [
     [0.012 * scale, 0], [0.05 * scale, 0.04 * scale], [lR, 0.055 * scale], [lR * 0.88, 0.08 * scale],
   ], 6, { smooth: false, capTop: true });
@@ -388,12 +390,14 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
   // 2. NORTH CASTLE KEEP FACADE WALL (z = -15.40, facing -Z into Conservatory)
   // Leaves EXACT openings for the central portal & the 2 interior arched corridor viewing windows!
   // ---------------------------------------------------------------------------
+  const gableBed=CORR.SPRING_Y+.04;
+  const rSegs=20;
   const addNorthStrip = (xa, xb, yaBot, useRoof = true, yaTop = 0) => {
     const sub = Math.max(1, Math.ceil((xb - xa) / 0.85));
     for (let i = 0; i < sub; i++) {
       const x0 = xa + (i / sub) * (xb - xa), x1 = xa + ((i + 1) / sub) * (xb - xa);
-      const t0 = useRoof ? consRoofY(x0) : yaTop;
-      const t1 = useRoof ? consRoofY(x1) : yaTop;
+      const t0 = useRoof ? gableBed : yaTop;
+      const t1 = useRoof ? gableBed : yaTop;
       b.consStone.addQuad(
         [x1, yaBot, NORTH_Z], [x0, yaBot, NORTH_Z], [x0, t0, NORTH_Z], [x1, t1, NORTH_Z],
         [0, 0, -1], [[x1 / 3.0, yaBot / 1.5], [x0 / 3.0, yaBot / 1.5], [x0 / 3.0, t0 / 1.5], [x1 / 3.0, t1 / 1.5]]
@@ -419,8 +423,8 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
       const xa = wxc + wArch[i][0], ya = wArch[i][1];
       const xb = wxc + wArch[i + 1][0], yb = wArch[i + 1][1];
       b.consStone.addQuad(
-        [xb, yb, NORTH_Z], [xa, ya, NORTH_Z], [xa, consRoofY(xa), NORTH_Z], [xb, consRoofY(xb), NORTH_Z],
-        [0, 0, -1], [[xb / 3.0, yb / 1.5], [xa / 3.0, ya / 1.5], [xa / 3.0, consRoofY(xa) / 1.5], [xb / 3.0, consRoofY(xb) / 1.5]]
+        [xb, yb, NORTH_Z], [xa, ya, NORTH_Z], [xa, gableBed, NORTH_Z], [xb, gableBed, NORTH_Z],
+        [0, 0, -1], [[xb / 3.0, yb / 1.5], [xa / 3.0, ya / 1.5], [xa / 3.0, gableBed / 1.5], [xb / 3.0, gableBed / 1.5]]
       );
     }
     // Aligned Conservatory-side colonnettes & molded verdigris-trimmed archivolt framing the viewing window!
@@ -451,8 +455,8 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
     const xb = -pHW + ((i + 1) / vSteps) * (pHW * 2);
     b.consStone.addQuad(
       [xb, portalArchY(xb, pHW), NORTH_Z], [xa, portalArchY(xa, pHW), NORTH_Z],
-      [xa, consRoofY(xa), NORTH_Z], [xb, consRoofY(xb), NORTH_Z],
-      [0, 0, -1], [[xb / 3.0, portalArchY(xb, pHW) / 1.5], [xa / 3.0, portalArchY(xa, pHW) / 1.5], [xa / 3.0, consRoofY(xa) / 1.5], [xb / 3.0, consRoofY(xb) / 1.5]]
+      [xa, gableBed, NORTH_Z], [xb, gableBed, NORTH_Z],
+      [0, 0, -1], [[xb / 3.0, portalArchY(xb, pHW) / 1.5], [xa / 3.0, portalArchY(xa, pHW) / 1.5], [xa / 3.0, gableBed / 1.5], [xb / 3.0, gableBed / 1.5]]
     );
   }
   // STRUCTURALLY ALIGNED double-order North portal columns, impost blocks & archivolts!
@@ -480,19 +484,7 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
     samplePointedArch(1.74, pSpring + 0.06, pRise + 0.18, 18, 0.78).map(([x, y]) => [x, y, NORTH_Z - 0.12]),
     0.058, { sides: 8, smooth: true }
   );
-  // Glowing high rose-lunette oculus above portal (backed by dark solid corridor vault masonry)
-  const roseY = 6.72, roseR = 1.18, roseZ = NORTH_Z - 0.09;
-  b.glassRose.addQuad(
-    [roseR, roseY - roseR, roseZ], [-roseR, roseY - roseR, roseZ],
-    [-roseR, roseY + roseR, roseZ], [roseR, roseY + roseR, roseZ],
-    [0, 0, -1], [[0, 0], [1, 0], [1, 1], [0, 1]]
-  );
-  const roseRing = Array.from({ length: 32 }, (_, i) => {
-    const a = (i / 32) * Math.PI * 2;
-    return [Math.cos(a) * roseR, roseY + Math.sin(a) * roseR, roseZ - 0.02];
-  });
-  b.consVerdigris.addSweptTube(roseRing, 0.075, { sides: 8, closed: true, smooth: true });
-  b.dressed.addSweptTube(roseRing.map(([x, y, z]) => [x * 1.11, roseY + (y - roseY) * 1.11, z + 0.02]), 0.09, { sides: 8, closed: true, smooth: true });
+  roseGable(b,CONS,consRoofY,gableBed,rSegs);
 
   // Physically anchored North-wall ivy (ZERO floating mid-wall curtains!):
   // 1) Outer bay trailing drapes pinned flush against stone directly beneath mounted iron espalier bars (y = 5.98)
@@ -532,7 +524,7 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
   }
   for (const xs of [-2.47, 2.47]) {
     buildConservatoryPilaster(b, xs, SOUTH_Z);
-    buildConservatoryPilaster(b, xs, NORTH_Z);
+    buildConservatoryPilaster(b,xs,NORTH_Z-.13);
   }
 
   const portalBand=.24;
@@ -648,7 +640,6 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
     buildGlassBay(b, xA, SOUTH_Z, xB, SOUTH_Z, DWARF_H + 0.14, EAVE_Y - 0.08);
   }
   // Curved South glass gable above EAVE_Y with radiating sunburst mullions
-  const rSegs = 20;
   for (let i = 0; i < rSegs; i++) {
     const xa = -HALF_W + (i / rSegs) * (HALF_W * 2);
     const xb = -HALF_W + ((i + 1) / rSegs) * (HALF_W * 2);
@@ -657,14 +648,14 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
     const va = (ya - EAVE_Y) / 1.45, vb = (yb - EAVE_Y) / 1.45;
     if (ya - EAVE_Y > 1e-3 && yb - EAVE_Y > 1e-3) {
       b.consGlass.addQuad(
-        [xa, EAVE_Y, SOUTH_Z - 0.08], [xb, EAVE_Y, SOUTH_Z - 0.08],
-        [xb, yb, SOUTH_Z - 0.08], [xa, ya, SOUTH_Z - 0.08],
+        [xa, EAVE_Y, SOUTH_Z], [xb, EAVE_Y, SOUTH_Z],
+        [xb, yb, SOUTH_Z], [xa, ya, SOUTH_Z],
         [0, 0, 1], [[ua, 0], [ub, 0], [ub, vb], [ua, va]]
       );
     } else if (yb - EAVE_Y > 1e-3) {
-      b.consGlass.addTri([xa, EAVE_Y, SOUTH_Z - 0.08], [xb, EAVE_Y, SOUTH_Z - 0.08], [xb, yb, SOUTH_Z - 0.08], [0, 0, 1], [[ua, 0], [ub, 0], [ub, vb]]);
+      b.consGlass.addTri([xa, EAVE_Y, SOUTH_Z], [xb, EAVE_Y, SOUTH_Z], [xb, yb, SOUTH_Z], [0, 0, 1], [[ua, 0], [ub, 0], [ub, vb]]);
     } else if (ya - EAVE_Y > 1e-3) {
-      b.consGlass.addTri([xa, EAVE_Y, SOUTH_Z - 0.08], [xb, EAVE_Y, SOUTH_Z - 0.08], [xa, ya, SOUTH_Z - 0.08], [0, 0, 1], [[ua, 0], [ub, 0], [ua, va]]);
+      b.consGlass.addTri([xa, EAVE_Y, SOUTH_Z], [xb, EAVE_Y, SOUTH_Z], [xa, ya, SOUTH_Z], [0, 0, 1], [[ua, 0], [ub, 0], [ua, va]]);
     }
   }
   for (let k = -3; k <= 3; k++) {
@@ -677,6 +668,12 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
   // ---------------------------------------------------------------------------
   // 4. SOARING VAULTED GLASS ROOF, VERDIGRIS TRUSSES & CENTRAL OCTAGONAL CUPOLA
   // ---------------------------------------------------------------------------
+  const cupR = CONS.CUPOLA_R, cupBase = 8.42, cupEave = 9.85, cupApex = 11.25;
+  const cupPts = Array.from({ length: 8 }, (_, i) => {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    return [Math.cos(a) * cupR, Math.sin(a) * cupR];
+  });
+  const curb=cupPts.map(([x,z])=>[x,CENTER_Z+z]);
   const zSegs = 12;
   for (let ix = 0; ix < rSegs; ix++) {
     const xa = -HALF_W + (ix / rSegs) * (HALF_W * 2);
@@ -686,13 +683,13 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
     for (let iz = 0; iz < zSegs; iz++) {
       const za = NORTH_Z + (iz / zSegs) * (SOUTH_Z - NORTH_Z);
       const zb = NORTH_Z + ((iz + 1) / zSegs) * (SOUTH_Z - NORTH_Z);
-      const zm = (za + zb) * 0.5;
-      if (Math.hypot(xm, zm - CENTER_Z) < CONS.CUPOLA_R * 0.90) continue;
-      b.consGlass.addQuad(
-        [xa, ya, za], [xb, yb, za], [xb, yb, zb], [xa, ya, zb],
-        [-xm * 0.14, -1, 0],
-        [[ix * 0.58, iz * 0.85], [(ix + 1) * 0.58, iz * 0.85], [(ix + 1) * 0.58, (iz + 1) * 0.85], [ix * 0.58, (iz + 1) * 0.85]]
-      );
+      const pane=[[xa,za],[xb,za],[xb,zb],[xa,zb]],out=
+        xa>cupR || xb< -cupR || za<CENTER_Z-cupR || zb>CENTER_Z+cupR ? [pane] : outsideCurb(pane,curb);
+      for(const poly of out){
+        const pts=poly.map(([x,z])=>[x,ya+(yb-ya)*(x-xa)/(xb-xa),z]);
+        const uv=poly.map(([x,z])=>[(ix+(x-xa)/(xb-xa))*.58,(iz+(z-za)/(zb-za))*.85]);
+        for(let k=2;k<pts.length;k++)b.consGlass.addTri(pts[0],pts[k-1],pts[k],[-xm*.14,-1,0],[uv[0],uv[k-1],uv[k]]);
+      }
     }
   }
   for (const zs of zStations) {
@@ -719,11 +716,6 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
     }
   }
 
-  const cupR = CONS.CUPOLA_R, cupBase = 8.42, cupEave = 9.85, cupApex = 11.25;
-  const cupPts = Array.from({ length: 8 }, (_, i) => {
-    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-    return [Math.cos(a) * cupR, Math.sin(a) * cupR];
-  });
   b.consVerdigris.addSweptTube(cupPts.map(([x, z]) => [x, cupBase, CENTER_Z + z]), 0.11, { sides: 8, closed: true });
   b.consVerdigris.addSweptTube(cupPts.map(([x, z]) => [x, cupEave, CENTER_Z + z]), 0.095, { sides: 8, closed: true });
   for (let i = 0; i < 8; i++) {
@@ -787,7 +779,8 @@ export function buildConservatory(scene, b, mats, colliders, candleSpots, lanter
 
   // Hanging central botanical verdigris chandelier ring above the Moondew Fountain!
   const chY = 5.95, chR = 1.48;
-  b.consVerdigris.addStrut([0, cupApex - 0.08, CENTER_Z], [0, chY + 1.45, CENTER_Z], 0.022, 0.022, 8);
+  b.consVerdigris.addLathe(0,cupApex-.10,CENTER_Z,[[.057,0],[.125,.06],[.082,.12]],8);
+  chain(b.necroWroughtIron,0,cupApex-.09,CENTER_Z,cupApex-.09-chY-1.45,1.35);
   const chRingPts = Array.from({ length: 32 }, (_, i) => {
     const a = (i / 32) * Math.PI * 2;
     return [Math.cos(a) * chR, chY, CENTER_Z + Math.sin(a) * chR];

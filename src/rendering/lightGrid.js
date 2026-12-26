@@ -6,12 +6,12 @@ const atlasWidth=512;
 export function buildLightGrid(lights) {
   if(lights.length>255) throw new Error('World light atlas supports 255 stationary lights');
   const axes=['x','y','z'];
-  const min=axes.map(k=>Math.floor(Math.min(0,...lights.map(l=>l[k]-l.range))/LIGHT_CELL)*LIGHT_CELL);
-  const dims=axes.map((k,i)=>Math.max(1,Math.ceil((Math.max(0,...lights.map(l=>l[k]+l.range))-min[i])/LIGHT_CELL)));
+  const min=axes.map(k=>Math.floor(Math.min(0,...lights.map(l=>l[k]-l.range-(l.gridPad||0)))/LIGHT_CELL)*LIGHT_CELL);
+  const dims=axes.map((k,i)=>Math.max(1,Math.ceil((Math.max(0,...lights.map(l=>l[k]+l.range+(l.gridPad||0)))-min[i])/LIGHT_CELL)));
   const cells=Array.from({length:dims[0]*dims[1]*dims[2]},()=>[]);
   const index=(x,y,z)=>x+dims[0]*(z+dims[2]*y);
   lights.forEach((l,i)=>{
-    const p=[l.x,l.y,l.z], r=l.range;
+    const p=[l.x,l.y,l.z], r=l.range+(l.gridPad||0);
     const low=p.map((n,j)=>Math.max(0,Math.floor((n-r-min[j])/LIGHT_CELL)));
     const high=p.map((n,j)=>Math.min(dims[j]-1,Math.floor((n+r-min[j])/LIGHT_CELL)));
     for(let y=low[1];y<=high[1];y++) for(let z=low[2];z<=high[2];z++) for(let x=low[0];x<=high[0];x++) {
@@ -42,6 +42,7 @@ export function encodeWorldLights(lights,grid,data=new Uint8Array((lights.length
     const intensity=word(l.intensity??l.base??0,128);
     data.set([byte(l.r,2),byte(l.g,2),byte(l.b,2),intensity>>8],base+2*row);
     data[base+3*row]=intensity&255;
+    data[base+3*row+1]=l.room||0;
   }
   return data;
 }

@@ -1,3 +1,5 @@
+import { galleryCover,naveFlue,porchApron } from './castle/weatherwork.js';
+import { hangLamp } from './castle/suspension.js';
 import { ARCH } from '../config.js';
 import { getScriptoriumVaultY, pointedArchY, samplePointedArch } from '../utils/archMath.js';
 import { SCRIPTORIUM } from './scriptoriumState.js';
@@ -37,39 +39,6 @@ export function corrVaultY(z) {
 export function portalArchY(x, hw) {
   const u = Math.min(1, Math.abs(x) / hw);
   return CORR.PORTAL_SPRING + CORR.PORTAL_RISE * pointedArchY(u, 0.78);
-}
-
-/**
- * Helper: suspended Gothic forged-iron & brass octagonal gallery lantern.
- */
-function addGalleryLantern(b, x, topY, z, rodLen, lanternAnchors, scale = 1.0) {
-  const lTop = topY - rodLen;
-  const lBot = lTop - 0.40 * scale;
-  const lR = 0.145 * scale;
-  if (rodLen > 0.02) {
-    b.iron.addStrut([x, topY, z], [x, lTop + 0.12 * scale, z], 0.013 * scale, 0.013 * scale, 6);
-  }
-  b.iron.addLathe(x, lBot - 0.06 * scale, z, [
-    [0.012 * scale, 0], [0.06 * scale, 0.04 * scale], [lR, 0.06 * scale], [lR * 0.88, 0.09 * scale],
-  ], 8, { smooth: false, capTop: true });
-  b.iron.addLathe(x, lTop, z, [
-    [lR * 1.28, 0], [lR * 0.78, 0.09 * scale], [0.026 * scale, 0.15 * scale],
-  ], 8, { smooth: false, capTop: true });
-  b.brass.addLathe(x, lTop - 0.015 * scale, z, [
-    [lR * 1.18, 0], [lR * 1.28, 0.015 * scale], [lR * 1.18, 0.03 * scale],
-  ], 8, { smooth: false, capTop: false, capBottom: false });
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    b.brass.addStrut(
-      [x + Math.cos(a) * lR * 0.88, lBot + 0.015 * scale, z + Math.sin(a) * lR * 0.88],
-      [x + Math.cos(a) * lR * 1.06, lTop + 0.01 * scale, z + Math.sin(a) * lR * 1.06],
-      0.008 * scale, 0.008 * scale, 5
-    );
-  }
-  b.wax.addLathe(x, lBot + 0.03 * scale, z, [
-    [0.034 * scale, 0], [0.036 * scale, 0.11 * scale], [0.028 * scale, 0.15 * scale],
-  ], 8, { smooth: true });
-  lanternAnchors.push([x, lBot + 0.18 * scale, z, 0.12 * scale]);
 }
 
 /**
@@ -631,7 +600,7 @@ export function buildCorridor(b, colliders, candleSpots, lanternAnchors) {
     }
     // Hang warm octagonal Gothic gallery lantern at exact center of every bay!
     const xc = (xa + xb) * 0.5;
-    addGalleryLantern(b, xc, SPRING_Y + CORR.VAULT_RISE - 0.04, Z_MID, 2.55, lanternAnchors, i === 3 ? 1.18 : 1.0);
+    hangLamp(b.necroWroughtIron,lanternAnchors,xc,SPRING_Y+CORR.VAULT_RISE-.106,Z_MID,2.20,{group:'gallery',scale:i===3?1.18:1,range:8.4,base:2.75});
   }
   // Longitudinal ridge rib running the entire 29.6 m vault apex + 8 transverse ribs + engaged piers
   const apexY = SPRING_Y + CORR.VAULT_RISE;
@@ -654,28 +623,13 @@ export function buildCorridor(b, colliders, candleSpots, lanternAnchors) {
   // Every wall & buttress plunges continuously to y = -32 m into the abyssal mist — zero floating masonry!
   const zRoofS = Z_S - 0.60; // aligns tightly with exterior South wall zBack = -14.76 (no eave gap!)
   const zRoofN = Z_N + 0.60;
-  const roofMat = b.obsCopper || b.corrStone;
-  // Center South roof reaches behind Conservatory North wall (STHROAT_Z1 = -15.40); outer wings align tightly at zRoofS!
-  for (const [rx0, rx1, zsEave] of [[X_MIN - 0.58, -7.35, zRoofS], [-7.35, 7.35, STHROAT_Z1 + 0.06], [7.35, X_MAX + 0.58, zRoofS]]) {
-    roofMat.addQuad(
-      [rx0, SPRING_Y + 0.04, zsEave], [rx1, SPRING_Y + 0.04, zsEave],
-      [rx1, apexY + 0.35, Z_MID], [rx0, apexY + 0.35, Z_MID],
-      [0, 0.72, -0.68], [[rx0 / 2.8, 0], [rx1 / 2.8, 0], [rx1 / 2.8, 2.2], [rx0 / 2.8, 2.2]]
-    );
-  }
-  roofMat.addQuad(
-    [X_MAX + 0.58, SPRING_Y + 0.04, zRoofN], [X_MIN - 0.58, SPRING_Y + 0.04, zRoofN],
-    [X_MIN - 0.58, apexY + 0.35, Z_MID], [X_MAX + 0.58, apexY + 0.35, Z_MID],
-    [0, 0.72, 0.68], [[0, 0], [10, 0], [10, 2.2], [0, 2.2]]
-  );
+  galleryCover(b,CORR,corrVaultY);
   // Continuous exterior stone cornice along the corridor eaves
   for (const [zw, oz] of [[zRoofS, -1], [zRoofN, 1]]) {
     b.dressed.addBox(0, SPRING_Y + 0.06, zw + oz * 0.04, (X_MAX + 0.65) * 2, 0.22, 0.24, 0, 2.2, 0.02);
   }
   // Solid triangular gable caps at East & West corridor ends (x = ±15.36) + grounded stepped Gothic buttresses!
   for (const s of [-1, 1]) {
-    const gx = s * (X_MAX + 0.56);
-    b.corrStone.addTri([gx, SPRING_Y + 0.04, zRoofS], [gx, SPRING_Y + 0.04, zRoofN], [gx, apexY + 0.35, Z_MID], [s, 0, 0], [[0, 0], [2.2, 0], [1.1, 1.0]]);
     for (const bx of [s * 10.60, s * 14.80]) {
       for (const [zw, oz] of [[Z_S - 0.56, -1], [Z_N + 0.56, 1]]) {
         b.corrStone.addBox(bx, -14.6, zw + oz * 0.34, 0.64, 34.8, 0.68, 0, 2.6, 0.02); // y = -32.0 .. +2.8
@@ -723,6 +677,9 @@ export function buildCorridor(b, colliders, candleSpots, lanternAnchors) {
   ];
   const keepN = apOut[3][1]; // ~8.615 m
 
+  porchApron(b,keepX,keepZ-.64,zRoofN,SPRING_Y+.04);
+
+  naveFlue(b,keepX,keepEave,keepApex);
   // South keep facade, stepped gable & turrets rising above the corridor roof
   b.corrStone.addBox(0, (keepParapet + 5.0) * 0.5, keepZ - 0.32, keepX * 2, keepParapet - 5.0, 0.65, 0, 2.6, 0.02);
   b.corrStone.addTri([-keepX, keepEave, keepZ - 0.64], [keepX, keepEave, keepZ - 0.64], [0, keepApex, keepZ - 0.64], [0, 0, -1], [[0, 0], [5, 0], [2.5, 2.2]]);

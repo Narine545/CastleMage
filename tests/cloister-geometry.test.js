@@ -44,8 +44,8 @@ test('Open Cloister uses strictly zero brass/copper/wax/candles and populates co
   assert.equal(b.obsCopper.positions.length, 0);
   assert.equal(b.wax.positions.length, 0);
   assert.equal(b.iron.positions.length, 0);
-  assert.equal(lanternAnchors.length, 2, 'Only NE & SW corner oil-wick lanterns should be lit');
-  assert.equal(res.lightDefs.length, 6);
+  assert.equal(lanternAnchors.filter(l=>l.lit).length, 2, 'Only NE & SW corner oil-wick lanterns should be lit');
+  assert.equal(res.lightDefs.length+lanternAnchors.filter(l=>l.lit).length,6); // local lights now ride the pendants
 
   for (const k of [
     'cloisterStone', 'cloisterCarved', 'cloisterFlagstone', 'cloisterGravel', 'cloisterMoss',

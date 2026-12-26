@@ -17,6 +17,8 @@
  * double as a runtime smoke test for the production code path.
  */
 import { execFileSync } from 'node:child_process';
+import {HUB_REPORTS} from './fixtures/hub-reports.mjs';
+import {checkHubFittings} from './check-hub-fittings.mjs';
 import {checkShoreWater} from './check-shore-water.mjs';
 import { checkPortalCircuit } from './check-portal-circuit.mjs';
 import fs from 'node:fs';
@@ -135,6 +137,7 @@ const VIEWPOINTS = [
   { slug:'156-shore-winder', pos:[153.924,35.978,-371.342], target:[152.32,38.113,-375.039], shore:true },
   { slug:'157-shore-bridge', pos:[243.7,1.86,-287.3], target:[232.453,4,-294.584], shore:true },
   { slug:'158-shore-reef-back', pos:[169.79,1.03,-349.8], target:[167.036,0.46,-346.76], shore:true },
+  ...HUB_REPORTS,
   { slug:'159-shore-waterline', pos:[266.24,2.421,-238.24], target:[261.65,0.51,-243.4], shore:true, waterCheck:true },
   { slug: '41-viaduct-moon-silhouettes', pos: [23.1, 1.65, -10.65], target: [25.1, 11.55, 24.0] },
   { slug: '37-viaduct-abyss', pos: [23.2, 1.65, -9.55], target: [19.5, -18, -3.0] },
@@ -346,6 +349,7 @@ async function main() {
 
     let bridgeTested=false;
     for (const vp of viewpoints) {
+      if(vp.hubCheck)await checkHubFittings(page,(name,buffer)=>fs.writeFileSync(path.join(outDir,`181-${name}.png`),buffer));
       if(vp.portalCircuit)await checkPortalCircuit(page);
       if(vp.waterCheck)await checkShoreWater(page,(name,buffer)=>fs.writeFileSync(path.join(outDir,`159-${name}.png`),buffer));
       if ((vp.docked || vp.lower) && !bridgeTested) {

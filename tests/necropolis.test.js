@@ -49,7 +49,9 @@ test('Necropolis emits finite bespoke geometry with localized water and real lig
   }
   assert.equal(builders.necroWater.triangleCount,2);
   assert.equal(scene.brazierSpots.length,NECROPOLIS_FIRES.length);
-  assert.equal(lanterns.length,4);
+  assert.equal(lanterns.length,2);
+  assert.ok(lanterns.every(l=>l.group==='court-gate' && l.z<r.lower.z0 && l.glazed && l.lit));
+  assert.ok(scene.lightDefs.every(l=>l.z<=r.lower.z0),'no orphaned descent light');
   assert.ok(scene.lightDefs.some(l=>l.b>l.r && l.z<n.CRYPT_FRONT));
   assert.ok(colliders.some(c=>c.tag==='necro-star-basin'));
   assert.ok(colliders.some(c=>c.tag==='necro-gallery-pier'));

@@ -1,3 +1,5 @@
+import { candelabrum } from './castle/fireFurniture.js';
+import { hangLamp } from './castle/suspension.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { ARCH } from '../config.js';
@@ -337,20 +339,7 @@ function buildGothicLanternTabernacle(b, cx, cz, rotY, lanternAnchors) {
   b.brass.addLathe(cx, 3.64, cz, [[0.016, 0], [0.048, 0.08], [0.014, 0.16], [0.032, 0.24], [0.006, 0.32]], 6, { smooth: false });
 
   // 6. Suspended open-caged hexagonal brass-and-iron sanctuary lantern hanging inside the tabernacle (y = 1.66..2.32)
-  const lBot = 1.72, lTop = 2.18, lR = 0.115;
-  b.brass.addStrut([cx, 2.52, cz], [cx, lTop + 0.14, cz], 0.012, 0.012, 5); // suspension rod
-  b.iron.addLathe(cx, lBot - 0.06, cz, [[0.012, 0], [0.048, 0.04], [lR, 0.06], [lR * 0.9, 0.09]], 6, { smooth: false, capTop: true });
-  b.iron.addLathe(cx, lTop, cz, [[lR * 1.18, 0], [lR * 0.72, 0.08], [0.028, 0.14]], 6, { smooth: false, capTop: true });
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    b.brass.addStrut(
-      [cx + Math.cos(a) * lR * 0.92, lBot + 0.01, cz + Math.sin(a) * lR * 0.92],
-      [cx + Math.cos(a) * lR * 1.06, lTop + 0.01, cz + Math.sin(a) * lR * 1.06],
-      0.009, 0.009, 4
-    );
-  }
-  b.wax.addLathe(cx, lBot + 0.03, cz, [[0.036, 0], [0.038, 0.12], [0.028, 0.16]], 7);
-  lanternAnchors.push([cx, lBot + 0.19, cz]);
+  hangLamp(b.iron,lanternAnchors,cx,2.503,cz,.146,{scale:.88,group:'shrine',range:6.5,base:2.1,draft:.031});
 }
 
 /**
@@ -761,13 +750,7 @@ export function buildFurniture(scene, b, mats, colliders, rng) {
   buildTrestleTable(b, atx, atz, 2.25, 0.98, -Math.PI / 2);
   buildAlchemyClutter(b, atx, 0.78, atz, -Math.PI / 2);
   buildBookStack(b, atx + 0.22, 0.78, atz - 0.86, 4, rng, 0.3);
-  // Small brass tri-candelabrum on table corner (window side)
-  const tcx = atx + 0.20, tcz = atz + 0.82;
-  b.brass.addLathe(tcx, 0.78, tcz, [[0.10, 0], [0.025, 0.08], [0.02, 0.30], [0.05, 0.34]], 8);
-  for (const dz of [-0.14, 0, 0.14]) {
-    b.brass.addSweptTube([[tcx, 0.98, tcz], [tcx, 1.06, tcz + dz], [tcx, 1.12 + (dz === 0 ? 0.06 : 0), tcz + dz]], 0.012, { sides: 5 });
-    candleSpots.push({ x: tcx, y: 1.12 + (dz === 0 ? 0.06 : 0), z: tcz + dz, h: 0.18 + (dz === 0 ? 0.05 : 0), r: 0.024, halo: 0.24 });
-  }
+  candleSpots.push(...candelabrum(b.necroWroughtIron,atx+.17,.78,atz+.82,.74,.63));
   colliders.push({ type: 'box', minX: atx - 0.62, maxX: atx + 0.62, minZ: atz - 1.25, maxZ: atz + 1.25, tag: 'alchemy-table' });
 
   // SW Study Table with antique celestial globe & stacked tomes (verified non-overlapping layout!)
@@ -1239,40 +1222,8 @@ export function buildFurniture(scene, b, mats, colliders, rng) {
   buildWallTapestry(b, 3.45, 1.55, 3.35, ARCH.SOUTH_Z, 2.0, 0);
 
   // ---------------------------------------------------------------------------
-  // 13. TWIN 7-BRANCH STANDING CANDELABRA (Flanking the Apse Dais!)
-  // ---------------------------------------------------------------------------
-  for (const sx of [-2.42, 2.42]) {
-    const cz2 = 8.92;
-    // Tripod scrolled wrought-iron base & fluted stem with brass knops
-    for (let i = 0; i < 3; i++) {
-      const a = (i * Math.PI * 2) / 3;
-      b.iron.addSweptTube([
-        [sx + Math.cos(a) * 0.44, dy, cz2 + Math.sin(a) * 0.44],
-        [sx + Math.cos(a) * 0.28, dy + 0.24, cz2 + Math.sin(a) * 0.28],
-        [sx, dy + 0.36, cz2],
-      ], 0.036, { sides: 6 });
-    }
-    b.iron.addLathe(sx, dy + 0.18, cz2, [[0.14, 0], [0.06, 0.18], [0.045, 2.08], [0.16, 2.22]], 8);
-    b.brass.addLathe(sx, dy + 1.22, cz2, [[0.06, 0], [0.12, 0.07], [0.06, 0.14]], 8);
-    // 6 radial curving S-arms + 1 tall central spike
-    for (let i = 0; i < 6; i++) {
-      const a = (i * Math.PI) / 3;
-      const ar = 0.38;
-      const ax2 = sx + Math.cos(a) * ar, az2 = cz2 + Math.sin(a) * ar;
-      const ay2 = dy + 2.34 + (i % 2) * 0.08;
-      b.brass.addSweptTube([
-        [sx, dy + 1.98, cz2],
-        [sx + Math.cos(a) * 0.26, dy + 1.92, cz2 + Math.sin(a) * 0.26],
-        [ax2, ay2 - 0.14, az2],
-        [ax2, ay2, az2],
-      ], 0.022, { sides: 5 });
-      b.brass.addLathe(ax2, ay2 - 0.03, az2, [[0.02, 0], [0.09, 0.03], [0.08, 0.05]], 7);
-      candleSpots.push({ x: ax2, y: ay2 + 0.02, z: az2, h: 0.22 + (i % 3) * 0.06, r: 0.03, halo: 0.30 });
-    }
-    b.brass.addLathe(sx, dy + 2.38, cz2, [[0.03, 0], [0.12, 0.04], [0.10, 0.07]], 8);
-    candleSpots.push({ x: sx, y: dy + 2.45, z: cz2, h: 0.38, r: 0.036, halo: 0.36 });
-    colliders.push({ type: 'circle', x: sx, z: cz2, r: 0.46 });
-  }
+  // Paired reading lights flank the apse, clear of the lectern and approach.
+  for(const x of [-2.42,2.42]) candleSpots.push(...candelabrum(b.necroWroughtIron,x,dy,8.92,1.85,1,colliders));
 
   // ---------------------------------------------------------------------------
   // 14. WROUGHT-IRON WALL SCONCES (Flanking South portal & upper gallery)

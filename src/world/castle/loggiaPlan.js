@@ -2,7 +2,6 @@
 // capsule perimeter and the map. The south side is open, not another railing.
 export const LOGGIA = { left:20.88, right:23.92, cx:22.4, join:-10.45, tread:.34, rise:.16, count:3 };
 export const LOGGIA_ROOF=6.13; // ridge bed; add .08 for the slate cap
-export const LOGGIA_LAMP={x:20.13,y:2.42,z:-7.97}; // flame centre
 const {left,right,join,tread,count}=LOGGIA;
 const landing=join+tread*count;
 export const LOGGIA_EDGE=[

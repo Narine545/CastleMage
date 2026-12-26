@@ -1,9 +1,11 @@
+import { bridgeFire,fireBasket } from './castle/fireFurniture.js';
+import { hangLamp } from './castle/suspension.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { pointedArchY, samplePointedArch } from '../utils/archMath.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
 import { addAlignedLancetTracery, CORR } from './buildCorridor.js';
 import { buildLoggia } from './castle/loggia.js';
-import { LOGGIA, LOGGIA_LAMP } from './castle/loggiaPlan.js';
+import { LOGGIA } from './castle/loggiaPlan.js';
 import { NECROPOLIS } from './necropolisState.js';
 
 /**
@@ -55,100 +57,11 @@ function quadBez3(p0, p1, p2, segs = 10) {
 }
 
 /**
- * Helper: sculpted 3D wrought-iron & antique-brass flaming tripod brazier with glowing ember bed.
- * Pushes the flame & halo coordinates into `brazierSpots`.
- */
-function addFlamingBrazier(b, x, baseY, z, brazierSpots, scale = 1.0, onPedestal = false) {
-  const legH = onPedestal ? 0.36 * scale : 0.86 * scale;
-  const bowlY = baseY + legH;
-  const bowlR = 0.28 * scale;
-  if (!onPedestal) {
-    // 3 gracefully flared forged-iron tripod legs + lower stretcher ring
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + 0.35;
-      const cs = Math.cos(a), sn = Math.sin(a);
-      const pts = quadBez3(
-        [x + cs * 0.29 * scale, baseY + 0.01, z + sn * 0.29 * scale],
-        [x + cs * 0.14 * scale, baseY + legH * 0.55, z + sn * 0.14 * scale],
-        [x + cs * 0.24 * scale, bowlY + 0.04 * scale, z + sn * 0.24 * scale],
-        8
-      );
-      b.iron.addSweptTube(pts, 0.024 * scale, { sides: 8, radiusEnd: 0.018 * scale, smooth: true });
-      b.brass.addLathe(x + cs * 0.29 * scale, baseY, z + sn * 0.29 * scale, [
-        [0.042 * scale, 0], [0.036 * scale, 0.035 * scale], [0.022 * scale, 0.06 * scale],
-      ], 10, { smooth: true });
-    }
-    b.brass.addLathe(x, baseY + legH * 0.42, z, [
-      [0.14 * scale, -0.015 * scale], [0.195 * scale, 0], [0.14 * scale, 0.015 * scale],
-    ], 16, { smooth: true, capTop: false, capBottom: false });
-  } else {
-    // Short heavy turned stone-to-iron pedestal stem
-    b.iron.addLathe(x, baseY, z, [
-      [0.18 * scale, 0], [0.15 * scale, 0.08 * scale], [0.10 * scale, legH * 0.65], [0.18 * scale, legH],
-    ], 12, { smooth: true });
-    b.brass.addLathe(x, baseY + legH * 0.55, z, [
-      [0.10 * scale, 0], [0.135 * scale, 0.02 * scale], [0.10 * scale, 0.04 * scale],
-    ], 12, { smooth: true, capTop: false, capBottom: false });
-  }
-  // Ribbed dark-iron fire dish + decorative gilded bronze rim band
-  b.iron.addLathe(x, bowlY - 0.04 * scale, z, [
-    [0.08 * scale, 0], [bowlR * 0.72, 0.08 * scale], [bowlR, 0.19 * scale],
-    [bowlR * 1.12, 0.24 * scale], [bowlR * 1.06, 0.27 * scale], [bowlR * 0.88, 0.25 * scale],
-    [bowlR * 0.68, 0.14 * scale],
-  ], 18, { smooth: true, capTop: false });
-  b.brass.addLathe(x, bowlY + 0.19 * scale, z, [
-    [bowlR * 1.02, -0.016 * scale], [bowlR * 1.16, 0], [bowlR * 1.02, 0.016 * scale],
-  ], 18, { smooth: true, capTop: false, capBottom: false });
-  // Glowing domed bed of charred coals & embers inside bowl
-  b.ember.addLathe(x, bowlY + 0.16 * scale, z, [
-    [bowlR * 0.84, 0], [bowlR * 0.68, 0.065 * scale], [bowlR * 0.34, 0.11 * scale], [0.02 * scale, 0.125 * scale],
-  ], 14, { smooth: true, capBottom: false });
-  brazierSpots.push({ x, y: bowlY + 0.24 * scale, z, scale, windBowl:true });
-}
-
-/**
  * Helper: suspended octagonal oxidized-bronze & brass astral sanctuary lantern.
  */
 function addAstralLantern(b, x, topY, z, chainLen, lanternAnchors, scale = 1.0, glazed = false) {
-  const lTop = topY - chainLen;
-  const lBot = lTop - 0.38 * scale;
-  const lR = 0.135 * scale;
-  if (chainLen > 0.02) {
-    b.iron.addStrut([x, topY, z], [x, lTop + 0.14 * scale, z], 0.012 * scale, 0.012 * scale, 6);
-  }
-  b.obsCopper.addLathe(x, lBot - 0.08 * scale, z, [
-    [0.010 * scale, 0], [0.048 * scale, 0.05 * scale], [lR, 0.08 * scale], [lR * 0.90, 0.11 * scale],
-  ], 8, { smooth: false });
-  b.obsCopper.addLathe(x, lTop, z, [
-    [lR * 1.28, 0], [lR * 0.72, 0.09 * scale], [0.024 * scale, 0.16 * scale],
-  ], 8, { smooth: false });
-  b.brass.addLathe(x, lTop - 0.005 * scale, z, [
-    [lR * 1.22, -0.012 * scale], [lR * 1.32, 0], [lR * 1.22, 0.012 * scale],
-  ], 12, { smooth: true, capTop: false, capBottom: false });
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    b.brass.addStrut(
-      [x + Math.cos(a) * lR * 0.92, lBot + 0.02 * scale, z + Math.sin(a) * lR * 0.92],
-      [x + Math.cos(a) * lR * 1.08, lTop + 0.01 * scale, z + Math.sin(a) * lR * 1.08],
-      0.008 * scale, 0.008 * scale, 5
-    );
-    if (glazed) {
-      // The glass beds into the six bars, the turned tray and the cap. Only
-      // the lamps exposed to the wind are glazed; the chapel cages stay open.
-      const pane = (j,v) => {
-        const angle = j*Math.PI/3, r = lR*(.91+.16*v);
-        return [x+r*Math.cos(angle), lBot+(.027+.354*v)*scale, z+r*Math.sin(angle)];
-      };
-      const N = [Math.cos(a+Math.PI/6),0,Math.sin(a+Math.PI/6)];
-      b.windGlass.addQuad(pane(i,0),pane(i+1,0),pane(i+1,1),pane(i,1),N,[[0,0],[1,0],[1,1],[0,1]]);
-      for (const v of [.075,.91]) b.obsCopper.addStrut(pane(i,v),pane(i+1,v),.0045*scale,.0045*scale,5);
-    }
-  }
-  b.wax.addLathe(x, lBot + 0.03 * scale, z, [
-    [0.034 * scale, 0], [0.038 * scale, 0.12 * scale], [0.026 * scale, 0.16 * scale],
-  ], 10, { smooth: true });
-  const flameH=.13*scale;
-  lanternAnchors.push([x,lBot+.19*scale,z,flameH]);
+  hangLamp(b.necroWroughtIron,lanternAnchors,x,topY,z,chainLen,{scale,group:glazed?'viaduct':x<33?'gatehouses':'rotunda',
+    draft:glazed?.114:.041,glazed,base:glazed?2.5:1.35,range:glazed?7.0:4.3});
 }
 
 /**
@@ -192,7 +105,7 @@ function buildGatehouseThroat(b, x0, x1, hw, turretSide, lanternAnchors, { floor
     b.dressed.addSweptTube(archPts.map(([u, y]) => [xm, y - 0.02, zc + u]), 0.085, { sides: 8, smooth: true });
   }
   b.obsStone.addBox(xm, sp + rise + 0.34, zc, len + 0.04, 0.62, (hw + wallT) * 2 + 0.18, 0, 2.2, 0.02);
-  addAstralLantern(b, (floorX0 + floorX1) * 0.5, sp + rise - 0.04, zc, 0.85, lanternAnchors, 0.92);
+  addAstralLantern(b, xm, sp + rise - (len>=.90?.085:0), zc, 0.85, lanternAnchors, 0.92);
 
   // Exterior arched portal facade on the bridge-facing side (`turretSide` = +1 at x1, -1 at x0)
   const fx = turretSide > 0 ? x1 : x0;
@@ -237,7 +150,7 @@ function buildGatehouseThroat(b, x0, x1, hw, turretSide, lanternAnchors, { floor
 /**
  * Helper: build the «Виадук Шепчущих Ветров» open-air moonlit Gothic stone bridge (x in [16.40, 32.40]).
  */
-function buildViaductBridge(b, lanternAnchors, brazierSpots) {
+function buildViaductBridge(b, colliders, lanternAnchors, brazierSpots) {
   const { VIA_X0: x0, VIA_X1: x1, VIA_HW: hw, VIA_BAYS: bays, Z_MID: zc } = OBS;
   const len = x1 - x0;
   const uvS = 2.4;
@@ -286,13 +199,7 @@ function buildViaductBridge(b, lanternAnchors, brazierSpots) {
         ], 4, { smooth: false });
         b.brass.addLathe(bx, 6.95, pz + zs * 0.20, [[0.04, 0], [0.015, 0.28]], 8, { smooth: true });
 
-        // Lower inboard octagonal pedestal supporting a flaming wrought-iron brazier!
-        const portalPier = zs === -1 && (i === 1 || i === 2);
-        const brz = zc + zs * (hw + 0.04 - (portalPier ? 0.52 : 0));
-        b.obsStone.addLathe(bx, 0, brz - zs * 0.04, [
-          [0.30, 0], [0.28, 0.18], [0.21, 0.30], [0.20, 1.12], [0.28, 1.24], [0.29, 1.30],
-        ], 8, { smooth: false });
-        addFlamingBrazier(b, bx, 1.30, brz - zs * 0.04, brazierSpots, 0.88, true);
+        bridgeFire(b,brazierSpots,colliders,bx,zc,zs,hw);
       }
       // Graceful soaring open-sky pointed transverse Gothic stone arch (apex y = 7.45 m!)
       const archSpanHW = hw + 0.38;
@@ -303,7 +210,7 @@ function buildViaductBridge(b, lanternAnchors, brazierSpots) {
         0.10, { sides: 8, smooth: true }
       );
       // Warm hanging astral wind-lantern suspended centrally beneath the flying arch apex!
-      addAstralLantern(b, bx, 7.30, zc, 1.85, lanternAnchors, 1.05, true);
+      addAstralLantern(b, bx, flyPts[flyPts.length >> 1][1]-.14, zc, 1.43, lanternAnchors, 1.23, true);
     }
   }
 
@@ -824,7 +731,7 @@ function buildObservatoryRotunda(scene, b, mats, colliders, candleSpots, lantern
       }
       // Hang warm astral lantern beneath gallery soffit on every odd windowed bay!
       if (k % 2 === 1) {
-        addAstralLantern(b, (g0[0] + g1[0]) * 0.5, galY - 0.14, (g0[1] + g1[1]) * 0.5, 0.58, lanternAnchors, 0.88);
+        addAstralLantern(b, (g0[0]+g1[0])*.43+(ax+bx)*.07, galY-.14, (g0[1]+g1[1])*.43+(az+bz)*.07, 0.58, lanternAnchors, 0.88);
       }
     }
   }
@@ -1091,8 +998,7 @@ function buildObservatoryRotunda(scene, b, mats, colliders, candleSpots, lantern
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
     const bx = cx + Math.cos(a) * 3.05, bz = cz + Math.sin(a) * 3.05;
-    addFlamingBrazier(b, bx, 0.0, bz, brazierSpots, 1.02, false);
-    colliders.push({ type: 'circle', x: bx, z: bz, r: 0.36 });
+    fireBasket(b,brazierSpots,colliders,bx,0,bz,1.02);
   }
 
   return {
@@ -1116,11 +1022,8 @@ export function buildObservatory(scene, b, mats, colliders, candleSpots, lantern
   buildGatehouseThroat(b, OBS.W_THROAT_X0, OBS.W_THROAT_X1, OBS.W_GATE_HW, 1, lanternAnchors, { thresholdX0: false, thresholdX1: true });
 
   // 2. Open-Air Moonlit Gothic Viaduct Bridge (x = 16.40 .. 32.40)
-  buildViaductBridge(b, lanternAnchors, brazierSpots);
+  buildViaductBridge(b, colliders, lanternAnchors, brazierSpots);
   buildLoggia(b,colliders);
-  const lamp=LOGGIA_LAMP;
-  addAstralLantern(b,lamp.x,lamp.y+.38,lamp.z,.25,lanternAnchors,1,true);
-
   // 3. Observatory Entry Gatehouse Throat: walls/vault butt strictly against outer rotunda face (32.40 .. 33.0719)
   // so there is ZERO coplanar overlap with k = 6's dressed jamb reveal (33.0719 .. 33.7919); floor runs cleanly to 33.7919!
   buildGatehouseThroat(b, OBS.E_THROAT_X0, obsExtWestX, OBS.E_GATE_HW, -1, lanternAnchors, { floorX0: OBS.E_THROAT_X0, floorX1: obsWestX, thresholdX0: true, thresholdX1: true });

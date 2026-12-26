@@ -1,3 +1,5 @@
+import { fireBasket } from './castle/fireFurniture.js';
+import { wallCrane,hangLamp } from './castle/suspension.js';
 import { NECROPOLIS as N, NECROPOLIS_CRYPT_BAYS, NECROPOLIS_CRYPT_FACE_Z, NECROPOLIS_RECTS as R, NECROPOLIS_FIRES } from './necropolisState.js';
 
 const FLOOR = N.COURT_FLOOR_Y;
@@ -128,17 +130,6 @@ function panel(b,x,z,y,w,h) {
 function lamp(lightDefs,x,y,z,base,blue=false) {
   lightDefs.push({x,y,z,range:blue?15:11.5,r:blue?0.34:0.98,g:blue?0.60:0.56,b:blue?1:0.24,base,intensity:base,fl:0.06,sp:2.1,phase:x});
 }
-function lantern(b, anchors, x, y, z, wallZ) {
-  b.iron.addSweptTube([[x, y+.34, wallZ], [x, y+.42, (wallZ+z)/2], [x, y+.38, z], [x, y+.24, z]], .021, {sides:6});
-  b.iron.addLathe(x,y-.16,z,[[.038,0],[.13,.065],[.135,.10]],8);
-  b.iron.addLathe(x,y+.13,z,[[.15,0],[.12,.065],[.022,.13]],8);
-  for(const [dx,dz] of [[.105,.065],[-.105,.065],[.105,-.065],[-.105,-.065]]) {
-    b.iron.addStrut([x+dx,y-.075,z+dz],[x+dx,y+.15,z+dz],.012,.012,5);
-  }
-  b.wax.addLathe(x,y-.09,z,[[.033,0],[.031,.083]],8);
-  anchors.push([x,y-.007,z,.105]);
-}
-
 // Emit just the exposed upper part of an end wall where it shares its
 // plane with a sloping stringer. Both surfaces use the same world UVs.
 function aboveLowerStringer(b,x,z0,z1,top,facing) {
@@ -157,9 +148,9 @@ function landingWall(b,x0,x1,z0,z1,top,omit) {
   paving(b.necroSlate,x0,x1,z0,z1,top);
 }
 
-function stair(b,lights,lanterns) {
+function stair(b) {
   const {upper:a,landing:l,lower:c}=R;
-  const y=N.STAIR_LANDING_Y, x=(a.x0+a.x1)/2;
+  const y=N.STAIR_LANDING_Y;
   flight(b,a,0,N.STAIR_UPPER_STEPS,true);
   flight(b,c,y,N.STAIR_LOWER_STEPS,false);
   paving(b.necroSlate,l.x0,l.x1,l.z0,l.z1,y);
@@ -171,11 +162,6 @@ function stair(b,lights,lanterns) {
   landingWall(b,l.x0,c.x0,l.z0-LOWER_WALL,l.z0,LANDING_WALL_TOP,4);
   aboveLowerStringer(b,c.x0,l.z0-LOWER_WALL,l.z0,LANDING_WALL_TOP,1);
   landingWall(b,a.x1,l.x1+LOWER_WALL,l.z1,l.z1+.48,LANDING_HIGH_TOP,8);
-  lantern(b,lanterns,x-1.51,1.84,a.z1+.19,a.z1);
-  lantern(b,lanterns,24.75,y+1.45,l.z1-.19,l.z1);
-  lamp(lights,x-1.51,1.88,a.z1+.21,3.1);
-  lamp(lights,22.4,0.44,-17.3,3.3);
-  lamp(lights,24.75,y+1.52,l.z1-.26,4.1);
 }
 
 // A fully closed pitched roof. Use real depth for the silhouettes because
@@ -279,7 +265,7 @@ function pavementCompass(b,x,z) {
 
 // The gateway occupies the same depth as the entrance wall. The lower
 // cheeks are already built by court(); only their exposed tops are capped.
-function courtGateway(b,z,lights,anchors) {
+function courtGateway(b,z,anchors) {
   const {x0,x1}=R.lower, front=z+LOWER_WALL, cx=(x0+x1)/2;
   const left=x0-.74, right=x1+.74;
   const spring=COURT_WALL_TOP, top=spring+1.43;
@@ -310,9 +296,8 @@ function courtGateway(b,z,lights,anchors) {
     b.necroCopper.addLathe(ox,top+2.20,(front+z)/2,[[.08,0],[.05,.18],[.015,.46]],6);
   }
   for(const x of [x0-.38,x1+.38]) {
-    const y=FLOOR+2.22;
-    lantern(b,anchors,x,y,z-.23,z);
-    lamp(lights,x,y+.05,z-.39,3.2);
+    const iron=b.necroWroughtIron||b.iron, pin=wallCrane(iron,x,FLOOR+2.83,z,0,-1,.39);
+    hangLamp(iron,anchors,...pin,.19,{style:'crypt',group:'court-gate',glazed:true,scale:1.04,draft:.075,range:8.5,base:3.05,shoe:.058});
   }
 }
 
@@ -353,7 +338,7 @@ function court(b,c,lights,anchors,candles) {
     paving(b.necroSlate,s>0?a:a+.74,s>0?d-.74:d,z1,zTop,COURT_WALL_TOP);
     aboveLowerStringer(b,s>0?d:a,z1,zTop,COURT_WALL_TOP,s);
   }
-  courtGateway(b,z1,lights,anchors);
+  courtGateway(b,z1,anchors);
   arcade(b,c,13.3,-31.6,-1);
   arcade(b,c,34.7,-31.6,1);
 
@@ -745,46 +730,21 @@ export function emitStarPortalArch(b, x, y, cz, dirZ = 1, opts = {}) {
 }
 
 function addBrazier(b, colliders, brazierSpots, lightDefs, x, z, phase) {
-  const wIron = b.necroWroughtIron || b.iron;
-  const scale=1.08, baseY=FLOOR+.97, rBowl=.42, rBase=.46;
-  // Monumental fluted Gothic stone pedestal (16-sided top cap matches iron bowl cleanly — zero corner ears!)
-  b.necroStone.addLathe(x,FLOOR,z,[[rBase,0],[rBase,.13],[.36,.24],[.27,.34],
-    [.24,.69],[.30,.79],[.365,.88],[.365,.97]],16,{capBottom:false,capTop:true});
-  // Forged base flange ring seating the hammered wrought-iron bowl solidly onto the pedestal
-  wIron.addLathe(x,baseY-.015,z,[[.39,0],[.39,.036],[.355,.046]],16,{capBottom:true,capTop:false});
-  // Thick hammered wrought-iron bowl with rolled outer rim collar (clear of prongs!)
-  wIron.addLathe(x,baseY,z,[
-    [.36,0],[.34,.045],[.23,.10],[.23,.155],
-    [.34,.25],[rBowl,.33],[rBowl+.036,.355],[rBowl+.036,.405],[rBowl-.022,.418],
-    [.35,.35],[.28,.27],[0,.24],
-  ],16,{capBottom:false,capTop:false});
-  // 6 forged spear prongs bolted cleanly to the OUTER vertical face of the bowl rim (zero clipping!)
-  for(let i=0;i<6;i++) {
-    const a=i*PI/3;
-    const dx=Math.cos(a), dz=Math.sin(a);
-    // Forged mounting shoe bracket seated flush on outside of rim collar
-    wIron.addBox(x+dx*(rBowl+.042), baseY+.38, z+dz*(rBowl+.042), .055, .072, .055, -a, 1.0, .006);
-    wIron.addSweptTube([
-      [x+dx*(rBowl+.048), baseY+.38, z+dz*(rBowl+.048)],
-      [x+dx*(rBowl+.082), baseY+.54, z+dz*(rBowl+.082)],
-      [x+dx*(rBowl+.035), baseY+.77, z+dz*(rBowl+.035)],
-    ],.017,{sides:6,smooth:true});
-    wIron.addLathe(x+dx*(rBowl+.035), baseY+.76, z+dz*(rBowl+.035), [[.032,0],[.010,.11]], 6);
-  }
-  b.ember.addLathe(x,baseY+.27,z,[[.305,0],[.30,.055],[.21,.095],[.015,.118]],16,{capBottom:false});
-  const flameY = baseY+.38;
-  brazierSpots.push({ x, y: flameY, z, scale });
+  const baseY=FLOOR+.94;
+  b.necroStone.addLathe(x,FLOOR,z,[[.46,0],[.46,.13],[.36,.24],[.27,.34],[.24,.69],[.30,.79],[.365,.88],[.365,.94]],12,{smooth:false,uvScaleV:1.1});
+  fireBasket(b,brazierSpots,colliders,x,baseY,z,1.17,'socket','necro-brazier',.46);
+  brazierSpots.at(-1).ownLight=true;
+  const flameY=brazierSpots.at(-1).y;
   // Grounded nocturnal firelight (no bleached/glowing flagstones beneath the pedestals!)
   lightDefs.push({
     x, y: flameY + 0.24, z, range: 11.2, r: 0.98, g: 0.44, b: 0.14,
     base: 5.8, fl: 0.16, sp: 7.4, phase, intensity: 5.8,
   });
-  colliders.push({ type: 'circle', x, z, r: rBase + 0.06, tag: 'necro-brazier' });
 }
 
 export function buildNecropolis(b, colliders, lanternAnchors, candleSpots=[]) {
   const brazierSpots=[], lightDefs=[];
-  stair(b,lightDefs,lanternAnchors);
+  stair(b);
   court(b,colliders,lightDefs,lanternAnchors,candleSpots);
   crypt(b,colliders,lightDefs);
   NECROPOLIS_FIRES.forEach(([x,z],i)=>addBrazier(b,colliders,brazierSpots,lightDefs,x,z,1.2+2.5*i));

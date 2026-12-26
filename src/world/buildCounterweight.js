@@ -349,6 +349,9 @@ export function buildCounterweight(scene,b,mats,colliders,lanterns,waterSupply={
   let wheelAngle=0;
   for(const x of [-2.25,2.25]) {
     const z=END+.14,y=wellDeck+1.68;
+    // Two rigid signal lamps bolted to the return wall of the well.
+    box(iron,x,y+.05,END+.018,.17,.42,.066,.68);
+    iron.addStrut([X+x,y-.12,END+.018],[X+x,y-.12,z],.030,.024,6);
     iron.addLathe(X+x,y-.18,z,[[.06,0],[.137,.09],[.122,.12]],8);
     iron.addLathe(X+x,y+.19,z,[[.14,0],[.13,.06],[.05,.15]],8);
     for(const dx of [-.095,.095]) box(guide,x+dx,y+.066,z,.029,.255,.039,.55);

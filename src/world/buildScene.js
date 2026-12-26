@@ -1,3 +1,5 @@
+import { interiorLightRoom } from '../rendering/lightRooms.js';
+import { buildPendants } from './castle/pendants.js';
 import { ForestAir } from './forest/forestAir.js';
 import { CASTLE_AIR_SHADER, castleAirZone } from '../rendering/castleAir.js';
 import { loggiaFloor } from './castle/loggiaPlan.js';
@@ -104,7 +106,7 @@ export function buildCastleScene(scene) {
     chapelTrim:mats.cloisterPortal, watchPanel:mats.grottoStair, watchFlags:mats.cloisterFlagstone, chancelSlate:mats.ghRoofSlate};
   const keys = [
     ...Object.keys(chapelStone),
-    'ashlar', 'dressed', 'statue', 'frieze', 'vault', 'vaultPlain', 'soot', 'floor',
+    'fireIron', 'ashlar', 'dressed', 'statue', 'frieze', 'vault', 'vaultPlain', 'soot', 'floor',
     'wood', 'balustrade', 'bookshelf', 'brass', 'iron', 'pewter', 'velvet',
     'leather', 'pages', 'wax', 'rug', 'banner', 'tapestry', 'compass', 'grimoire',
     'starmap', 'clock', 'painting', 'potionGreen', 'potionViolet', 'ember', 'glass', 'glassRose',
@@ -115,7 +117,7 @@ export function buildCastleScene(scene) {
     // Grand East-West Connecting Corridor (Галерея Сводов)
     'corrStone', 'corrFloor', 'corrRug', 'corrPainting1', 'corrPainting2',
     // East Wing: Gothic Viaduct & Eclipse Observatory Tower (Башня Затмений)
-    'windGlass', 'viaductCobble', 'obsStone', 'obsFloor', 'obsDome', 'obsCopper',
+    'viaductCobble', 'obsStone', 'obsFloor', 'obsDome', 'obsCopper',
     'obsDarkWood', 'obsBanner', 'obsStarchart', 'obsClockRose',
     // West Wing: Great Hall of Ash & Oaths + Sunken Crypt
     'cwPipeBronze', 'cwPipeIron', 'castleFooting','cwSumpJet', 'cwCisternStone', 'cwSumpWater', 'cwGrate', 'cwServiceMasonry', 'cwWorkTraces', 'cwGuide', 'cwService', 'cwTunnel', 'cwRibs', 'cwWall', 'cwTreads', 'cwOak', 'cwIron', 'cwBronze', 'cwBallast',
@@ -178,7 +180,7 @@ export function buildCastleScene(scene) {
   // 2c-1. Lower Necropolis: a real exterior stair and open grave court beyond
   // the Viaduct's south parapet opening.
   const necropolis = buildNecropolis(builders, colliders, lanternAnchors, candleSpots);
-  const necroDetails = buildNecropolisDetails(scene, mats, colliders);
+  const necroDetails = buildNecropolisDetails(scene, mats, colliders, lanternAnchors);
   const hollowShore = createHollowShore(scene, matLib.tex);
   const forest = buildForest(scene, matLib.tex);
   for (const m of forest.meshes) m.setEnabled(false);
@@ -196,7 +198,7 @@ export function buildCastleScene(scene) {
   const dialX = 21.25, dialZ = -50.65, dialY = NECROPOLIS.COURT_FLOOR_Y;
   builders.necroSlate.addLathe(dialX, dialY, dialZ, [[0.34, 0], [0.30, 0.12], [0.16, 0.22], [0.13, 0.92], [0.24, 1.04], [0.28, 1.12]], 8);
   builders.iron.addLathe(dialX, dialY + 1.12, dialZ, [[0.22, 0], [0.26, 0.05], [0.20, 0.08]], 8);
-  colliders.push({ x0: dialX - 0.34, x1: dialX + 0.34, z0: dialZ - 0.34, z1: dialZ + 0.34, tag: 'portal-selector-pedestal' });
+  colliders.push({ type:'circle',x:dialX,z:dialZ,r:.34, tag: 'portal-selector-pedestal' });
   registerPortalCrystal();
   const dialCrystalMat = new ShaderMaterial('mat_portalDialCrystal', scene, { vertex: 'portalCrystal', fragment: 'portalCrystal' }, {
     attributes: ['position', 'normal'],
@@ -232,7 +234,9 @@ export function buildCastleScene(scene) {
   const lighting = buildLightingProps(scene, builders, mats, windows, candleSpots, lanternAnchors, rng, [
     ...observatory.brazierSpots, ...greatHall.brazierSpots, ...necropolis.brazierSpots,
   ]);
-  lighting.lightDefs.push(...scriptorium.lightDefs, ...cloister.lightDefs, ...necropolis.lightDefs, ...necroDetails.lightDefs, ...counterweight.lightDefs);
+  const pendants=buildPendants(scene,mats,lanternAnchors);
+  lighting.lightDefs.push(...pendants.lights,...scriptorium.lightDefs, ...cloister.lightDefs, ...necropolis.lightDefs, ...necroDetails.lightDefs, ...counterweight.lightDefs);
+  for(const l of lighting.lightDefs)l.room=interiorLightRoom(l);
   matLib.setWorldLights(lighting.lightDefs);
   const casters=['ashlar','dressed','vault','vaultPlain','chancelSlate','chapelLime','chapelMarble',
     'chapelTrim','watchPanel','obsStone','obsCopper','obsDome','viaductCobble','watchFlags','corrStone','necroStone','necroSlate','necroCopper'];
@@ -244,14 +248,17 @@ export function buildCastleScene(scene) {
   let totalTris = 0;
   let totalVerts = 0;
   const reflectedKeys = new Set([
-    'ashlar', 'dressed', 'statue', 'frieze', 'vault', 'vaultPlain', 'wood', 'balustrade',
+    'fireIron', 'ashlar', 'dressed', 'statue', 'frieze', 'vault', 'vaultPlain', 'wood', 'balustrade',
     'bookshelf', 'brass', 'iron', 'pewter', 'banner', 'clock', 'painting',
     'ember', 'glass', 'glassRose', 'wax', 'chapelLime','chapelMarble','chapelTrim',
   ]);
 
   // These opaque batches span unrelated wings and otherwise share a single
   // huge frustum bound. Keep small, animated and blended batches untouched.
-  const tiledKeys=new Set(['dressed','iron','brass','chapelLime','chapelMarble','chapelTrim']);
+  // The same worn metals now occur on a viaduct console, in the ossuary,
+  // and deep in the pump gallery. Do not submit the whole plumbing run
+  // because one rivet on a fire basket is in view.
+  const tiledKeys=new Set(['cwPipeBronze','necroWroughtIron','fireIron','dressed','iron','brass','chapelLime','chapelMarble','chapelTrim']);
   const tiledMeshes=new Set();
   for (const k of keys) {
     const material=chapelStone[k] ?? mats[k];
@@ -280,7 +287,6 @@ export function buildCastleScene(scene) {
     if (k === 'consGlass') m.alphaIndex = 2;
     if (k === 'clearGlass') m.alphaIndex = 3;
     if (k === 'clocheGlass') m.alphaIndex = 3;
-    if (k === 'windGlass') m.alphaIndex = 6.5; // in front of the wick, behind the halo
     if (k === 'waterJet') m.alphaIndex = 3;
     meshes[k] = m;
     totalTris += builders[k].triangleCount;
@@ -304,8 +310,9 @@ export function buildCastleScene(scene) {
   for (const mesh of scriptorium.reflectMeshes) mirror.renderList.push(mesh);
   if (exterior.skyDome) mirror.renderList.push(exterior.skyDome,exterior.stars);
   if (exterior.silMesh) mirror.renderList.push(exterior.silMesh,...exterior.towerMeshes);
+  for(const m of pendants.meshes){tiledMeshes.add(m);mirror.renderList.push(m);}
   for (const ch of lighting.chandeliers) {
-    for (const m of ch.meshes) mirror.renderList.push(m);
+    for (const m of ch.meshes){tiledMeshes.add(m);mirror.renderList.push(m);}
   }
   for (const fc of lighting.floatingCandles) {
     for (const m of fc.meshes) mirror.renderList.push(m);
@@ -424,6 +431,8 @@ export function buildCastleScene(scene) {
     for (const ch of lighting.chandeliers) {
       ch.pivot.rotation.z = Math.sin(time * 0.42 + ch.phase) * 0.011;
       ch.pivot.rotation.x = Math.cos(time * 0.34 + ch.phase * 1.3) * 0.007;
+      const m=ch.pivot.computeWorldMatrix().m;
+      ch.light.x=m[12]+m[4]*ch.localY;ch.light.y=m[13]+m[5]*ch.localY;ch.light.z=m[14]+m[6]*ch.localY;
     }
 
     // Enchanted floating votive tapers gently bobbing beneath the ribbed vaults
@@ -444,18 +453,15 @@ export function buildCastleScene(scene) {
       rv.node.rotation.z = Math.sin(time * .84 + rv.flapPhase) * 0.21;
     }
 
+    pendants.update(time);
     // Organic flickering for all 12 dynamic point lights
     for (const l of lighting.lightDefs) {
       const n = Math.sin(time * l.sp + l.phase) * 0.55
         + Math.cos(time * l.sp * 1.93 + l.phase * 1.4) * 0.30
         + Math.sin(time * l.sp * 3.17 + l.phase * 0.7) * 0.15;
-      l.intensity = l.base * (1.0 + l.fl * n);
+      l.intensity = l.base * (1.0 + l.fl * n)*(1+(l.pulse||0)*pulseBoost);
     }
     // Arcane star, scrying basin & conservatory fountain swell softly on lore discovery
-    lighting.lightDefs[5].intensity *= (1.0 + pulseBoost * 0.75);
-    lighting.lightDefs[11].intensity *= (1.0 + pulseBoost * 0.55);
-    if (lighting.lightDefs[17]) lighting.lightDefs[17].intensity *= (1.0 + pulseBoost * 0.65);
-    if (lighting.lightDefs[25]) lighting.lightDefs[25].intensity *= (1.0 + pulseBoost * 0.72);
 
     bell.update(time);
     cloister.wellMechanism.update(time,waterSupply.enabled);
@@ -650,6 +656,7 @@ export function buildCastleScene(scene) {
   return {
     matLib,
     waterSupply,
+    pendants,lights:lighting.lightDefs,
     mapLayers:counterweight.mapLayers,
     syncFloorReflection,
     syncPortalWindow,
@@ -677,11 +684,11 @@ export function buildCastleScene(scene) {
     returnPortal: (controller, audio, toast) => beginPortalWarp(controller, audio, toast, HOLLOW.NECRO_RETURN, null, 'НИЖНИЙ НЕКРОПОЛЬ · КРИПТА'),
     update,
     stats: {
-      drawCalls: (grottoStats?.drawCalls??0) + (grottoStats?.dynamicDrawCalls??0) + Object.keys(meshes).length + lighting.chandeliers.length * 6 + 12 + scriptorium.stats.dynamicDrawCalls + counterweight.stats.dynamicDrawCalls,
+      drawCalls: (grottoStats?.drawCalls??0) + (grottoStats?.dynamicDrawCalls??0) + Object.keys(meshes).length + pendants.meshes.length + lighting.chandeliers.length * 6 + 12 + scriptorium.stats.dynamicDrawCalls + counterweight.stats.dynamicDrawCalls,
       staticTriangles: totalTris+(grottoStats?.triangles??0),
       staticVertices: totalVerts+(grottoStats?.vertices??0),
-      dynamicTriangles: scriptorium.stats.dynamicTriangles + counterweight.stats.dynamicTriangles+(grottoStats?.dynamicTriangles??0),
-      dynamicDrawCalls: scriptorium.stats.dynamicDrawCalls + counterweight.stats.dynamicDrawCalls+(grottoStats?.dynamicDrawCalls??0),
+      dynamicTriangles: pendants.meshes.reduce((n,m)=>n+m.getTotalIndices()/3,0)+scriptorium.stats.dynamicTriangles + counterweight.stats.dynamicTriangles+(grottoStats?.dynamicTriangles??0),
+      dynamicDrawCalls: pendants.meshes.length+scriptorium.stats.dynamicDrawCalls + counterweight.stats.dynamicDrawCalls+(grottoStats?.dynamicDrawCalls??0),
       candles: candleSpots.length + 18 + 8 + 8 + 72 + lighting.floatingCandles.length,
     },
   };

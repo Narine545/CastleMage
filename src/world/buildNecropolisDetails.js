@@ -1,3 +1,5 @@
+import { candelabrum } from './castle/fireFurniture.js';
+import { wallCrane,hangLamp,chain } from './castle/suspension.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
@@ -305,96 +307,12 @@ function addHangingBanner(bannerBuf, ironBuf, x, yTop, z, width, height, facingX
   }
 }
 
-function addHangingLantern(ironBuf, waxBuf, flameBuf, haloBuf, lightDefs, x, ceilingY, z, drop, baseLight = 2.6, range = 9.0, phase = 0) {
-  const y = ceilingY - drop;
-  ironBuf.addStrut([x, ceilingY, z], [x, y + 0.24, z], 0.015, 0.015, 5);
-  ironBuf.addLathe(x, ceilingY - 0.06, z, [[0.09, 0], [0.06, 0.07]], 8);
-  ironBuf.addLathe(x, y - 0.16, z, [[0.04, 0], [0.14, 0.06], [0.145, 0.10]], 8);
-  ironBuf.addLathe(x, y + 0.13, z, [[0.16, 0], [0.125, 0.07], [0.025, 0.13]], 8);
-  for (const [dx, dz] of [[0.11, 0.07], [-0.11, 0.07], [0.11, -0.07], [-0.11, -0.07]]) {
-    ironBuf.addStrut([x + dx, y - 0.07, z + dz], [x + dx, y + 0.15, z + dz], 0.012, 0.012, 5);
-  }
-  waxBuf.addLathe(x, y - 0.075, z, [[0.036, 0], [0.032, 0.095]], 8);
-  ironBuf.addStrut([x, y + 0.016, z], [x, y + 0.032, z], 0.004, 0.003, 4);
-  addFlameAndHalo(flameBuf, haloBuf, x, y + 0.026, z, 0.96, 0.30, phase, 1.0, 0.64, 0.26);
-  addLight(lightDefs, x, y + 0.07, z, range, 1.0, 0.62, 0.28, baseLight, 0.10, 4.6, phase);
-}
-
-function addWallBracketLantern(ironBuf, waxBuf, flameBuf, haloBuf, lightDefs, x, y, z, wallX, wallZ, baseLight = 2.8, range = 9.0, phase = 0) {
-  ironBuf.addSweptTube([[wallX, y + 0.32, wallZ], [(wallX + x) / 2, y + 0.42, (wallZ + z) / 2], [x, y + 0.36, z], [x, y + 0.22, z]], 0.020, { sides: 6 });
-  ironBuf.addLathe(x, y - 0.15, z, [[0.04, 0], [0.13, 0.06], [0.135, 0.10]], 8);
-  ironBuf.addLathe(x, y + 0.12, z, [[0.15, 0], [0.12, 0.06], [0.022, 0.12]], 8);
-  for (const [dx, dz] of [[0.10, 0.065], [-0.10, 0.065], [0.10, -0.065], [-0.10, -0.065]]) {
-    ironBuf.addStrut([x + dx, y - 0.07, z + dz], [x + dx, y + 0.14, z + dz], 0.012, 0.012, 5);
-  }
-  waxBuf.addLathe(x, y - 0.068, z, [[0.034, 0], [0.031, 0.090]], 8);
-  ironBuf.addStrut([x, y + 0.018, z], [x, y + 0.034, z], 0.004, 0.003, 4);
-  addFlameAndHalo(flameBuf, haloBuf, x, y + 0.028, z, 0.94, 0.28, phase, 1.0, 0.62, 0.24);
-  addLight(lightDefs, x, y + 0.06, z, range, 1.0, 0.60, 0.26, baseLight, 0.11, 5.1, phase);
-}
-
-function addCandelabra(ironBuf, waxBuf, flameBuf, haloBuf, lightDefs, x, y, z, height = 1.65, lightBase = 3.2, range = 9.5, phase = 0) {
-  // Slender gothic wrought-iron floor candelabra: open scrolled tripod + collar ring + octagonal shaft + fine drip cups
-  const stemBase = 0.20;
-  // Turned central hub & graceful tapered stem with delicate knop collars (no chunky bell skirt!)
-  ironBuf.addLathe(x, y + stemBase, z, [
-    [0.018, 0.00], [0.036, 0.02], [0.046, 0.05], [0.032, 0.09],
-    [0.020, 0.14], [0.018, height * 0.42 - stemBase],
-    [0.034, height * 0.44 - stemBase], [0.040, height * 0.46 - stemBase], [0.032, height * 0.48 - stemBase],
-    [0.017, height * 0.50 - stemBase], [0.016, height - 0.24 - stemBase],
-    [0.036, height - 0.21 - stemBase], [0.042, height - 0.19 - stemBase], [0.032, height - 0.17 - stemBase],
-    [0.016, height - 0.15 - stemBase], [0.015, height - 0.035 - stemBase],
-    // Slim forged center drip-pan cup
-    [0.048, height - 0.012 - stemBase], [0.058, height + 0.006 - stemBase],
-    [0.050, height + 0.010 - stemBase], [0.040, height - 0.004 - stemBase], [0, height - 0.005 - stemBase],
-  ], 8);
-  // Subtle lower stem finial pendant hanging beneath the tripod hub
-  ironBuf.addLathe(x, y + 0.12, z, [[0.006, 0.0], [0.022, 0.04], [0.018, 0.08]], 8);
-  // Open 3-legged forged S-scroll tripod seated flat on floor pads + horizontal tie ring
-  for (let i = 0; i < 3; i++) {
-    const a = (i * 2 * PI) / 3 + PI / 6;
-    const ca = Math.cos(a), sa = Math.sin(a);
-    ironBuf.addSweptTube([
-      [x + ca * 0.032, y + 0.28, z + sa * 0.032],
-      [x + ca * 0.115, y + 0.20, z + sa * 0.115],
-      [x + ca * 0.145, y + 0.10, z + sa * 0.145],
-      [x + ca * 0.215, y + 0.018, z + sa * 0.215],
-    ], 0.011, { sides: 6, smooth: true });
-    // Forged flat foot pad resting squarely on flagstone (y = 0..0.016)
-    ironBuf.addLathe(x + ca * 0.215, y, z + sa * 0.215, [[0.030, 0], [0.026, 0.014], [0.014, 0.022]], 8);
-  }
-  const tieRing = Array.from({ length: 16 }, (_, i) => {
-    const t = (i * 2 * PI) / 16;
-    return [x + Math.cos(t) * 0.125, y + 0.14, z + Math.sin(t) * 0.125];
-  });
-  ironBuf.addSweptTube(tieRing, 0.007, { sides: 5, closed: true });
-  // Center candle seated squarely inside the top drip pan
-  const candles = [[0, 0, height - 0.006, 0.22, 0.024]];
-  for (let i = 0; i < 4; i++) {
-    const a = (i * PI) / 2 + PI / 4;
-    const ox = Math.cos(a) * 0.21;
-    const oz = Math.sin(a) * 0.21;
-    // Delicate thin S-curved wrought arm emerging from lower collar straight beneath cup center
-    ironBuf.addSweptTube([
-      [x + Math.cos(a) * 0.028, y + height - 0.195, z + Math.sin(a) * 0.028],
-      [x + ox * 0.40, y + height - 0.235, z + oz * 0.40],
-      [x + ox * 0.78, y + height - 0.185, z + oz * 0.78],
-      [x + ox * 0.96, y + height - 0.120, z + oz * 0.96],
-      [x + ox, y + height - 0.095, z + oz],
-    ], 0.0085, { sides: 6, smooth: true });
-    // Slim forged bobeche drip-pan cup with turned lower finial drop
-    ironBuf.addLathe(x + ox, y + height - 0.095, z + oz, [
-      [0.012, -0.014], [0.018, 0], [0.044, 0.012], [0.052, 0.026], [0.045, 0.029], [0.036, 0.014], [0, 0.012],
-    ], 8);
-    candles.push([ox, oz, height - 0.084, 0.17, 0.021]);
-  }
-  for (let i = 0; i < candles.length; i++) {
-    const [dx, dz, cy, ch, cr] = candles[i];
-    waxBuf.addLathe(x + dx, y + cy, z + dz, [
-      [cr * 1.15, 0], [cr * 1.04, 0.012], [cr, 0.024], [cr * 0.90, ch], [cr * 0.72, ch - 0.007], [0, ch - 0.009],
-    ], 8);
-    ironBuf.addStrut([x + dx, y + cy + ch - 0.009, z + dz], [x + dx, y + cy + ch + 0.011, z + dz], 0.003, 0.002, 4);
-    addFlameAndHalo(flameBuf, haloBuf, x + dx, y + cy + ch + 0.005, z + dz, 0.84, 0.19, phase + i * 1.37, 1.0, 0.68, 0.30);
+function addCandelabra(colliders, ironBuf, waxBuf, flameBuf, haloBuf, lightDefs, x, y, z, height = 1.65, lightBase = 3.2, range = 9.5, phase = 0) {
+  const spots=candelabrum(ironBuf,x,y,z,height,1,colliders);
+  for(const [i,c] of spots.entries()){
+    waxBuf.addLathe(c.x,c.y,c.z,[[c.r*1.12,0],[c.r,.024],[c.r*.90,c.h],[c.r*.68,c.h-.008]],8);
+    ironBuf.addStrut([c.x,c.y+c.h-.008,c.z],[c.x,c.y+c.h+.010,c.z],.003,.002,5);
+    addFlameAndHalo(flameBuf,haloBuf,c.x,c.y+c.h+.003,c.z,.84,.19,phase+i*1.37,1,.68,.30);
   }
   if (lightBase > 0) {
     addLight(lightDefs, x, y + height + 0.25, z, range, 1.0, 0.62, 0.26, lightBase, 0.09, 5.2, phase);
@@ -440,11 +358,7 @@ function buildSwingingCenser(scene, ironStatic, mats, meshes, idx, x, vaultXCent
   const pBronze = new GeoBuilder(`necroDet_censerBronze_${idx}`, null);
   const pEmber = new GeoBuilder(`necroDet_censerEmber_${idx}`, null);
 
-  // Chain rod (with subtle link beads) descending to crown ring
-  pIron.addStrut([0, 0, 0], [0, -drop + 0.34, 0], 0.011, 0.011, 5);
-  for (let ly = -0.14; ly > -drop + 0.38; ly -= 0.16) {
-    pIron.addLathe(0, ly, 0, [[0.018, 0], [0.022, 0.02], [0.018, 0.04]], 6);
-  }
+  chain(pIron,0,0,0,drop-.355,.70);
   pIron.addLathe(0, -drop + 0.32, 0, [[0.045, 0], [0.052, 0.025], [0.035, 0.055]], 8);
   for (let i = 0; i < 3; i++) {
     const a = (i * 2 * PI) / 3;
@@ -499,7 +413,8 @@ function buildSwingingCenser(scene, ironStatic, mats, meshes, idx, x, vaultXCent
   return { pivot, phase };
 }
 
-function addUrn(matBuf, x, y, z, scale = 1.0) {
+function addUrn(matBuf, x, y, z, scale = 1.0, colliders=null) {
+  if(colliders)colliders.push({type:'circle',x,z,r:.18*scale,tag:'necro-urn'});
   matBuf.addLathe(x, y, z, [
     [0.11 * scale, 0], [0.10 * scale, 0.05 * scale], [0.06 * scale, 0.11 * scale],
     [0.17 * scale, 0.28 * scale], [0.18 * scale, 0.40 * scale], [0.11 * scale, 0.50 * scale],
@@ -507,7 +422,8 @@ function addUrn(matBuf, x, y, z, scale = 1.0) {
   ], 10);
 }
 
-function addAltarSarcophagus(monument, limestone, urnBronze, brass, x, z) {
+function addAltarSarcophagus(colliders, monument, limestone, urnBronze, brass, x, z) {
+  addBoxCollider(colliders,x-1.125,x+1.125,z-.53,z+.53,'altar-tomb');
   // Base plinth & carved gothic blind-arch chest
   monument.addBox(x, FLOOR + 0.12, z, 2.25, 0.24, 1.06, 0, TILE, 0.03);
   monument.addBox(x, FLOOR + 0.54, z, 1.94, 0.64, 0.84, 0, TILE, 0.03);
@@ -618,7 +534,7 @@ function addIvyDrape(ivyBuilder, x, yTop, z, w, h, nx, nz) {
   );
 }
 
-export function buildNecropolisDetails(scene, mats, colliders) {
+export function buildNecropolisDetails(scene, mats, colliders, lamps) {
   const rng = createRng(0x4e43524f);
   const lightDefs = [];
   const meshes = [];
@@ -760,6 +676,8 @@ export function buildNecropolisDetails(scene, mats, colliders) {
   // 4. CRYPT INTERIORS (All 5 bays richly dressed & warmly vs coolly lit!)
   // ---------------------------------------------------------------------------
   // Bay 1: West Ossuary / Columbarium with stone pigeonhole dividers & verdigris bronze urns
+  addBoxCollider(colliders,9.17,12.53,-56.79,-55.78,'urn-shelves');
+  addBoxCollider(colliders,8.68,9.72,-55.22,-54.48,'ossuary-chest');
   monument.addBox(10.85, FLOOR + 1.35, -56.45, 3.2, 2.70, 0.68, 0, TILE, 0.03);
   for (const dx of [-1.42, -0.47, 0.47, 1.42]) {
     slate.addBox(10.85 + dx, FLOOR + 1.38, -56.18, 0.10, 2.48, 0.72, 0, TILE, 0.02);
@@ -774,20 +692,20 @@ export function buildNecropolisDetails(scene, mats, colliders) {
   }
   monument.addBox(9.20, FLOOR + 0.36, -54.85, 0.95, 0.72, 0.62, 0.06, TILE, 0.025);
   iron.addBox(9.20, FLOOR + 0.36, -54.85, 0.99, 0.06, 0.66, 0.06, 1.0, 0.006);
-  addHangingLantern(iron, wax, flameBuf, haloBuf, lightDefs, 10.90, FLOOR + 4.38, -52.20, 1.22, 3.6, 10.5, 1.3);
-  addCandelabra(iron, wax, flameBuf, haloBuf, lightDefs, 12.15, FLOOR, -55.10, 1.45, 2.2, 8.5, 2.7);
+  hangLamp(iron,lamps,10.90,FLOOR+4.40,-52.20,0.75,{style:'crypt',group:'necro-arcade',base:3.6,range:10.5});
+  addCandelabra(colliders, iron, wax, flameBuf, haloBuf, lightDefs, 12.15, FLOOR, -55.10, 1.45, 2.2, 8.5, 2.7);
   addHangingBanner(banner, iron, 8.18, FLOOR + 3.15, -51.60, 1.10, 2.25, 1, 0, 0.18);
 
   // Bay 2: West Nave Crypt (x = 17.1)
-  addAltarSarcophagus(monument, limestone, urnBronze, brass, 17.10, -56.05);
-  addCandelabra(iron, wax, flameBuf, haloBuf, lightDefs, 15.55, FLOOR, -54.85, 1.62, 3.0, 9.5, 3.1);
-  addHangingLantern(iron, wax, flameBuf, haloBuf, lightDefs, 17.10, FLOOR + 4.63, -51.80, 1.32, 3.4, 10.8, 0.6);
+  addAltarSarcophagus(colliders, monument, limestone, urnBronze, brass, 17.10, -56.05);
+  addCandelabra(colliders, iron, wax, flameBuf, haloBuf, lightDefs, 15.55, FLOOR, -54.85, 1.62, 3.0, 9.5, 3.1);
+  hangLamp(iron,lamps,17.10,FLOOR+4.65,-51.80,.85,{style:'crypt',group:'necro-arcade',base:3.4,range:10.8});
   addHangingBanner(banner, iron, 17.10, FLOOR + 4.10, -56.82, 1.22, 2.38, 0, 1, 0.18);
 
   // Bay 3: Central Crypt of the Unseen Sky (x = 24.0)
   // Twin tall amber candelabras + swinging bronze censers bolted onto vault rose plates with curling incense wisps!
-  addCandelabra(iron, wax, flameBuf, haloBuf, lightDefs, 21.75, FLOOR, -55.95, 1.88, 3.8, 10.5, 0.4);
-  addCandelabra(iron, wax, flameBuf, haloBuf, lightDefs, 26.25, FLOOR, -55.95, 1.88, 3.8, 10.5, 4.1);
+  addCandelabra(colliders, iron, wax, flameBuf, haloBuf, lightDefs, 21.75, FLOOR, -55.95, 1.88, 3.8, 10.5, 0.4);
+  addCandelabra(colliders, iron, wax, flameBuf, haloBuf, lightDefs, 26.25, FLOOR, -55.95, 1.88, 3.8, 10.5, 4.1);
   swingingCensers.push(buildSwingingCenser(scene, iron, mats, meshes, 0, 21.75, 24.0, 3.25, 2.75, FLOOR + 2.65, -50.65, 1.78, 0.0));
   swingingCensers.push(buildSwingingCenser(scene, iron, mats, meshes, 1, 26.25, 24.0, 3.25, 2.75, FLOOR + 2.65, -50.65, 1.78, 2.15));
   // Centered squarely between the carved relief frame (22.85/25.15) and engaged colonnettes (21.17/26.83), well below vault curve!
@@ -797,19 +715,20 @@ export function buildNecropolisDetails(scene, mats, colliders) {
   addLight(lightDefs, 24.0, FLOOR + 3.65, -52.85, 11.0, 0.34, 0.62, 1.0, 3.2, 0.04, 1.4, 2.0);
 
   // Bay 4: East Nave Crypt (x = 30.9)
-  addAltarSarcophagus(monument, limestone, urnBronze, brass, 30.90, -56.05);
-  addCandelabra(iron, wax, flameBuf, haloBuf, lightDefs, 32.45, FLOOR, -54.85, 1.62, 3.0, 9.5, 1.9);
-  addHangingLantern(iron, wax, flameBuf, haloBuf, lightDefs, 30.90, FLOOR + 4.63, -51.80, 1.32, 3.4, 10.8, 4.8);
+  addAltarSarcophagus(colliders, monument, limestone, urnBronze, brass, 30.90, -56.05);
+  addCandelabra(colliders, iron, wax, flameBuf, haloBuf, lightDefs, 32.45, FLOOR, -54.85, 1.62, 3.0, 9.5, 1.9);
+  hangLamp(iron,lamps,30.90,FLOOR+4.65,-51.80,.85,{style:'crypt',group:'necro-arcade',base:3.4,range:10.8});
   addHangingBanner(banner, iron, 30.90, FLOOR + 4.10, -56.82, 1.22, 2.38, 0, 1, 0.18);
 
   // Bay 5: East Ossuary framing existing reliquary screen (x = 37.1, clear of side walls r=1.92)
-  addCandelabra(iron, wax, flameBuf, haloBuf, lightDefs, 35.66, FLOOR, -54.78, 1.55, 3.2, 10.0, 5.2);
-  addCandelabra(iron, wax, flameBuf, haloBuf, lightDefs, 38.54, FLOOR, -54.78, 1.55, 3.2, 10.0, 0.8);
+  addCandelabra(colliders, iron, wax, flameBuf, haloBuf, lightDefs, 35.66, FLOOR, -54.78, 1.55, 3.2, 10.0, 5.2);
+  addCandelabra(colliders, iron, wax, flameBuf, haloBuf, lightDefs, 38.54, FLOOR, -54.78, 1.55, 3.2, 10.0, 0.8);
   for (const ux of [35.45, 38.75]) {
+    colliders.push({type:'circle',x:ux,z:-52.95,r:.24,tag:'necro-urn-pedestal'});
     monument.addLathe(ux, FLOOR, -52.95, [[0.24, 0], [0.22, 0.14], [0.15, 0.24], [0.14, 0.82], [0.22, 0.92]], 8);
     addUrn(urnBronze, ux, FLOOR + 0.92, -52.95, 0.95);
   }
-  addHangingLantern(iron, wax, flameBuf, haloBuf, lightDefs, 37.10, FLOOR + 4.38, -52.20, 1.22, 3.6, 10.5, 3.5);
+  hangLamp(iron,lamps,37.10,FLOOR+4.40,-52.20,0.75,{style:'crypt',group:'necro-arcade',base:3.6,range:10.5});
   addHangingBanner(banner, iron, 39.82, FLOOR + 3.15, -51.60, 1.10, 2.25, -1, 0, 0.18);
 
   // ---------------------------------------------------------------------------
@@ -818,7 +737,7 @@ export function buildNecropolisDetails(scene, mats, colliders) {
   for (const gx of [10.65, 37.35]) {
     for (let i = 0; i < 3; i++) {
       const gz = -33.25 - i * 5.25;
-      addHangingLantern(iron, wax, flameBuf, haloBuf, lightDefs, gx, FLOOR + 4.52, gz, 1.22, 2.9, 9.6, gx + i * 1.4);
+      hangLamp(iron,lamps,gx,FLOOR+4.55,gz,0.75,{style:'crypt',group:'necro-arcade',base:2.9,range:9.6});
     }
   }
   // Low stone benches & corner urns clear of every walkable corridor!
@@ -826,18 +745,18 @@ export function buildNecropolisDetails(scene, mats, colliders) {
     monument.addBox(bx, FLOOR + 0.24, bz - 0.52, 0.52, 0.48, 0.22, yaw, TILE, 0.02);
     monument.addBox(bx, FLOOR + 0.24, bz + 0.52, 0.52, 0.48, 0.22, yaw, TILE, 0.02);
     slate.addBox(bx, FLOOR + 0.51, bz, 0.58, 0.10, 1.42, yaw, TILE, 0.02);
-    addUrn(ceramic, bx + (bx < 20 ? -0.1 : 0.1), FLOOR, bz + 1.02, 0.88);
+    addBoxCollider(colliders,bx-.29,bx+.29,bz-.71,bz+.71,'stone-bench');
+    addUrn(ceramic, bx + (bx < 20 ? -0.1 : 0.1), FLOOR, bz + 1.02, 0.88, colliders);
   }
-  addUrn(urnBronze, 8.65, FLOOR, -45.05, 1.10);
-  addUrn(ceramic, 9.05, FLOOR, -45.35, 0.84);
+  addUrn(urnBronze, 8.65, FLOOR, -45.05, 1.10, colliders);
+  addUrn(ceramic, 9.05, FLOOR, -45.35, 0.84, colliders);
+  addBoxCollider(colliders,38.76,39.64,-45.58,-44.62,'urn-plinth');
   monument.addBox(39.20, FLOOR + 0.34, -45.10, 0.88, 0.68, 0.96, 0, TILE, 0.025);
   addUrn(urnBronze, 39.20, FLOOR + 0.68, -45.10, 0.96);
 
   // Bell Shrine warm golden lantern illuminating the cast bronze bell!
-  addWallBracketLantern(iron, wax, flameBuf, haloBuf, lightDefs, 29.61, FLOOR + 2.45, -37.25, 29.61, -37.80, 3.8, 10.5, 4.4);
-  // Subtle lower-flight stair outer parapet bracket lanterns guiding descent
-  addWallBracketLantern(iron, wax, flameBuf, haloBuf, lightDefs, 26.08, N.STAIR_LANDING_Y - 1.2, -25.15, 25.80, -25.15, 3.1, 10.0, 2.2);
-  addWallBracketLantern(iron, wax, flameBuf, haloBuf, lightDefs, 28.52, N.STAIR_LANDING_Y - 2.35, -28.05, 28.80, -28.05, 3.1, 10.0, 5.7);
+  const bellArm=wallCrane(iron,29.61,FLOOR+2.98,-37.58,0,1,.32);
+  hangLamp(iron,lamps,...bellArm,.20,{style:'crypt',group:'bell-court',range:8.5,base:2.9,shoe:.056});
 
   // ---------------------------------------------------------------------------
   // 6. HERO SWAYING FUNERARY MOURNING BANNERS (all firmly bolted into masonry!)

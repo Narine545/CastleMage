@@ -1,3 +1,4 @@
+import { hangLamp } from './castle/suspension.js';
 import { addWildGarth } from './cloisterGarth.js';
 import { addWellWaterSurface, buildCloisterWell, WELL_WATER_Y, WELL_BOTTOM_Y } from './buildCloisterWell.js';
 import { GeoBuilder } from '../utils/geoBuilder.js';
@@ -108,50 +109,7 @@ function addFoliageClump(builder, cx, baseY, cz, width, height, rng, cards = 3, 
  * holds a forged iron oil saucer + wick flame (never a decorative candle or gold ring).
  */
 function addCloisterIronLantern(b, lanternAnchors, x, topY, z, drop, scale = 1.0, lit = false) {
-  const s = scale;
-  const lTop = topY - drop;
-  const lBot = lTop - 0.34 * s;
-  const r = 0.115 * s;
-  const iron = b.cloisterIron;
-
-  if (drop > 0.02) {
-    iron.addStrut([x, topY, z], [x, lTop + 0.14 * s, z], 0.010 * s, 0.010 * s, 5);
-  }
-  // Steep 4-sided forged pyramidal rain hood + vented chimney cap
-  iron.addLathe(x, lTop, z, [
-    [r * 1.38, 0], [r * 1.24, 0.024 * s], [r * 0.56, 0.105 * s],
-    [r * 0.28, 0.13 * s], [r * 0.28, 0.155 * s], [0.014 * s, 0.185 * s],
-  ], 4, { rotY: Math.PI / 4, smooth: false, capTop: true });
-  // Tapered bottom drip pan & dark iron drop finial
-  iron.addLathe(x, lBot - 0.075 * s, z, [
-    [0.010 * s, 0], [0.032 * s, 0.04 * s], [r * 0.96, 0.072 * s], [r * 0.88, 0.095 * s],
-  ], 4, { rotY: Math.PI / 4, smooth: false, capTop: true });
-
-  // 4 slender tapered square-cage iron corner bars + top/bottom horizontal rails
-  const botPts = [];
-  const topPts = [];
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const cs = Math.cos(a), sn = Math.sin(a);
-    const pB = [x + cs * r * 0.88, lBot + 0.012 * s, z + sn * r * 0.88];
-    const pT = [x + cs * r * 1.08, lTop + 0.004 * s, z + sn * r * 1.08];
-    botPts.push(pB);
-    topPts.push(pT);
-    iron.addStrut(pB, pT, 0.009 * s, 0.009 * s, 4);
-  }
-  for (let i = 0; i < 4; i++) {
-    const j = (i + 1) % 4;
-    iron.addStrut(botPts[i], botPts[j], 0.007 * s, 0.007 * s, 4);
-    iron.addStrut(topPts[i], topPts[j], 0.007 * s, 0.007 * s, 4);
-  }
-  // Small forged iron oil dish inside cage (empty when unlit; short iron wick + dim flame when lit)
-  iron.addLathe(x, lBot + 0.024 * s, z, [
-    [0.048 * s, 0], [0.056 * s, 0.018 * s], [0.038 * s, 0.028 * s],
-  ], 8, { smooth: false, capTop: true });
-  if (lit) {
-    iron.addStrut([x, lBot + 0.046 * s, z], [x, lBot + 0.095 * s, z], 0.008 * s, 0.006 * s, 5);
-    lanternAnchors?.push([x, lBot + 0.095 * s, z, 0.12 * s]);
-  }
+  hangLamp(b.cloisterIron,lanternAnchors,x,topY,z,drop,{scale,lit,style:'cloister',base:2.17,range:7.2,shoe:.08});
 }
 
 /**
@@ -1194,7 +1152,10 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
     [(C.X_W + C.GX_W) * 0.5, (C.Z_N + C.GZ_N) * 0.5, false],
     [(C.X_E + C.GX_E) * 0.5, (C.Z_S + C.GZ_S) * 0.5, false],
   ]) {
-    addCloisterIronLantern(b, lanternAnchors, lx, 3.76, lz, 0.68, 0.96, lit);
+    const across=Math.max(Math.abs(lx-C.CX)-(ieE-C.CX),0)/(C.X_E-ieE);
+    const along=Math.max(Math.abs(lz-C.CZ)-(ieN-C.CZ),0)/(C.Z_N-ieN);
+    const deck=yInD+Math.max(across,along)*(yOutD-yInD);
+    addCloisterIronLantern(b,lanternAnchors,lx,deck,lz,deck-3.12,.96,lit);
   }
 
   // =========================================================================
@@ -1207,9 +1168,6 @@ export function buildCloister(scene, b, mats, colliders, lanternAnchors, rng) {
     { x: C.CX, y: 3.4, z: C.Z_S + 1.0, range: 13.5, r: 0.65, g: 0.71, b: 0.82, base: 1.64, fl: 0.015, sp: 1.2 },
     // Cool transitional spill in the East portal throat linking Conservatory & Cloister
     { x: tMidX, y: 2.85, z: C.CZ, range: 9.5, r: 0.64, g: 0.74, b: 0.82, base: 1.9, fl: 0.025, sp: 1.8 },
-    // 2 muted warm-pale oil-lantern pools (NE & SW corners) contrasting gently with the cold moon
-    { x: (C.X_E + C.GX_E) * 0.5, y: 2.82, z: (C.Z_N + C.GZ_N) * 0.5, range: 7.2, r: 1.00, g: 0.70, b: 0.40, base: 2.30, fl: 0.08, sp: 5.8 },
-    { x: (C.X_W + C.GX_W) * 0.5, y: 2.82, z: (C.Z_S + C.GZ_S) * 0.5, range: 7.2, r: 1.00, g: 0.70, b: 0.40, base: 2.16, fl: 0.08, sp: 6.2 },
     // Pale austere highlight on the West Memorial Niche
     { x: C.X_W + 0.85, y: 2.15, z: C.CZ, range: 7.8, r: 0.60, g: 0.68, b: 0.82, base: 1.55, fl: 0.015, sp: 1.6 },
   ].map((l, i) => ({ ...l, intensity: l.base, phase: 4.1 + i * 2.17 }));

@@ -1,3 +1,5 @@
+import { JOINT_GLSL } from '../world/castle/lampMotion.js';
+import { LIGHT_ROOMS_GLSL } from './lightRooms.js';
 import { CASTLE_MOON_GLSL } from './castleMoon.js';
 import { SKY_CLOUD_GLSL, NIGHT_AIR } from './nightSky.js';
 import { GROTTO as G } from '../world/grottoState.js';
@@ -362,13 +364,17 @@ void worldPointLight(vec4 pr, vec4 ci, vec3 wp, vec3 N, vec3 V, vec3 ao, inout v
     }
 }
 
-void indexedWorldLight(float id, vec3 wp,vec3 N,vec3 V,vec3 ao,inout vec3 diffuse,inout vec3 spec) {
+${LIGHT_ROOMS_GLSL}
+void indexedWorldLight(float id,vec4 rooms,vec3 wp,vec3 N,vec3 V,vec3 ao,inout vec3 diffuse,inout vec3 spec) {
   float u=(id+.5)/uLightAtlasWidth;
+  vec4 extra=texture2D(uLightAtlas,vec2(u,.875));
+  float room=floor(extra.y*255.+.5);
+  if(room>.5 && (room<1.5?rooms.x:room<2.5?rooms.y:room<3.5?rooms.z:rooms.w)<.5)return;
   vec4 hi=texture2D(uLightAtlas,vec2(u,.125));
   vec4 lo=texture2D(uLightAtlas,vec2(u,.375));
   vec4 p=(hi*256.+lo)/257.;
   vec4 c=texture2D(uLightAtlas,vec2(u,.625));
-  float intensity=(c.w*256.+texture2D(uLightAtlas,vec2(u,.875)).x)*(128./257.);
+  float intensity=(c.w*256.+extra.x)*(128./257.);
   vec4 pr=vec4(uLightGridMin+p.xyz*uLightGridDims*${LIGHT_CELL.toFixed(1)},p.w*64.);
   worldPointLight(pr,vec4(c.xyz*2.,intensity),wp,N,V,ao,diffuse,spec);
 }
@@ -493,6 +499,7 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
   worldPointLight(uTorchPosRange,uTorchColorInt,wp,N,V,ao,diffuse,spec);
   vec3 cell=floor((wp-uLightGridMin)/${LIGHT_CELL.toFixed(1)});
   if(all(greaterThanEqual(cell,vec3(0.)))&&all(lessThan(cell,uLightGridDims))) {
+    vec4 rooms=interiorReceivers(wp);
     float start=(cell.x+uLightGridDims.x*(cell.z+uLightGridDims.z*cell.y))*uLightGridStride;
     for(int j=0;j<${LIGHT_SLOTS/4};j++) {
       if(float(j)>=uLightGridStride) break;
@@ -500,13 +507,13 @@ vec3 shadeWorld(vec3 albedo, vec3 ao, vec3 wp, vec3 N, vec3 V, float specMask, f
       vec2 uv=(vec2(mod(offset,uLightGridTexSize.x),floor(offset/uLightGridTexSize.x))+.5)/uLightGridTexSize;
       vec4 ids=floor(texture2D(uLightGrid,uv)*255.+.5);
       if(ids.x<.5)break;
-      indexedWorldLight(ids.x,wp,N,V,ao,diffuse,spec);
+      indexedWorldLight(ids.x,rooms,wp,N,V,ao,diffuse,spec);
       if(ids.y<.5)break;
-      indexedWorldLight(ids.y,wp,N,V,ao,diffuse,spec);
+      indexedWorldLight(ids.y,rooms,wp,N,V,ao,diffuse,spec);
       if(ids.z<.5)break;
-      indexedWorldLight(ids.z,wp,N,V,ao,diffuse,spec);
+      indexedWorldLight(ids.z,rooms,wp,N,V,ao,diffuse,spec);
       if(ids.w<.5)break;
-      indexedWorldLight(ids.w,wp,N,V,ao,diffuse,spec);
+      indexedWorldLight(ids.w,rooms,wp,N,V,ao,diffuse,spec);
     }
   }
 
@@ -632,6 +639,7 @@ export function registerShaders() {
     varying vec2 vUV;
     varying vec3 vColor;
 
+    ${JOINT_GLSL}
     void main() {
       vec3 pos = position;
       if (abs(uSway) > 0.001) {
@@ -645,9 +653,16 @@ export function registerShaders() {
         if (uSway > 0.0) wave = 0.018 + wave * 0.52;
         pos += normal * wave * weight * abs(uSway);
       }
+      #ifdef LAMP_JOINT
+        pos=swing(pos);
+      #endif
       vec4 wp = world * vec4(pos, 1.0);
       vWorldPos = wp.xyz;
-      vNormal = normalize(mat3(world) * normal);
+      vec3 n=normal;
+      #ifdef LAMP_JOINT
+        n=turnOnPin(n);
+      #endif
+      vNormal=normalize(mat3(world)*n);
       vUV = uv;
       vColor = color.rgb;
       gl_Position = viewProjection * wp;
@@ -1036,14 +1051,26 @@ export function registerShaders() {
     attribute vec2 uv;
     uniform mat4 world;
     uniform mat4 viewProjection;
+    #ifdef LAMP_JOINT
+    uniform float uTime;
+    #endif
     varying vec3 vWorldPos;
     varying vec2 vUV;
     varying vec3 vNormal;
+    ${JOINT_GLSL}
     void main() {
-      vec4 wp = world * vec4(position, 1.0);
+      vec3 p=position;
+      #ifdef LAMP_JOINT
+        p=swing(p);
+      #endif
+      vec4 wp = world * vec4(p, 1.0);
       vWorldPos = wp.xyz;
       vUV = uv;
-      vNormal = normalize(mat3(world) * normal);
+      vec3 n=normal;
+      #ifdef LAMP_JOINT
+        n=turnOnPin(n);
+      #endif
+      vNormal=normalize(mat3(world)*n);
       gl_Position = viewProjection * wp;
     }
   `;
@@ -1324,6 +1351,7 @@ export function registerShaders() {
     #ifdef WICK_LAMP
       varying float vDraft;
     #endif
+    ${JOINT_GLSL}
     void main() {
       vec3 p = position;
       float fh = max(normal.y, 0.06);
@@ -1344,6 +1372,9 @@ export function registerShaders() {
       vUV = uv;
       #ifdef WICK_LAMP
         p.x-=(uv.x-.5)*normal.x;
+        #ifdef LAMP_JOINT
+          p=swing(p);
+        #endif
         vec3 right=normalize(vec3(view[0][0],0.,view[2][0]));
         vec4 wp=world*vec4(p,1.);wp.xyz+=right*((uv.x-.5)*normal.x);
         gl_Position=viewProjection*wp;
@@ -1433,7 +1464,7 @@ export function registerShaders() {
       float crack = 1.0 - smoothstep(0.12, 0.36, dot(tex, vec3(0.333)));
       float breath = 0.65 + 0.35 * sin(uTime * 2.6 + vWorldPos.z * 5.0 + vWorldPos.y * 7.0)
                    + 0.18 * sin(uTime * 6.3 + vWorldPos.x * 9.0);
-      float heat = clamp(crack * breath * (1.15 - vWorldPos.y * 0.7), 0.0, 1.0);
+      float heat = clamp(crack * breath, 0.0, 1.0);
       vec3 charCol = vec3(0.05, 0.04, 0.045);
       vec3 emberRed = vec3(1.1, 0.18, 0.02);
       vec3 emberGold = vec3(1.8, 0.72, 0.14);

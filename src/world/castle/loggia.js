@@ -1,5 +1,5 @@
-import { LOGGIA as L, LOGGIA_EDGE as edge, LOGGIA_ROOF, LOGGIA_LAMP } from './loggiaPlan.js';
-import { masonryBays, piercedPanel, arcadeBay, capitalLeaves } from './loggiaMasonry.js';
+import { LOGGIA as L, LOGGIA_EDGE as edge, LOGGIA_ROOF } from './loggiaPlan.js';
+import { masonryBays, piercedPanel, arcadeBay } from './loggiaMasonry.js';
 
 const floor=L.rise*L.count, landing=L.join+L.tread*L.count;
 const UP=[0,1,0], insideZ=-7.28;
@@ -120,7 +120,6 @@ function pier(b,x,z,colliders) {
     lathe(b.chapelTrim,[[.084,2.075],[.095,2.101],[.086,2.14],[.105,2.22],[.137,2.275]],cx,cz);
   }
   lathe(b.chapelTrim,[[.258,2.215],[.305,2.30],[.329,2.32],[.326,2.38],[.296,2.41]]);
-  capitalLeaves(b.chapelLime,x,floor+2.02,z,.24,.30);
   colliders.push({type:'circle',x,z,r:.315,tag:'watch-pier'});
 }
 
@@ -145,9 +144,6 @@ export function buildLoggia(b,colliders=[]) {
       b.dressed.addQuad(E,F,frame.p(cuts[j],roofAt(Q[0])-.025),frame.p(cuts[j-1],roofAt(P[0])-.025),[0,-1,0]);
     }
   }
-  const lamp=LOGGIA_LAMP, hook=[lamp.x,lamp.y+.38,lamp.z];
-  b.iron.addStrut([19.78,hook[1],-8.26],hook,.032,.023,6);
-  b.iron.addSweptTube([[19.81,hook[1]-.29,-8.25],[19.93,hook[1]-.16,-8.11],hook],.023,{sides:6});
   // A carved pendant at the meeting of the six ribs.
   b.chapelLime.addLathe(boss[0],boss[1]-.22,boss[2],[[.035,0],[.13,.045],[.18,.13],[.145,.21]],8);
 }

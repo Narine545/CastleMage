@@ -98,6 +98,7 @@ export function createMaterialLibrary(scene) {
     obsStone: loadTex(scene, './textures/obs_stone.avif'),
     obsFloor: loadTex(scene, './textures/obs_floor.avif', { repeat: false }),
     obsDome: loadTex(scene, './textures/obs_dome.avif'),
+    fireIron:loadTex(scene,'./textures/hearth_forge.avif'),
     obsCopper: loadTex(scene, './textures/obs_copper.avif'),
     obsClockRose: loadTex(scene, './textures/obs_clock_rose.avif', { repeat: false }),
     obsBanner: loadTex(scene, './textures/obs_banner.avif', { repeat: false }),
@@ -244,9 +245,9 @@ export function createMaterialLibrary(scene) {
 
   function makeWorldMat(name, diffuseTex, opts = {}) {
     const m = new ShaderMaterial(name, scene, { vertex: 'psxWorld', fragment: 'psxWorld' }, {
-      attributes: ['position', 'normal', 'uv', 'color'],
+      attributes: ['position', 'normal', 'uv', 'color',...(opts.joint?['joint']:[])],
       uniforms: WORLD_UNIFORMS,
-      defines: opts.footing ? ['#define BURIED_SHELL'] : [],
+      defines: opts.footing ? ['#define BURIED_SHELL'] : opts.joint?['#define LAMP_JOINT']:[],
       samplers: ['uDiffuseTex', 'uCookieTex','uLightGrid','uLightAtlas','uMasonryDepth'],
       needAlphaBlending: false,
       needAlphaTesting: (opts.alphaCutoff || 0) > 0.01,
@@ -353,7 +354,7 @@ export function createMaterialLibrary(scene) {
   }
 
   const windGlass = new ShaderMaterial('mat_windGlass',scene,{vertex:'stainedGlass',fragment:'windGlass'},{
-    attributes:['position','normal','uv'],uniforms:['world','viewProjection','uCameraPos','uMoonSkyDir','uTime'],
+    attributes:['position','normal','uv','joint'],defines:['#define LAMP_JOINT'],uniforms:['world','viewProjection','uCameraPos','uMoonSkyDir','uTime'],
     samplers:['uPane'],needAlphaBlending:true,
   });
   windGlass.setTexture('uPane',tex.windPane);
@@ -375,11 +376,11 @@ export function createMaterialLibrary(scene) {
   godRayMat.alphaMode = Constants.ALPHA_ADD;
 
   // Candle & hearth flames
-  function makeFlameMat(name, flutter, wick=false) {
+  function makeFlameMat(name, flutter, wick=false,joint=false) {
     const m = new ShaderMaterial(name, scene, { vertex: 'flame', fragment: 'flame' }, {
-      attributes: ['position', 'normal', 'uv', 'color'],
+      attributes: ['position', 'normal', 'uv', 'color',...(joint?['joint']:[])],
       uniforms: ['world','view','viewProjection','uTime','uFlutter'],
-      defines: wick ? ['#define WICK_LAMP'] : [],
+      defines: [...(wick?['#define WICK_LAMP']:[]),...(joint?['#define LAMP_JOINT']:[])],
       needAlphaBlending: true,
     });
     m.setFloat('uFlutter', flutter);
@@ -467,6 +468,10 @@ export function createMaterialLibrary(scene) {
   const skylineMats=[ridgeMat,silMat,wardMat];
 
   const mats = {
+    fireIron:makeWorldMat('mat_fireIron',tex.fireIron,{tint:'#d3d7dc',bump:.53,spec:.51,specPower:24,roughMix:.39}),
+    pendantIron:makeWorldMat('mat_lampIron',tex.necroWroughtIron,{joint:true,tint:'#b5b7bc',bump:.56,spec:.38,specPower:23}),
+    pendantBronze:makeWorldMat('mat_lampBronze',tex.cwPipeBronze,{joint:true,tint:'#d3b397',bump:.42,spec:.49,specPower:29}),
+    pendantPane:windGlass,pendantWick:makeFlameMat('mat_suspendedWick',.44,true,true),
     ashlar: makeWorldMat('mat_ashlar', tex.ashlar, { tint: '#cbd0d8', bump: 0.55, spec: 0.14, specPower: 18 }),
     dressed: makeWorldMat('mat_dressed', tex.dressed, { tint: '#d8dbe2', bump: 0.42, spec: 0.22, specPower: 24 }),
     frieze: makeWorldMat('mat_frieze', tex.frieze, { tint: '#dadce2', bump: 0.62, spec: 0.24, specPower: 26 }),
@@ -642,7 +647,6 @@ export function createMaterialLibrary(scene) {
     consGlass: makeGlassMat('mat_consGlass', tex.consGlass, false, true),
     clearGlass: makeGlassMat('mat_clearGlass', tex.wax, false, true),
     clocheGlass: makeGlassMat('mat_clocheGlass', tex.wax, false, true),
-    windGlass,
     godRay: godRayMat,
     lampWick: makeFlameMat('mat_lampWick', .45, true),
     flameCandle: makeFlameMat('mat_flameCandle', 0.85),
@@ -969,7 +973,7 @@ export function createMaterialLibrary(scene) {
     necroIncenseMat.setFloat('uTime', time);
     mats.necroOculus.setVector3('uCameraPos', cameraPos);
     mats.necroOculus.setFloat('uTime', time);
-    mats.lampWick.setFloat('uTime', time);
+    mats.lampWick.setFloat('uTime', time);mats.pendantWick.setFloat('uTime',time);
     mats.flameCandle.setFloat('uTime', time);
     mats.flameHearth.setFloat('uTime', time);
     emberMat.setFloat('uTime', time);

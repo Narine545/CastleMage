@@ -1,6 +1,5 @@
 import { CASTLE_MOON_GLSL } from './castleMoon.js';
 import { LINEAR_DEPTH } from '../world/forest/forestShaders.js';
-import { LOGGIA_LAMP as lamp } from '../world/castle/loggiaPlan.js';
 
 // The air pass is local to these rooms, not a new fog colour over the whole
 // exterior. In particular a view across the abyss cannot acquire a luminous
@@ -31,8 +30,7 @@ export const CASTLE_AIR_SHADER=`precision highp float;
       float wave=.84+.16*sin(dot(p,vec3(.45,.51,.34))+uTime*.28);
       float seg=1.-exp(-density*dt*wave);
       float lit=moonTap(uShadow,moonUV(p),p.z+.05);
-      vec3 d=p-vec3(${lamp.x},${lamp.y},${lamp.z});
-      vec3 scatter=vec3(.021,.024,.036)+lit*vec3(.20,.28,.43)+vec3(.50,.21,.054)/pow(1.+dot(d,d)*2.4,2.);
+      vec3 scatter=vec3(.021,.024,.036)+lit*vec3(.20,.28,.43);
       S+=T*seg*scatter;T*=1.-seg;
     }
     gl_FragColor=vec4(S,T);
