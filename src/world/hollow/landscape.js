@@ -1,14 +1,14 @@
 import { Batch } from '../forest/forestBatch.js';
 import { createRng } from '../../utils/rng.js';
 import { shoreHeight, shoreInset, shoreBed, SHORE_GRID, TREES, GATE, smooth, roadDistance as track } from '../hollowShoreState.js';
-import { inFairway } from './ferryPlan.js';
+import { inFairway,quaySpace } from './ferryPlan.js';
 const TAU=Math.PI*2;
 export function strand(){
   const b=new Batch(), {x0,z0,nx,nz}=SHORE_GRID,H=shoreBed();
   for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
     const x=x0+i,z=z0+j,k=i+j*nx,y=H[k],nx0=H[k-(i>0)]-H[k+(i<nx-1)],nz0=H[k-(j>0?nx:0)]-H[k+(j<nz-1?nx:0)];
     const band=.49*Math.sin(.19*x+.15*z)+.32*Math.sin(.36*z-.13*x)+.19*Math.cos(.91*x+.83*z);
-    const turf=smooth(.12,1.12,y+.62*band)*smooth(.28,1.82,track(x,z)+.65*band);
+    const turf=smooth(.12,1.12,y+.62*band)*smooth(1.17,2.18,track(x,z)+.23*band);
     const wet=1-smooth(.05,1.1,y),grain=.87+.18*band;
     b.set({tint:[(.52-.21*wet)*grain,(.457-.18*wet)*grain,(.425-.13*wet)*grain]});
     let ao=1; // Only foot contact. Directional shadows come from the casters.
@@ -36,7 +36,7 @@ export function shoalWater(){
     const J=Math.min(zs.length-1,j+8),I=Math.min(n-1,i+8);let deep=true,land=true;
     for(let v=j;v<=J;v++)for(let u=i;u<=I;u++){const d=b.uv[(u+v*n)*2];if(d<1.6)deep=false;if(d>0)land=false;}
     if(land)continue;
-    if(deep){b.t(i+j*n,I+j*n,I+J*n);b.t(i+j*n,I+J*n,i+J*n);continue;}
+    if(deep&&!inFairway(xs[(i+I)>>1],zs[(j+J)>>1],10)){b.t(i+j*n,I+j*n,I+J*n);b.t(i+j*n,I+J*n,i+J*n);continue;}
     for(let v=j;v<J;v++)for(let u=i;u<I;u++){const a=u+v*n,c=a+n+1;if(Math.max(b.uv[2*a],b.uv[2*(a+1)],b.uv[2*c],b.uv[2*(c-1)])<=0)continue;b.t(a,a+1,c);b.t(a,c,c-1);}
   }
   return b;
@@ -77,7 +77,7 @@ export function fritillaries(b,rng){
   for(const [cx,cz,rx,rz,count,pale] of [[-22,-25,10,19,88,false],[-14,18,11,8,62,false],[4,26,11,10,102,true],[24,-20,7,15,45,true]]){
     for(let i=0;i<count;i++){
       const x=cx+rng.range(-rx,rx),z=cz+rng.range(-rz,rz),y=shoreHeight(x,z);
-      if(y<.44||track(x,z)<1.2||Math.hypot(x-GATE.x,z-GATE.z)<2.9)continue;
+      if(y<.44||track(x,z)<1.92||quaySpace(x,z)>-.9||Math.hypot(x-GATE.x,z-GATE.z)<2.9)continue;
       const a=rng()*TAU,c=Math.cos(a),s=Math.sin(a),h=rng.range(.47,.92),r=h*rng.range(.092,.154),lean=h*.18;
       const p=(u,v,w=0)=>[x+c*u-s*w,y+v,z+s*u+c*w];
       b.set({tint:[.18,.21,.166]});b.tube([p(0,-.02),p(lean*.1,h*.42),p(lean*.38,h*.89),p(lean*.73,h+.021),p(lean,h*.94)],[.011,.010,.008,.006,.005],{sides:4,capEnd:true});
@@ -103,21 +103,31 @@ export function shingle(){
     const n=rng.int(5,8),rim=[];for(let j=0;j<n;j++){
       const t=TAU*(j+rng.range(-.19,.19))/n,rad=rng.range(.68,1.17)*r,c=Math.cos(t)*rad,s=Math.sin(t)*rad*ratio;
       rim.push([c*Math.cos(a)-s*Math.sin(a),s*Math.cos(a)+c*Math.sin(a),rng.range(.16,.67)]);}
-    const base=rim.map(([u,v])=>[x+u*.96,y-.21*h,z+v*.96]),edge=rim.map(([u,v,f])=>[x+u,y+(f+.2*u/r)*h,z+v]),
-      shelf=rim.map(([u,v,f])=>[x+u*.78+r*.13,y+(f+.17+.26*u/r)*h,z+v*.79]);
-    const peak=[x+.23*r,y+.88*h,z+.13*r];
-    for(let i=0;i<n;i++){const j=(i+1)%n,[u,v]=rim[i],dir=[u,.08,v],uv=[[0,0],[1,0],[1,1],[0,1]];
-      b.tint=[.416*k,.35*k,.399*k];b.quad(base[i],base[j],edge[j],edge[i],dir,uv);
-      b.tint=[.60*k,.54*k,.536*k];b.quad(edge[i],edge[j],shelf[j],shelf[i],dir,uv);
-      b.tint=[.53*k,.48*k,.492*k];b.tri(shelf[i],shelf[j],peak,[0,1,0],[[0,0],[1,0],[.5,1]]);}
+    // Three nested, star-convex rings. Emit oriented triangles in cyclic
+    // order; a normal hint from the *first* corner of a skew quad used to
+    // turn individual ledges inside out. Close even the submerged underside.
+    const base=rim.map(([u,v])=>[x+u*.91,y-.31*h,z+v*.91]),edge=rim.map(([u,v,f])=>[x+u,y+(f*.69+.14*u/r)*h,z+v]),
+      shelf=rim.map(([u,v,f])=>[x+u*.73,y+(.34+f*.65+.21*u/r)*h,z+v*.73]);
+    const uv=p=>[p[0]*.57+.13*p[1],p[2]*.57+p[1]*.53];
+    function face(A,B,C){const ux=C[0]-A[0],uy=C[1]-A[1],uz=C[2]-A[2],vx=B[0]-A[0],vy=B[1]-A[1],vz=B[2]-A[2],f=[uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx];b.tri(A,B,C,f,[A,B,C].map(uv));}
+    for(let i=0;i<n;i++){const j=(i+1)%n;
+      b.tint=[.416*k,.35*k,.399*k];face(base[i],base[j],edge[j]);face(base[i],edge[j],edge[i]);
+      b.tint=[.60*k,.54*k,.536*k];face(edge[i],edge[j],shelf[j]);face(edge[i],shelf[j],shelf[i]);
+      b.tint=[.53*k,.48*k,.492*k];face(shelf[i],shelf[j],[x,y+.94*h,z]);face(base[j],base[i],[x,y-.31*h,z]);}
   }
+  // The large sill visible from the north berth (report 29) stays in place;
+  // revisit the weather side and the reverse after repairing the cyclic skin.
+  slab(-92.964,-.17,-86.760,2.145,1.195,.733,.715,.923);
+  slab(-91.334,-.26,-87.382,1.737,.633,.923,.54,.93);
   for(let i=0;i<6500;i++){
     const x=rng.range(-155,91),z=rng.range(-144,58),d=shoreInset(x,z),big=d< -3.2&&d> -8.8&&rng()<.11;
+    if(quaySpace(x,z)>-.8||Math.hypot(x+92.964,z+86.760)<3.5)continue;
     if(!big&&(d< -1||d>6||rng()>.80))continue;
     // Keep the long reflection lane in open water. Mica shelves break away
     // in low, slanted clusters, not evenly spaced vertical teeth.
     if(big && (Math.abs(x)<23 && z> -49&&z<23 || inFairway(x,z,6.2)))continue;
     const r=big?rng.range(1.2,2.7):rng.range(.095,.37),h=big?rng.range(.44,1.65):r*.43,a=.65+rng.range(-.67,.67),y=big?-.17:shoreHeight(x,z)-.039;
+    if(!big&&Math.max(Math.abs(shoreHeight(x+r,z)-shoreHeight(x-r,z)),Math.abs(shoreHeight(x,z+r)-shoreHeight(x,z-r)))>.44*r)continue;
     slab(x,y,z,r,h,a,rng.range(.39,.76),rng.range(.76,1.19));
     if(big)slab(x+r*.76,y-.09,z-.29*r,r*.81,h*.53,a+.19,.54,.93);
   }return b;

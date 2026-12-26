@@ -1,5 +1,6 @@
 import { Effect } from '@babylonjs/core/Materials/effect.js';
 
+import { waterlineCut } from './hullLines.js';
 import { PROJECTION,SUNLIGHT } from './tidelight.js';
 const noise=`
 float hash(vec2 p){vec3 h=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));h+=dot(h,h.yzx+33.33);return fract((h.x+h.y)*h.z);}
@@ -14,21 +15,22 @@ float pool(vec3 p,vec3 n,vec3 wick){vec3 l=wick-p;float d2=max(.01,dot(l,l));ret
 vec3 aerial(vec3 col,vec3 p){
  vec3 eye=uEye;if(uReflection>.5 && eye.y<0. && p.y>0.)eye=mix(eye,p,-eye.y/(p.y-eye.y));
  vec3 ray=p-eye;float dist=length(ray);vec3 dir=ray/max(.01,dist);float sunward=pow(max(0.,dot(dir,key)),4.);
- // Integrate just the slice of the ray inside the cold marine layer. On
- // the high fell the air is clear, even with miles of water behind it.
- float lo=0.,hi=1.;if(abs(ray.y)>.001){float f=(5.8-eye.y)/ray.y;if(ray.y>0.)hi=clamp(f,0.,1.);else lo=clamp(f,0.,1.);}else if(eye.y>5.8)hi=0.;
- float trans=1.;vec3 scatter=vec3(0.);float span=(hi-lo)*dist;
- if(uHaze>.5 && span>.05){for(int i=0;i<6;i++){
-  vec3 q=mix(eye,p,mix(lo,hi,(float(i)+.5)/6.));vec2 w=q.xz*vec2(.057,.097)+vec2(uTime*.019,-uTime*.006);
-  float eddy=.68*val(w)+.32*val(w*2.53+9.);float height=.63+1.17*eddy+.32*sin(q.x*.083-q.z*.054+uTime*.051);
-  float dh=(max(q.y,0.)-height)/(.56+.93*eddy);float mass=exp(-dh*dh)*smoothstep(.22,.67,eddy);
-  float k=1.-exp(-.030*min(span,190.)*mass/6.);float lit=clearanceAt(q);
-  vec3 mist=mix(vec3(.115,.117,.171),vec3(.46,.377,.391)+sunward*vec3(.23,.095,.018),lit);
-  mist+=vec3(.19,.31,.44)*exp(-.016*dot(q.xz-uGate.xz,q.xz-uGate.xz));vec2 lamp=q.xz-uWick0.xz;vec2 ferry=q.xz-uWick1.xz;
-  mist+=vec3(.61,.27,.064)*max(exp(-.16*dot(lamp,lamp)),exp(-.16*dot(ferry,ferry)));scatter+=trans*k*mist;trans*=1.-k;
- }}
- vec3 airlight=mix(vec3(.168,.120,.182),vec3(.44,.209,.171),sunward);
- col=mix(col,airlight,1.-exp(-max(0.,dist-12.)*.0036));return col*trans+scatter;}
+ // Intersect the sight line with the whole 12 m marine layer. Five
+ // advected banks integrate over *distance*, including sight lines to sky.
+ // Finer noisy six-point samples of an almost 1 m layer vanished at eye height.
+ vec3 dry=mix(vec3(.155,.111,.169),vec3(.41,.215,.169),sunward);
+ col=mix(col,dry,1.-exp(-max(0.,dist-12.)*.0029));if(uHaze<.5)return col;
+ float lo=0.,hi=min(1.,185./max(dist,.01));if(abs(ray.y)>.001){float f=(12.-eye.y)/ray.y;if(ray.y>0.)hi=min(hi,max(0.,f));else lo=clamp(f,0.,hi);}else if(eye.y>12.)hi=0.;
+ float span=(hi-lo)*dist;if(span<=.02)return col;
+ float trans=1.;vec3 scatter=vec3(0.);
+ for(int i=0;i<5;i++){vec3 q=mix(eye,p,mix(lo,hi,(float(i)+.5)/5.));
+  vec2 w=vec2(q.x*.026+q.z*.012,q.z*.043-q.x*.016)+vec2(uTime*.012,-uTime*.008);
+  float bank=.68*val(w)+.32*val(w*2.13+7.);float ceilH=2.7+5.1*bank;
+  float mass=(.32+1.03*smoothstep(.21,.75,bank))*(1.-smoothstep(.9,ceilH+3.5,max(q.y,0.)))*exp(-.086*max(q.y,0.));
+  float k=1.-exp(-span/(1.+span/162.)*.034*mass/5.);vec3 mist=mix(vec3(.214,.191,.244),vec3(.381,.306,.323),bank)+sunward*vec3(.123,.072,.033);
+  mist+=vec3(.165,.233,.32)*exp(-.014*dot(q.xz-uGate.xz,q.xz-uGate.xz));vec2 l=q.xz-uWick0.xz,j=q.xz-uWick1.xz;
+  mist+=vec3(.48,.22,.07)*max(exp(-.12*dot(l,l)),exp(-.12*dot(j,j)));scatter+=mist*(trans*k);trans*=1.-k;}
+ return col*trans+scatter;}
 `;
 const sky=`
 const vec3 cresDir=vec3(.21854,.38766,-.89553);
@@ -63,29 +65,23 @@ vec3 heavens(vec3 d){
 const surfaceVertex=`precision highp float;
 attribute vec3 position,normal;attribute vec2 uv;attribute vec4 color,aux;uniform mat4 worldViewProjection;uniform float uTime;
 varying vec3 p,N,col;varying vec2 vUV;varying vec2 bed;
-#ifdef SKIFF
+#ifdef MOBILE
 uniform mat4 world;uniform vec3 uOrigin;
-#endif
-#ifdef BELL
-uniform vec3 uPivot;uniform float uSwing;
 #endif
 void main(){p=position;N=normal;
 #if defined(LEAF) || defined(BLADE)
  p.xz+=aux.y*(.118*sin(dot(p.xz,vec2(.23,.13))+uTime*1.31)+.043*sin(p.z*.63+uTime*1.92))*vec2(1.,.52);
 #endif
-#ifdef BELL
- mat2 rot=mat2(cos(uSwing),sin(uSwing),-sin(uSwing),cos(uSwing));p.yz=uPivot.yz+rot*(p.yz-uPivot.yz);N.yz=rot*N.yz;
-#endif
  gl_Position=worldViewProjection*vec4(p,1.);
-#ifdef SKIFF
+#ifdef MOBILE
  p=(world*vec4(position,1.)).xyz-uOrigin;N=mat3(world)*normal;
 #endif
  col=color.rgb*2.;bed=vec2(aux.x,color.a);vUV=uv;}`;
 export function registerHollowShaders(){const S=Effect.ShadersStore;if(S.hsSkyVertexShader)return;
  S.hsSkyVertexShader=`precision highp float;attribute vec3 position;uniform mat4 worldViewProjection;uniform vec3 uEye;varying vec3 vDir;
  void main(){vDir=position;vec4 q=worldViewProjection*vec4(uEye+position*310.,1.);gl_Position=q.xyww;gl_Position.z*=.99997;}`;
- S.hsSkyFragmentShader=`precision highp float;varying vec3 vDir;uniform float uTime;${noise}${sky}
- void main(){gl_FragColor=vec4(heavens(normalize(vDir)),1.);}`;
+ S.hsSkyFragmentShader=`precision highp float;varying vec3 vDir;${air}${sky}
+ void main(){vec3 d=normalize(vDir),c=heavens(d);if(d.y<.24&&uHaze>.5){vec3 mist=aerial(c,uEye+d*232.);c=mix(c,mist,1.-smoothstep(.025,.24,d.y));}gl_FragColor=vec4(c,1.);}`;
  S.hsCastVertexShader=`precision highp float;attribute vec3 position;attribute vec2 uv;varying vec2 vUV;${PROJECTION}
  void main(){vUV=uv;gl_Position=vec4(plate(position),1.);}`;
  S.hsCastFragmentShader=`precision highp float;varying vec2 vUV;
@@ -101,6 +97,9 @@ export function registerHollowShaders(){const S=Effect.ShadersStore;if(S.hsSkyVe
  S.hsSolidFragmentShader=`precision highp float;varying vec3 p,N,col;varying vec2 vUV,bed;uniform sampler2D uTile;
  #ifdef ROCK
  uniform sampler2D uTufa;
+ #ifdef FIGURE
+ uniform sampler2D uWeather;
+ #endif
  #endif
  #if defined(BARK) || defined(GROUND)
  uniform sampler2D uRelief;
@@ -115,6 +114,9 @@ export function registerHollowShaders(){const S=Effect.ShadersStore;if(S.hsSkyVe
  vec3 base=col;float spec=.021,transmission=0.;float large=val(p.xz*.41+p.y*.22);
  #ifdef LEAF
  float cut=mix(.38,.19,smoothstep(11.,56.,distance(p,uEye)));if(tile.a<cut)discard;base*=pow(max(tile.rgb,.001),vec3(1.47))*1.04;transmission=.17;spec=.008;
+ #ifdef GARDEN
+ base=col*(.052+tile.rgb*1.42)*vec3(.88,1.09,.82);transmission=.28;
+ #endif
  #ifdef HERB
  if(distance(p.xz,uEye.xz)>mix(49.,66.,hash(floor(p.xz*9.))))discard;
  #endif
@@ -124,8 +126,10 @@ export function registerHollowShaders(){const S=Effect.ShadersStore;if(S.hsSkyVe
  #elif defined(GROUND)
  float soil=clamp(bed.y+.72*(large-.51),0.,1.);vec3 geom=n;float slope=1.-smoothstep(.58,.91,n.y);vec2 st=vUV*.83+vec2(.35,-.49);
  vec3 duff=texture2D(uSoil,st).rgb,relief=texture2D(uRelief,st).rgb;
- n=tangentNormal(n,st,(relief.rg-.5)*(1.1+soil*1.58));float seam=smoothstep(.06,.31,abs(sin(p.z*2.5+p.x*1.31+6.*large)));
- vec3 salt=col*(.49+tile.rgb*1.06)*(.85+.14*seam);base=mix(salt,duff*(1.17+.42*large),soil);
+ n=tangentNormal(n,st,(relief.rg-.5)*soil*2.24);
+ vec2 grit=p.xz*.81;vec3 chips=texture2D(uTile,grit).rgb;
+ vec3 smaller=texture2D(uTile,mat2(.71,-1.19,1.19,.71)*grit+vec2(3.8,1.4)).rgb;
+ vec3 salt=mix(chips,smaller,.22+.36*large)*vec3(.97,.85,.83)*(.85+.24*val(p.xz*.15));base=mix(salt,duff*(1.17+.42*large),soil);
  if(slope>.001){
    // Cross-bedded shale breaks into cool faces and rusty scars. Project each
    // side separately; interpolating UV planes made distant slopes band.
@@ -141,6 +145,15 @@ export function registerHollowShaders(){const S=Effect.ShadersStore;if(S.hsSkyVe
  transmission=.19;
  #else
  base*=.65+dot(tile.rgb,vec3(.30,.56,.14))*.84+large*.14;
+ #ifdef MASONRY
+ vec3 weights=pow(abs(n),vec3(4.));weights/=max(.001,weights.x+weights.y+weights.z);
+ vec3 albedo=texture2D(uTile,p.zy*.83).rgb*weights.x+texture2D(uTile,p.xz*.83+.69).rgb*weights.y+texture2D(uTile,p.xy*.83-.39).rgb*weights.z;
+ float moss=smoothstep(.46,.68,folds(vec2(.44*p.x+.12*p.z,.31*p.z+.36*p.y))+.12*n.y);
+ base=col*albedo*mix(vec3(1.16,1.14,1.09),vec3(.59,.72,.32),moss*.83);spec=.033;
+ #endif
+ #ifdef RUBBLE
+ base=col*(.08+1.37*tile.rgb)*vec3(1.03,1.01,.94);spec=.028;
+ #endif
  #ifdef OAK
  base=col*tile.rgb*(1.05+.33*large);
  #endif
@@ -155,11 +168,16 @@ export function registerHollowShaders(){const S=Effect.ShadersStore;if(S.hsSkyVe
  vec3 tx=texture2D(uTufa,tc.zy).rgb,ty=texture2D(uTufa,tc.xz+4.13).rgb,tz=texture2D(uTufa,tc.xy+1.64).rgb;
  float mineral=dot(w,vec3(tx.b,ty.b,tz.b));vec2 bx=tx.rg-.5,by=ty.rg-.5,bz=tz.rg-.5;
  vec3 bump=w.x*vec3(0,bx.y,bx.x)+w.y*vec3(by.x,0,by.y)+w.z*vec3(bz.x,bz.y,0);
- n=normalize(n+bump*1.08);
+ vec3 geomNormal=n;n=normalize(n+bump*1.08);
  float lichen=smoothstep(.37,.69,folds(p.xy*.39+p.zy*.17)+.23*(mineral-.42));
  base*=mix(vec3(.72,.69,.66),vec3(1.23,1.17,1.04),smoothstep(.19,.68,mineral));base*=mix(vec3(.79,.82,.86),vec3(1.09,1.04,.90),lichen);
- #ifdef EFFIGY
- float strat=sin(2.9*p.y+2.9*large+p.x*.23+p.z*.18);float seam=1.-smoothstep(.024,.105,abs(strat));base*=1.-.15*seam;
+
+ #ifdef FIGURE
+ // Forward pockets retain their sculpted occlusion. The uncarved rear is
+ // continuous, rain-worn greywacke, with broader salt blooms, no strata.
+ if(bed.y>.001){vec3 rock=w.x*texture2D(uWeather,p.zy*.39).rgb+w.y*texture2D(uWeather,p.xz*.39).rgb+w.z*texture2D(uWeather,p.xy*.39).rgb;
+  n=normalize(mix(n,geomNormal+.33*bump,bed.y));float crust=smoothstep(.31,.73,folds(p.xy*.15+p.zy*.083)+.24*(mineral-.47));
+  base=mix(base,col*(.18+1.38*rock)*mix(vec3(.76,.78,.81),vec3(1.18,1.11,.94),crust),bed.y);}
  #endif
  #endif
  #endif
@@ -175,11 +193,46 @@ export function registerHollowShaders(){const S=Effect.ShadersStore;if(S.hsSkyVe
  lighting+=vec3(1.93,.92,.32)*(pool(p,n,uWick0)+pool(p,n,uWick1)+pool(p,n,uWick2));
  vec3 shaded=base*lighting*(.19+.81*bed.x)+lit*spec*vec3(.83,.66,.47)*pow(max(0.,dot(n,normalize(v+key))),29.);
  gl_FragColor=vec4(aerial(shaded,p),1.);}`;
- S.hsWaterVertexShader=`precision highp float;attribute vec3 position;attribute vec2 uv;uniform mat4 worldViewProjection;
- varying vec3 p;varying vec4 clip;varying float depth;void main(){p=position;depth=uv.x;clip=worldViewProjection*vec4(p,1.);gl_Position=clip;}`;
- S.hsWaterFragmentShader=`precision highp float;varying vec3 p;varying vec4 clip;varying float depth;uniform sampler2D uMirror;uniform float uLive;uniform vec3 uVessel,uBoatLamp;uniform vec2 uRoute;${air}
+ // At 200–400 m do not sample tufa pores, texel-sized procedural stains
+ // or shadow depths. The survey itself supplies the broad windward faces.
+ S.hsRangeVertexShader=`precision highp float;attribute vec3 position,normal;attribute vec4 color;uniform mat4 worldViewProjection;varying vec3 p,n,c;
+ void main(){p=position;n=normal;c=color.rgb*2.;gl_Position=worldViewProjection*vec4(p,1.);}`;
+ S.hsRangeFragmentShader=`precision highp float;varying vec3 p,n,c;${air}void main(){float ridge=max(0.,dot(normalize(n),key));float bed=val(vec2(.018*p.x+.007*p.z,.026*p.y+.011*p.z));
+ vec3 chalk=c*(vec3(.37,.36,.49)+ridge*vec3(.54,.40,.36))*(.90+.22*bed);gl_FragColor=vec4(aerial(chalk,p),1.);}`;
+ const sea=`uniform vec3 uVessel;uniform vec2 uRoute,uMotion;uniform float uTime;
+ vec2 abeam(vec2 p){vec2 d=p-uVessel.xz;return vec2(dot(d,uRoute),dot(d,vec2(-uRoute.y,uRoute.x)));}
+ float tideLift(vec2 p){vec2 k=abeam(p);float beam=abs(k.y),w=clamp(1.-pow(abs(k.x)/4.6,2.45),0.,1.)*.69;
+ float d=length(vec2(max(0.,abs(k.x)-4.48),max(0.,beam-w)));return .037*sin(6.9*d-2.14*uTime)*exp(-.74*d)*(.66+1.8*abs(uMotion.x)+.82*abs(uVessel.y));}`;
+ S.hsWaterVertexShader=`precision highp float;attribute vec3 position;attribute vec2 uv;uniform mat4 worldViewProjection;${sea}
+ varying vec3 p;varying vec4 clip;varying float depth;void main(){p=position;depth=uv.x;p.y=tideLift(p.xz)*smoothstep(.01,.48,depth);clip=worldViewProjection*vec4(p,1.);gl_Position=clip;}`;
+ S.hsWaterFragmentShader=`precision highp float;varying vec3 p;varying vec4 clip;varying float depth;uniform sampler2D uMirror;uniform float uLive;uniform vec3 uVessel,uBoatLamp,uBlade0,uBlade1;uniform vec2 uRoute,uMotion,uTail[5];uniform mat4 uInvBoat;uniform vec3 uOrigin;${waterlineCut}${air}
  void main(){if(depth<.001)discard;vec3 v=normalize(uEye-p);float dist=distance(p,uEye),t=uTime;
  float n=val(p.xz*.83);vec2 r=vec2(sin(3.8*p.z+.82*p.x+t*.79+2.8*n)+.42*sin(9.4*p.x+2.8*p.z-t*1.12),sin(4.1*p.x-2.3*p.z+t*.53+3.1*n));
+ // Project the water fragment into the rocking, heaving hull. Interpolate
+ // adjacent *built* stations, not a nominal still-water ellipse.
+ if(dryBilge((uInvBoat*vec4(p+uOrigin,1.)).xyz))discard;
+ vec2 delta=p.xz-uVessel.xz;float kx=dot(delta,uRoute),kz=dot(delta,vec2(-uRoute.y,uRoute.x)),speed=abs(uVessel.y);
+ float foamBoat=0.;if(dot(delta,delta)<900.){
+   float side=abs(kz),dir=sign(uVessel.y),lead=kx*dir,beam=.66*clamp(1.-pow(abs(kx/4.6),2.45),0.,1.);
+   vec2 flow=vec2(kx*.86-t*.42*dir,kz*1.49),slip=vec2(val(flow*.93+9.3),val(flow*1.93-6.8));
+   float lace=.55*val(flow*4.7+slip*2.8)+.45*val(flow*10.1+slip*.9);
+   float foamCut=smoothstep(.27,.76,lace+.24*(slip.x-.5));
+   // The rocking flank pushes a short irregular pressure ridge, not a
+   // glowing closed ring around the silhouette. A wedge peels off the bow.
+   float flank=exp(-2.3*abs(side-beam-.19-.23*(slip.x-.5)))*(1.-smoothstep(2.35,4.67,abs(kx)));
+   float slap=.21+.19*sin(kx*1.06+2.67*n-t*1.57)+2.6*abs(uMotion.x)+3.6*max(0.,uMotion.y*sign(kz));
+   float aft=4.28-lead,wr=beam+.10+.18*max(aft,0.)+.28*(slip.y-.5);
+   float bow=speed*exp(-3.1*abs(side-wr))*smoothstep(-.28,1.04,aft)*(1.-smoothstep(6.9,10.2,aft));
+   // Four recent keel segments make the stern V follow the bend. Exclude
+   // the circular end of the first segment in front of the transom.
+   float nearest=1e3,trail=0.;if(speed>.008&&lead<-2.2){for(int j=0;j<4;j++){vec2 u=uTail[j+1]-uTail[j],dd=p.xz-uTail[j];float f=clamp(dot(dd,u)/max(.0001,dot(u,u)),0.,1.),gap=length(dd-u*f);if(gap<nearest){nearest=gap;trail=(float(j)+f)*5.;}}}
+   float feather=nearest-(.77+.245*trail+.67*(slip.x-.5)),stern=speed*exp(-1.68*abs(feather))*(1.-smoothstep(12.,20.,trail))*smoothstep(3.5,6.1,-lead);
+   float eddy=.5+.5*cos(feather*5.7+.72*trail-t*2.51+4.3*slip.y);
+   vec2 D0=p.xz-uBlade0.xz,D1=p.xz-uBlade1.xz,L=dot(D0,D0)<dot(D1,D1)?D0:D1;float bd=length(vec2(dot(L,uRoute)*.78,dot(L,vec2(-uRoute.y,uRoute.x))*1.18));
+   float oarlet=speed*exp(-2.9*bd)*(1.-smoothstep(.016,.31,min(uBlade0.y,uBlade1.y))),ripple=sin(12.*bd-t*5.7+2.*n);
+   foamBoat=foamCut*(flank*slap*(.25+.33*slip.y)+bow*(.42+.39*slip.x)+stern*(.19+.62*eddy)+oarlet*(.33+.63*lace));
+   vec2 lateral=vec2(-uRoute.y,uRoute.x)*sign(kz);r+=lateral*(flank*slap*sin(5.1*side-t*1.8+kx*.74)+1.64*bow+stern*(eddy-.5)*3.1)+oarlet*ripple*vec2(1.82,-1.36);
+ }
  float calm=1.-smoothstep(34.,90.,dist);vec2 pos=clip.xy/clip.w*.5+.5;vec2 duv=r*(.0011+.0015*calm);
  vec3 skyFallback=mix(vec3(.34,.071,.116),vec3(.11,.028,.074),abs(v.y));
  vec3 reflected=uLive>.5?texture2D(uMirror,clamp(pos+duv,.002,.998)).rgb:skyFallback;
@@ -192,14 +245,13 @@ export function registerHollowShaders(){const S=Effect.ShadersStore;if(S.hsSkyVe
  float foam=(1.-smoothstep(.025,.073,abs(depth-.073-.046*r.y)))*(.18+.54*n)*salt;
  vec3 normal=normalize(vec3(r.x*.059,1.,r.y*.067));float lit=clearanceAt(p),gloss=pow(max(0.,dot(normal,normalize(key+v))),76.);
  vec3 water=mix(ink*(.63+.37*lit),reflected,fres*.95)+foam*vec3(.36,.28,.30)+lit*gloss*vec3(.87,.45,.29);
- // Rings at the chain and two diverging crests behind the stem.
- vec2 delta=p.xz-uVessel.xz;vec2 axis=uRoute;float keel=dot(delta,axis),back=-keel*sign(uVessel.y),beam=abs(dot(delta,vec2(-axis.y,axis.x)));
- float tHull=keel/4.6,stem=pow(abs(tHull),2.6),beamAtWater=((1.-stem)*(1.+.09*tHull)+.035)*(.19+.88*(.39-.46*stem)/.92);
- if(abs(tHull)<1. && beam<max(0.,beamAtWater-.024))discard;
- float wake=exp(-1.6*abs(beam-.85-.23*back))*smoothstep(1.,4.5,back)*(1.-smoothstep(4.5,18.,back));water+=abs(uVessel.y)*wake*vec3(.21,.14,.16)*(.52+.48*cos(5.6*back-2.3*t));
+ // Aerated water borrows light from the sky: wet silver on the red tide,
+ // never an additive light tube. The reflected image also bends at the crest.
+ water=mix(water,vec3(.54,.43,.44)*(.62+.38*lit),clamp(foamBoat,0.,.82));
  vec2 lamp=p.xz-uBoatLamp.xz;water+=vec3(.84,.42,.105)*exp(-dot(lamp,lamp)*.40)*(.18+.082*r.x);
- gl_FragColor=vec4(mix(water,aerial(water,p),.72),clamp(.71+depth*1.2,0.,1.));}`;
+ gl_FragColor=vec4(aerial(water,p),clamp(.71+depth*1.2,0.,1.));}`;
  S.hsWickVertexShader=`precision highp float;attribute vec3 position,normal;attribute vec2 uv;uniform mat4 worldViewProjection;varying vec2 vUV;void main(){vUV=uv;gl_Position=worldViewProjection*vec4(position,1.);}`;
- S.hsWickFragmentShader=`precision highp float;varying vec2 vUV;uniform float uTime;void main(){float face=abs(fract(8.*vUV.x)-.5);float h=clamp(vUV.y,0.,1.);float wick=exp(-4.*face-5.*abs(h-.36));float warm=.92+.08*sin(7.*uTime+8.*h);
- gl_FragColor=vec4(mix(vec3(.70,.27,.055),vec3(1.83,1.42,.68),wick)*warm*(1.-.43*h),1.);}`;
+ S.hsWickFragmentShader=`precision highp float;varying vec2 vUV;uniform float uTime;void main(){float x=abs(vUV.x-.5)*2.,h=vUV.y,seed=sin(7.2*uTime)*.027+sin(11.3*uTime)*.014;
+ float flame=exp(-3.8*x*x-11.*abs(h-.32-seed));float edge=smoothstep(.70,1.,x)+smoothstep(.81,1.,h);
+ vec3 glass=mix(vec3(.79,.344,.105),vec3(1.62,1.24,.57),flame)*(1.-.28*edge);gl_FragColor=vec4(glass,1.);}`;
 }

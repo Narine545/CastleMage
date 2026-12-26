@@ -1,6 +1,8 @@
 import { Batch, CellSet } from '../forest/forestBatch.js';
 import { createRng } from '../../utils/rng.js';
 import { TREES,GATE,BELL,SUN,SHORE_GRID,shoreHeight as soil,roadDistance,smooth } from '../hollowShoreState.js';
+import {quaySpace} from './ferryPlan.js';
+import {TOWER} from './pilgrimPlan.js';
 import { fritillaries } from './landscape.js';
 const tau=2*Math.PI,C=Math.cos,S=Math.sin;
 const ink=(col,k)=>col.map(c=>c*k);
@@ -9,6 +11,10 @@ const ink=(col,k)=>col.map(c=>c*k);
 function frond(b,x,y,z,a,w,h,reach,tile,up,ao=.84,wind=.6,grounded=false){
   const dx=C(a),dz=S(a),nx=-dz,nz=dx,base=b.n;
   const uv=(u,v)=>[((tile%4)+.012+.976*u)/4,(1-(tile>>2)+.012+.976*v)/2];
+  // A spray parallel to a contour can have level corner roots even on an
+  // almost vertical face. Sample across the contour too; leave bare rock
+  // on the scarp, retaining the established scatter on adjacent soil.
+  if(grounded&&Math.hypot(soil(x+.55,z)-soil(x-.55,z),soil(x,z+.55)-soil(x,z-.55))>1.10)return;
   const root=grounded?[-.5,0,.5].map(k=>soil(x+k*w*dx,z+k*w*dz)-.043):null;
   if(root&&Math.max(...root)-Math.min(...root)>.70*Math.abs(h)+.18)return; // rock face, not a planting shelf
   for(const [u,v,bend,lift] of [[0,0,0,0],[.5,0,0,0],[1,0,0,0],[0,1,.87,-.05],[.5,1,1.08,.07],[1,1,.86,-.03]]){
@@ -88,12 +94,15 @@ export function vegetation(){
     const x=u+rng(),z=v+rng(),y=soil(x,z);if(y<-.11)continue;
     const trail=roadDistance(x,z),wet=y<1.27,bog=x>38,heath=(S(x*.16+z*.21)+C(z*.23-x*.11)>.05 && !bog), patch=.5+.25*S(.23*x+.19*z)+.25*C(.41*z-.13*x);
     if(Math.abs(x-GATE.x)<2.9&&Math.abs(z-GATE.z)<3.6||Math.hypot(x-SUN.x,z-SUN.z)<2.7||Math.hypot(x-BELL.x,z-BELL.z)<2.1)continue;
-    if(rng()>(wet?.89:.90)*(.43+.57*patch)*(.10+.90*smooth(.35,1.6,trail)))continue;
+    if(trail<1.9||quaySpace(x,z)>-1.6||Math.hypot(x-TOWER.x,z-TOWER.z)<7||rng()>(wet?.89:.90)*(.43+.57*patch))continue;
     const variant=rng(),tile=wet?(variant<.43?3:variant<.60?6:2):heath?(variant<.74?4:2):(variant<.31?5:variant<.92?2:6);
     const size=rng.range(.42,1.05)*(tile===3?1.37:tile===4?.84:1.0)*(1+.31*patch),a=rng()*tau;
+    // Reserve the envelope of the bent spray, including its wind travel,
+    // not just the stem. No random exceptions on the worn surface.
+    if(trail<1.36+size*(tile===3?.67:tile===5?1.01:.84)+.17)continue;
     const b=herbs.at(x,z);b.tint=ink(tile===6?[1.21,1.20,1.11]:[1.12,1.10,.97],rng.range(.83,1.21));
     for(let k=0;k<3;k++)frond(b,x,y-.042,z,a+k*2.09,size*(tile===3?.96:1.41),size*(tile===5?.54:tile===6?.81:1),size*(tile===5?.61:.28),tile,.61,.58,.57,true);
-    if(rng()<.14)tussock(ribbons.at(x,z),x+.21,y-.03,z,size*.88,rng,wet);
+    if(rng()<.14&&Math.hypot(soil(x+.45,z)-soil(x-.45,z),soil(x,z+.45)-soil(x,z-.45))<.91)tussock(ribbons.at(x,z),x+.21,y-.03,z,size*.88,rng,wet);
   }
   // Wind-pruned islands of ling survive above the fern belt. They have a
   // silhouette from the other shore, even when the small sedges are culled.

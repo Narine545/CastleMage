@@ -4,7 +4,7 @@ import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
 import { Color4 } from '@babylonjs/core/Maths/math.color.js';
 
 // The low break in the SW cloud deck is the key; the opposite crescent rims
-// the silhouettes. Both the air and the stone query the same shadow depth.
+// the silhouettes. Ground, masonry, plants and water query the same static shadow depth.
 export const PROJECTION=`
 const vec3 key=normalize(vec3(-.60,.45,.66));
 vec3 plate(vec3 p){const vec3 right=normalize(vec3(.66,0.,.60));vec3 up=cross(key,right);

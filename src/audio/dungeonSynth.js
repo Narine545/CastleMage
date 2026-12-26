@@ -757,11 +757,11 @@ export class DungeonSynthAudio {
   playFerryLatch(){if(!this.enabled||!this.ctx||!this.shoreMix||this.sfxVol<=.001)return;
     const t=this.ctx.currentTime;this._creak(t,.75,.06,127);this._noiseBurst(t+.32,.34,.041,730);}
 
-  // A physical signal on the effects bus, not part of the music slider.
-  // The small answering bell is distant and a fifth above the big casting.
-  playFerrySignal(){if(!this.ctx||!this.enabled||!this.shoreMix||this.sfxVol<=.001)return;const t=this.ctx.currentTime;
-    this._bell(164.81,t+.26,.17,4.1,true);this._bell(164.81,t+.98,.065,3.1,true);
-    this._bell(246.94,t+2.64,.057,3.45,true);this._bell(329.63,t+3.16,.029,2.4,true);}
+  // Triggered at a visible soundbow contact, not on pressing E. The short
+  // fifth is the resonance of this casting; no pre-scheduled fake strikes.
+  playFerrySignal(strength=1){if(!this.ctx||!this.enabled||!this.shoreMix||this.sfxVol<=.001)return;
+    const t=this.ctx.currentTime;this._bell(164.81,t,.17*strength,4.1,true);
+    this._bell(246.94,t+.016,.047*strength,3.38,true);}
 
   /** One 0.9 s step of the crimson verge: a march in the meadow, a music box in the court. */
   _duskTick(now, dm, bar, useB, ch) {

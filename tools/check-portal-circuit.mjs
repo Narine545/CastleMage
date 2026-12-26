@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { ORIGIN, PLAYER_R, SHALLOWS, SWITCHBACK, shoreInset } from '../src/world/hollowShoreState.js';
-import { LANDINGS } from '../src/world/hollow/ferryPlan.js';
-import { CIRCUIT,BELL_STOP } from './fixtures/shore-circuit.mjs';
+import { ORIGIN } from '../src/world/hollowShoreState.js';
+import { FINGERS,FAIRWAY } from '../src/world/hollow/ferryPlan.js';
+import { CIRCUIT,TOWER_WALK,PIER } from './fixtures/shore-circuit.mjs';
 
 // Used by shots --only 135-portal-circuit. Alignment in the crypt is a QA
 // pose; once across the threshold only W, steering and the real capsule move.
-export async function checkPortalCircuit(page, {onLandfall,onDeck}={}) {
+export async function checkPortalCircuit(page, {onLandfall,onDeck,onBell}={}) {
   await page.evaluate(() => {
     const {camera,controller:c,world:w}=window.__CM_DEBUG__,scene=camera.getScene(),engine=scene.getEngine();
     const loop=engine._activeRenderLoops[0];engine.stopRenderLoop();let time=0;
@@ -66,6 +66,10 @@ export async function checkPortalCircuit(page, {onLandfall,onDeck}={}) {
       });}finally{if(opt.checked!==initial)opt.click();}
     });
     assert.deepEqual(haze,[[0,0],[1,1]],'shore haze on land and water');
+    const airImage=await page.evaluate(()=>{const q=__shoreWalk,d=__CM_DEBUG__,source=q.scene.getEngine().getRenderingCanvas(),c=document.createElement('canvas');c.width=120;c.height=80;const ctx=c.getContext('2d',{willReadFrequently:true});
+      const sample=on=>{q.w.hollowShore.update(17,0,d.camera,null,true,on);q.scene.render();ctx.drawImage(source,0,0,120,80);return ctx.getImageData(0,0,120,80).data;};
+      const a=sample(false),b=sample(true);let sum=0,changed=0;for(let i=0;i<a.length;i+=4){const delta=(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2]))/3;sum+=delta;if(delta>8)changed++;}q.draw();return {mean:sum/(a.length/4),fraction:changed/(a.length/4)};});
+    assert.ok(airImage.mean>4&&airImage.fraction>.16,'imperceptible fog '+JSON.stringify(airImage));console.log('Fixed-eye haze pixel difference',airImage);
     // An analyser on each real mixer bus, after a trusted W at entry. A
     // correct scheduler alone doesn't prove that a musical note reached it.
     const audio=await page.evaluate(async()=>{const a=__CM_DEBUG__.audio,q=__shoreWalk;
@@ -80,14 +84,12 @@ export async function checkPortalCircuit(page, {onLandfall,onDeck}={}) {
         return {on,off,surf,stopped:!a.shoreMusic.timer};}finally{volume(v);}
     });
     assert.ok(audio.on>.008 && audio.off<.00015 && audio.surf>.0003 && audio.stopped,JSON.stringify(audio));
-    const edge=await forward(()=>{const q=window.__shoreWalk;q.c.yaw=Math.PI;let min=5;for(let i=0;i<410;i++){q.move();min=Math.min(min,q.c.floorY);}return {x:q.c.posX,z:q.c.posZ,min};});
-    assert.ok(edge.min>-.39&&Math.abs(shoreInset(edge.x-ORIGIN.x,edge.z-ORIGIN.z)-SHALLOWS-PLAYER_R)<.025,'did not stop at the sounding');
-    const split=CIRCUIT.indexOf(BELL_STOP);let metres=0;
+    let metres=0;
     async function walk(path){metres+=await forward(path=>{const q=window.__shoreWalk,{c}=q;let length=0;
-      for(const [x,z] of path){let gap=Infinity;for(let i=0;i<620&&(gap=Math.hypot(x-c.posX,z-c.posZ))>.4;i++){
+      for(const [x,z] of path){let gap=Infinity;for(let i=0;i<620&&(gap=Math.hypot(x-c.posX,z-c.posZ))>.22;i++){
         const a=c.posX,b=c.posZ;c.yaw=Math.atan2(x-a,z-b);q.move();length+=Math.hypot(c.posX-a,c.posZ-b);
         if(c.movementLayer!==q.w.shoreMovementLayer)throw Error('unexpected warp');}
-        if(gap>.5)throw Error(`stuck at ${c.posX}, ${c.posZ} on way to ${x}, ${z}`);}
+        if(gap>.27)throw Error(`stuck at ${c.posX}, ${c.posZ} on way to ${x}, ${z}`);}
       return length;},path.map(([x,z])=>[x+ORIGIN.x,z+ORIGIN.z]));}
     async function use(id){const prompt=await page.evaluate(id=>{const {w,c,draw}=__shoreWalk,m=w.actions.find(a=>a.id===id);
       const dx=(m.aimX??m.x)-c.posX,dz=(m.aimZ??m.z)-c.posZ,dy=(m.aimY??m.y)-__CM_DEBUG__.camera.position.y;
@@ -95,21 +97,23 @@ export async function checkPortalCircuit(page, {onLandfall,onDeck}={}) {
       const text=typeof m.prompt==='function'?m.prompt():m.prompt,panel=document.querySelector('#proximity');
       if(!panel.classList.contains('visible')||!panel.textContent.includes(text))throw Error('no aimed action: '+id+' / '+panel.textContent);return text;},id);
       await page.keyboard.press('e');return prompt;}
-    await walk([[21,2],[22.8,13],[14,19],[6.3,21.5],...CIRCUIT.slice(0,split+1)]);
-    await use('shore_ferry_bell');assert.ok(await page.evaluate(()=>__shoreWalk.w.hollowShore.ferry.busy),'the bell did not summon the ferry');
-    await walk(SWITCHBACK.slice().reverse());
-    for(const i of [1,0]){
-      await use('shore_ferry_'+i);const advance=async steps=>page.evaluate(steps=>{const q=__shoreWalk,{w,c}=q,f=w.hollowShore.ferry;
+    async function crossing(i){await use('shore_ferry_'+i);
+      const advance=async steps=>page.evaluate(steps=>{const q=__shoreWalk,{w,c}=q,f=w.hollowShore.ferry;
         if(c.movementLayer!==f.ride)throw Error('boarding failed');let distance=0;
         for(let k=0;k<steps&&f.busy;k++){const x=c.posX,z=c.posZ;q.move();distance+=Math.hypot(c.posX-x,c.posZ-z);}
         q.draw();return {distance,x:c.posX,z:c.posZ,walks:c.movementLayer===w.shoreMovementLayer};},steps);
-      const mid=await advance(312);assert.ok(!mid.walks);await onDeck?.(i);const ride=await advance(410);ride.distance+=mid.distance;
-      const [x,z]=LANDINGS[1-i].bank;assert.ok(ride.walks&&ride.distance>60&&Math.hypot(ride.x-x-ORIGIN.x,ride.z-z-ORIGIN.z)<.25,JSON.stringify(ride));
-    }
-    await walk([...SWITCHBACK,...CIRCUIT.slice(split+1,-1)]);
-    assert.ok(metres>790);await leave(Math.PI);
+      const mid=await advance(568);assert.ok(!mid.walks);await onDeck?.(i);const ride=await advance(590);ride.distance+=mid.distance;
+      const [x,z]=FINGERS[1-i].board;assert.ok(ride.walks&&ride.distance>FAIRWAY.length&&Math.hypot(ride.x-x-ORIGIN.x,ride.z-z-ORIGIN.z)<.28,JSON.stringify(ride));}
+    // The boat is already at the gate. No summon or objective before taking
+    // the first real ride, climbing from the far pier or pulling the rope.
+    await walk(PIER(0));await crossing(0);await walk([...PIER(1).toReversed(),...TOWER_WALK]);
+    await use('shore_ferry_bell');const ringing=await page.evaluate(()=>{const d=__CM_DEBUG__,w=d.world.hollowShore,s=d.camera.getScene(),gear=n=>s.getTransformNodeByName('shore_'+n);let relative=0,axle=0;
+      for(let i=0;i<25;i++){w.update(41+i/60,1/60,d.camera,null,true,true);relative=Math.max(relative,Math.abs(gear('clapperPin').rotation.x));axle=Math.max(axle,Math.abs(gear('bellAxle').rotation.x));}return {relative,axle,height:d.controller.floorY};});
+    assert.ok(ringing.relative>=.423&&ringing.axle>.12&&ringing.height>38,JSON.stringify(ringing));await onBell?.();
+    await walk([...TOWER_WALK.toReversed(),...PIER(1)]);await crossing(1);await walk([...PIER(0).toReversed(),[3.8,26.1],...CIRCUIT]);
+    assert.ok(metres>960);await leave(0);
     await cycle('whisper_forest');await enter('whisper_forest','forestMovementLayer');await leave(0);
     await cycle('crimson_verge');await enter('crimson_verge','duskMovementLayer');await leave(0);await cycle('hollow_shore');
-    console.log(`Walked ${metres.toFixed(1)} m on foot; two ferry trips, signal bell, audio bus levels ${JSON.stringify(audio)}, fog/reflections, three portal round trips and selector E checked.`);
+    console.log(`Walked ${metres.toFixed(1)} m on foot; two ferry trips, signal bell, audio bus levels ${JSON.stringify(audio)}, fog/reflections, two real stair climbs (fell and drum), three portal round trips and selector E checked.`);
   } finally {await page.evaluate(()=>window.__shoreWalk.resume());}
 }

@@ -61,8 +61,8 @@ export function effigies(b){
   carve(scream,.0295,main,([x,y,z])=>{
     const a=Math.abs(x),my=y+.541,inside=1-smooth(.86,1.05,(Math.abs(x/.278)**2.8+Math.abs(my/.456)**2.8)**(1/2.8));
     const throat=inside*(1-smooth(.42,.548,z)),eye=(1-smooth(.75,1.20,Math.hypot((a-.385)/.265,(y-.25)/.155)))*(1-smooth(.475,.625,z));
-    const patina=1-.90*throat-.77*eye, salt=.05*Math.sin(18*x+7*y)*Math.sin(13*y-9*z);
-    return {tint:[(.85+salt)*patina,(.79+salt)*patina,(.67+salt)*patina],uv:[x*3.3+z*.8,y*3.3]};
+    const front=smooth(-.02,.105,z),patina=1-front*(.90*throat+.77*eye), salt=.05*Math.sin(18*x+7*y)*Math.sin(13*y-9*z);
+    return {tint:[(.85+salt)*patina,(.79+salt)*patina,(.67+salt)*patina],moss:1-smooth(-.20,.12,z),uv:[x*3.3+z*.8,y*3.3]};
   });
   // Fine pendulous concretions, not a support column for the floating stone.
   for(let i=0;i<9;i++){const x=(i-4)*.079+.017*Math.sin(i*1.9),base=-1.025+.66*x*x,z=.19+.16*Math.cos(i*.75);

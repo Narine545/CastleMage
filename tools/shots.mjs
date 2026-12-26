@@ -17,6 +17,7 @@
  * double as a runtime smoke test for the production code path.
  */
 import { execFileSync } from 'node:child_process';
+import {checkShoreWater} from './check-shore-water.mjs';
 import { checkPortalCircuit } from './check-portal-circuit.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -103,7 +104,7 @@ const VIEWPOINTS = [
   { slug:'126-masonry-pier-weather', pos:[17.36,2.86,-7.67], target:[19.74,3.17,-7.52] },
   { slug:'127-masonry-pier-lamp-back', pos:[18.69,2.96,-10.07], target:[19.72,3.08,-8.32] },
   { slug:'128-masonry-canopy-back', pos:[2.84,6.03,11.74], target:[0.1,5.91,9.74] },
-  { slug:'129-shore-arrival', pos:[263.8,3.882,-233.9], target:[262.152,3.882,-255.838], shore:true },
+  { slug:'129-shore-arrival', pos:[263.8,2.371,-233.9], target:[260.35,1.83,-246.2], shore:true },
   { slug:'130-shore-effigy', pos:[247.6,2.396,-288.3], target:[248,17.5,-313], shore:true },
   { slug:'131-shore-tidal-eye', pos:[282.65,5.494,-283.1], target:[284.3,7.81,-289.6], shore:true },
   { slug:'132-shore-sun', pos:[271.7,4.6,-242.2], target:[277,5.221,-252], shore:true },
@@ -112,13 +113,29 @@ const VIEWPOINTS = [
   { slug:'135-portal-circuit', pos:[24,-5.55,-49.85], target:[24,-5.6,-52.6], portalCircuit:true },
   { slug:'136-shore-two-faces', pos:[269.1,4.447,-234.9], target:[266.7,7,-310], shore:true },
   { slug:'137-shore-far-bank', pos:[281,4.007,-294], target:[248,13.3,-313], shore:true },
-  { slug:'138-shore-quay', pos:[200.79,2.26,-292], target:[195.1,0.75,-302.5], shore:true },
-  { slug:'139-shore-bell', pos:[158.4,26.622,-370.4], target:[157,30.86,-375], shore:true },
-  { slug:'140-shore-ridge', pos:[159.6,26.23,-371.3], target:[236,9,-301], shore:true },
+  { slug:'138-shore-quay', pos:[266.24,2.421,-238.24], target:[261.65,0.51,-243.4], shore:true },
+  { slug:'139-shore-bell', pos:[159.12,40.17,-373.27], target:[157.09,40.9,-375], shore:true },
+  { slug:'140-shore-ridge', pos:[183.45,24.91,-351.45], target:[157,30.71,-375], shore:true },
   { slug:'141-shore-alder', pos:[265.52,3.659,-227.42], target:[267.5,4.36,-226], shore:true },
-  { slug:'142-shore-switchback', pos:[172.1,19.81,-378.1], target:[171.9,7,-348], shore:true },
+  { slug:'142-shore-switchback', pos:[153.31,10.28,-355.508], target:[160.171,13.777,-362.08], shore:true },
   { slug:'143-shore-reedbeds', pos:[318.1,3.852,-301], target:[330.8,3.18,-310.1], shore:true },
-  { slug:'144-shore-jetty', pos:[194.4,3.479,-291.5], target:[175,6,-348.7], shore:true },
+  { slug:'144-shore-jetty', pos:[178.48,1.86,-346.76], target:[164.675,4.35,-359.628], shore:true },
+  // Reported DEV eyes; quay and bell stayed playable but changed elevation/site.
+  { slug:'145-shore-salt-road', pos:[285.96,6.39,-296.6], target:[263,0.1,-307], shore:true },
+  { slug:'146-shore-occiput', pos:[246.91,21.6,-340.57], target:[248.5,18.8,-313], shore:true },
+  { slug:'147-shore-belfry', pos:[161.25,30.37,-369.35], target:[157,30.6,-375], shore:true },
+  { slug:'148-shore-capstan', pos:[168.41,1.61,-361.25], target:[169.2,0.87,-362.9], shore:true },
+  { slug:'149-shore-berth', pos:[172.32,1.02,-361.52], target:[169.1,0.67,-363.1], shore:true },
+  { slug:'150-shore-far-range', pos:[323.07,3.67,-288.82], target:[351.1,5.4,-269.9], shore:true },
+  { slug:'151-shore-keel', pos:[195.1,4.07,-296.27], target:[197.2,0.3,-300.75], shore:true },
+  { slug:'152-shore-reef', pos:[165.3,1.44,-344.43], target:[167.036,0.47,-346.76], shore:true },
+  { slug:'153-shore-hull', pos:[264.47,2.49,-240.957], target:[260.35,0.19,-244.8], shore:true },
+  { slug:'154-shore-lantern', pos:[264.32,2.49,-235.5], target:[265.453,2.92,-236.771], shore:true },
+  { slug:'155-shore-first-arch', pos:[168.58,2.505,-363.359], target:[161.53,5.236,-356.135], shore:true },
+  { slug:'156-shore-winder', pos:[153.924,35.978,-371.342], target:[152.32,38.113,-375.039], shore:true },
+  { slug:'157-shore-bridge', pos:[243.7,1.86,-287.3], target:[232.453,4,-294.584], shore:true },
+  { slug:'158-shore-reef-back', pos:[169.79,1.03,-349.8], target:[167.036,0.46,-346.76], shore:true },
+  { slug:'159-shore-waterline', pos:[266.24,2.421,-238.24], target:[261.65,0.51,-243.4], shore:true, waterCheck:true },
   { slug: '41-viaduct-moon-silhouettes', pos: [23.1, 1.65, -10.65], target: [25.1, 11.55, 24.0] },
   { slug: '37-viaduct-abyss', pos: [23.2, 1.65, -9.55], target: [19.5, -18, -3.0] },
   { slug: '09-observatory-armillary', pos: [36.0, 1.9, -12.2], target: [39.8, 2.1, -12.2] },
@@ -224,7 +241,7 @@ async function main() {
   const outDir = path.resolve(args.out);
   fs.mkdirSync(outDir, { recursive: true });
 
-  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.portalCircuit && !v.encounter && !v.docked && !v.lower && !v.torch && !v.wellCycle && !v.wellAttach && !v.grottoOpen && !v.grotto && !v.service && v.slug !== '31-armillary');
+  const viewpoints = VIEWPOINTS.filter((v) => args.only ? args.only.has(v.slug) : !v.portalCircuit && !v.waterCheck && !v.encounter && !v.docked && !v.lower && !v.torch && !v.wellCycle && !v.wellAttach && !v.grottoOpen && !v.grotto && !v.service && v.slug !== '31-armillary');
   if (viewpoints.length === 0) {
     console.error('No viewpoints match --only filter.');
     process.exit(2);
@@ -330,6 +347,7 @@ async function main() {
     let bridgeTested=false;
     for (const vp of viewpoints) {
       if(vp.portalCircuit)await checkPortalCircuit(page);
+      if(vp.waterCheck)await checkShoreWater(page,(name,buffer)=>fs.writeFileSync(path.join(outDir,`159-${name}.png`),buffer));
       if ((vp.docked || vp.lower) && !bridgeTested) {
         await page.evaluate(() => window.__CM_DEBUG__.pose([-51.15,-4.71,-54.45],[-52.24,-5.18,-54.45]));
         await page.waitForFunction(() => document.body.innerText.includes('ПОДНЯТЬ МОСТ'), {timeout: 25000});
@@ -437,7 +455,7 @@ async function main() {
         console.log('Opened the new door with E, walked the ramp, and rode the lift to the lake.');
       }
       await page.evaluate((p, t) => window.__CM_DEBUG__.pose(p, t), vp.pos, vp.target);
-      if(vp.shore) { // wait for first-arrival sculpture, the two tiles and mirror shaders
+      if(vp.shore) { // wait for first-arrival sculpture, shore tiles and mirror shaders
         await waitFrames(page,2);
         await page.evaluate(()=>window.__CM_DEBUG__.camera.getScene().whenReadyAsync());
       }
