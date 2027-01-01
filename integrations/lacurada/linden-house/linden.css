@@ -167,8 +167,8 @@
   position: absolute;
   bottom: 18px;
   left: 16px;
-  grid-template-columns: repeat(3, 42px);
-  grid-template-rows: repeat(2, 39px);
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(2, 44px);
   gap: 3px;
 }
 .linden-pad button {
@@ -229,4 +229,21 @@
   .linden-caption {
     left: 12px;
   }
+}
+
+.linden-whisper {
+  position: absolute;
+  bottom: 20%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 88%;
+  text-align: center;
+  color: #fff0d3;
+  font: 18px/1.4 var(--spoken, Georgia, serif);
+  text-shadow: 0 1px 5px #171510;
+  pointer-events: none;
+}
+.linden-whisper:empty {
+  display: none;
 }

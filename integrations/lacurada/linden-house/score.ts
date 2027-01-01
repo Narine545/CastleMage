@@ -2,8 +2,8 @@
  * arrival at the table. No samples/network. Music starts only on explicit opt-in. */
 const roots = [50, 50, 53, 48, 50, 55, 48, 45, 50, 53, 55, 48, 46, 48, 45, 50];
 const tune = [
-  69, 72, 74, 0, 72, 69, 67, 65, 69, 0, 72, 76, 74, 72, 69, 0, 67, 72, 74, 77, 76, 72, 69, 67, 65, 69, 72,
-  0, 67, 65, 64, 62,
+  69, 72, 74, 0, 72, 69, 67, 65, 69, 0, 72, 76, 74, 72, 69, 0, 67, 72, 74, 77, 76, 72, 69, 67, 65, 69, 72, 0,
+  67, 65, 64, 62,
 ];
 export class LindenScore {
   private ctx?: AudioContext;
@@ -12,6 +12,10 @@ export class LindenScore {
   private next = 0;
   private beat = 0;
   room = 0;
+  private mix = { music: 0.35, effects: 0.5 };
+  setMix(mix: { music: number; effects: number }) {
+    this.mix = { ...mix };
+  }
   async start() {
     if (this.ctx) return;
     const ctx = (this.ctx = new AudioContext()),
@@ -39,6 +43,7 @@ export class LindenScore {
     tone: OscillatorType,
     cut: number,
     attack: number,
+    effect = false,
   ) {
     const ctx = this.ctx!,
       o = ctx.createOscillator(),
@@ -50,7 +55,10 @@ export class LindenScore {
     f.frequency.setValueAtTime(cut, t);
     f.frequency.exponentialRampToValueAtTime(Math.max(170, cut * 0.53), t + d);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(amp, t + attack);
+    g.gain.exponentialRampToValueAtTime(
+      Math.max(0.0001, amp * (effect ? this.mix.effects / 0.5 : this.mix.music / 0.35)),
+      t + attack,
+    );
     g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(f);
     f.connect(g);
@@ -102,6 +110,7 @@ export class LindenScore {
         'triangle',
         door ? 411 : 880,
         0.015,
+        true,
       );
   }
   stop() {

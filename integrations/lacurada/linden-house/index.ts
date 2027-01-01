@@ -9,30 +9,31 @@ import { Plates } from './render';
 import { woodlands } from './botany';
 import { house, entranceDoor } from './house';
 import { shop } from './shop';
+import { castleFittings } from './fittings';
+import type { Rest } from './checkpoint';
 import { LindenScore } from './score';
-import {
-  YAW,
-  spawn,
-  eye,
-  inHouse,
-  walk,
-  support,
-  actionAt,
-  swing,
-  PRESETS,
-  sill,
-  type Preset,
-} from './plan';
+import { YAW, spawn, eye, inHouse, walk, support, actionAt, swing, PRESETS, sill, type Preset } from './plan';
 import './linden.css';
 export interface LindenOptions {
   onCellar: () => void;
   initialPreset?: Preset;
+  initialPose?: Rest;
+  startPaused?: boolean;
+  onCheckpoint?: (pose: Rest) => void;
+  onMenu?: () => void;
+  onPreset?: (preset: Preset) => void;
+  optics?: { scale: number; air: boolean; contactAO: boolean };
   reducedMotion?: boolean;
 }
 export interface LindenWalk {
   ready: Promise<void>;
   dispose: () => void;
   setPreset: (id: Preset) => void;
+  setOptics: (id: Preset, scale: number, air: boolean, ao: boolean) => void;
+  setMix: (mix: { music: number; effects: number }) => void;
+  setReduced: (value: boolean) => void;
+  pause: (value: boolean) => void;
+  restart: (pose: Rest) => void;
   snapshot: () => {
     x: number;
     z: number;
@@ -45,7 +46,7 @@ export interface LindenWalk {
     pixels: number;
   };
 }
-const names = { open: 'Открыть лавку', close: 'Прикрыть дверь', cellar: 'Войти к тёте' };
+const names = { open: 'Открыть лавку', close: 'Прикрыть дверь', cellar: 'Войти к тёте', private: 'Калитка' };
 const presetKey = 'lacurada.linden-print.v1';
 /** Mount a temporary canvas, never a second director or a second visit save.
  * On arrival we release the input, audio & GL context BEFORE invoking onCellar. */
@@ -53,7 +54,7 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
   const root = document.createElement('section');
   root.className = 'linden-walk';
   root.setAttribute('aria-label', 'Дорога к дому тёти');
-  root.innerHTML = `<canvas tabindex="0" aria-label="Прогулка от первого лица: дорожка, лавка и лестница в подвал"></canvas><div class="linden-border"></div><div class="linden-caption"><small>LACURADA · I</small><strong>Липовая просека</strong></div><div class="linden-tools"><select aria-label="Графический пресет">${PRESETS.map((g) => `<option value="${g.id}">${g.label}</option>`).join('')}</select><button type="button" data-music aria-label="Музыка прогулки" aria-pressed="false">♫</button><button type="button" data-help aria-label="Управление" aria-expanded="false">?</button></div><aside class="linden-panel" hidden><small>ЛИПОВЫЙ ОТТИСК</small><h2>В гости к тёте</h2><p>Идите по просеке к дому. За прилавком лавки начинается лестница к карточному столу.</p><p>WASD — ходьба, Shift — быстрее. Потяните вид мышью или пальцем. Стрелки ← → поворачивают; ↑ ↓ ведут вперёд и назад.</p><p>E — дверь, V — сменить печать. На сенсорном экране пользуйтесь стрелками и кнопкой у двери.</p><button type="button">Продолжить прогулку</button></aside><div class="linden-help-line">WASD · мышью тянуть вид · E у двери</div><div class="linden-pad">${[
+  root.innerHTML = `<canvas tabindex="0" aria-label="Прогулка от первого лица: дорожка, лавка и лестница в подвал"></canvas><div class="linden-border"></div><div class="linden-caption"><small>LACURADA · I</small><strong>Липовая просека</strong></div><div class="linden-tools">${options.onMenu ? '<button type="button" data-menu>Меню</button>' : ''}<select aria-label="Графический пресет">${PRESETS.map((g) => `<option value="${g.id}">${g.label}</option>`).join('')}</select><button type="button" data-music aria-label="Музыка прогулки" aria-pressed="false">♫</button><button type="button" data-help aria-label="Управление" aria-expanded="false">?</button></div><aside class="linden-panel" hidden><small>ЛАВКА МОРАНЫ</small><h2>В гости к тёте</h2><p>Идите по просеке к дому. Обойдите прилавок слева и пройдите в заднюю комнату. Вход на лестницу справа, за перегородкой.</p><p>WASD — ходьба, Shift — быстрее. Потяните вид мышью или пальцем. Стрелки ← → поворачивают; ↑ ↓ ведут вперёд и назад.</p><p>E — дверь, V — сменить печать. На сенсорном экране пользуйтесь стрелками и кнопкой у двери.</p><button type="button">Продолжить прогулку</button></aside><div class="linden-whisper" role="status" aria-live="polite"></div><div class="linden-help-line">WASD · мышью тянуть вид · E у двери</div><div class="linden-pad">${[
     ['KeyW', '↑', 'Вперёд'],
     ['KeyA', '←', 'Влево'],
     ['KeyS', '↓', 'Назад'],
@@ -72,6 +73,8 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
     scene: Scene | undefined,
     disposed = false,
     running = false,
+    paused = options.startPaused ?? false,
+    loaded = false,
     arrived = false,
     observer: ResizeObserver | undefined;
   function dispose() {
@@ -96,8 +99,9 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
     const world = (scene = new Scene(gl));
     world.clearColor = new Color4(0.54, 0.63, 0.57, 1);
     world.skipPointerMovePicking = true;
-    const p = { ...spawn },
-      door = { open: false, angle: 0 },
+    const initial = options.initialPose ?? { ...spawn, open: false, angle: 0 };
+    const p = { x: initial.x, z: initial.z, pitch: initial.pitch, yaw: initial.yaw },
+      door = { open: initial.open, angle: initial.angle },
       cam = new FreeCamera('linden/walker', new Vector3(p.x, eye, p.z), world);
     cam.inputs.clear();
     cam.fov = 0.99;
@@ -113,7 +117,8 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
     const emit = (group: ReturnType<typeof layers>, name: string, root?: TransformNode, casts = true) => {
       for (const [key, b] of group.map) {
         if (!b.idx.length) continue;
-        const m = b.flush(name + '/' + key, world, plates.get(key), root);
+        const m = b.flush(name + '/' + key, world, plates.get((root === hinge ? 'door/' : '') + key), root);
+        if (root === hinge) m.position.z = -sill.inset; // pivot through the indoor knuckles, not the middle of the board
         if (casts) plates.cast(m, key);
       }
       group.map.clear();
@@ -127,6 +132,10 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
       return g.ink;
     });
     for (const [i, g] of belts) emit(g, 'linden/wood-' + i);
+    const transported = layers();
+    const fittings = castleFittings(transported.ink, cut.signal).then(() => {
+      if (!disposed) emit(transported, 'linden/castle', houseNode, false);
+    });
     const exterior = layers(),
       interior = layers(),
       leaf = layers();
@@ -144,8 +153,7 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
       0,
       (a, b) =>
         Number(a.getMesh().name.startsWith('linden/horizon')) -
-          Number(b.getMesh().name.startsWith('linden/horizon')) ||
-        a._distanceToCamera - b._distanceToCamera,
+          Number(b.getMesh().name.startsWith('linden/horizon')) || a._distanceToCamera - b._distanceToCamera,
     );
     const pick = root.querySelector('select')!,
       help = root.querySelector<HTMLButtonElement>('[data-help]')!,
@@ -155,10 +163,13 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
       label = root.querySelector('strong')!,
       status = root.querySelector<HTMLElement>('.linden-status')!;
     let active: Preset = options.initialPreset ?? 'hd',
-      movingMusic = false;
+      movingMusic = false,
+      scale = options.optics?.scale ?? 1,
+      air = options.optics?.air ?? true,
+      ao = options.optics?.contactAO ?? true;
     try {
       const saved = localStorage.getItem(presetKey);
-      if (PRESETS.some((g) => g.id === saved)) active = saved as Preset;
+      if (!options.initialPreset && PRESETS.some((g) => g.id === saved)) active = saved as Preset;
     } catch {
       /* Private mode: stay session-local. */
     }
@@ -166,7 +177,7 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
       if (disposed) return;
       const h = canvas.clientHeight || 1,
         preset = PRESETS.find((v) => v.id === active)!;
-      const target = preset.height || Math.min(1080, h * Math.min(devicePixelRatio || 1, 1.65));
+      const target = preset.height || Math.min(1080, h * scale * Math.min(devicePixelRatio || 1, 1.65));
       gl.setHardwareScalingLevel(h / Math.min(target, preset.height ? h : Infinity));
       gl.resize();
     };
@@ -178,6 +189,10 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
       pick.value = id;
       plates.levels(v.levels);
       resize();
+      if (save && options.onPreset) {
+        options.onPreset(id);
+        return;
+      }
       if (save)
         try {
           localStorage.setItem(presetKey, id);
@@ -194,15 +209,14 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
       pads.clear();
       drag = null;
     };
-    const reduced = options.reducedMotion ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let reduced = options.reducedMotion ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
     let tick = 0,
-      shownY = (support(p.x, p.z, 0) ?? 0) + eye,
+      shownY = (support(p.x, p.z, door.angle) ?? 0) + eye,
       lastAction: string = '',
       oldZone = -1;
     function drawPose(dt: number) {
       if (panel.hidden && running) {
-        const key = (...k: string[]) =>
-          Number(k.some((s) => held.has(s) || [...pads.values()].includes(s)));
+        const key = (...k: string[]) => Number(k.some((s) => held.has(s) || [...pads.values()].includes(s)));
         p.yaw += (key('ArrowRight') - key('ArrowLeft')) * dt * 1.72;
         const a = key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown'),
           b = key('KeyD') - key('KeyA'),
@@ -220,7 +234,7 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
       const q = inHouse(p.x, p.z),
         zone = q.z < 0.27 || p.z < -4 ? 0 : ground < 0.62 ? 2 : 1;
       if (zone !== oldZone) {
-        label.textContent = ['Липовая просека', 'Лавка переплётчицы', 'Под лавкой'][zone];
+        label.textContent = ['Липовая просека', 'Лавка Мораны', 'Под лавкой'][zone];
         oldZone = zone;
         score.room = zone;
       }
@@ -232,23 +246,51 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
       }
       plates.frame(reduced ? 0 : tick, cam.position, door.angle);
     }
+    let saved = '',
+      saveIn = 0;
+    const checkpoint = () => {
+      if (disposed || arrived || !options.onCheckpoint) return;
+      const pose = { ...p, ...door },
+        k = JSON.stringify(pose);
+      if (saved !== k) {
+        saved = k;
+        options.onCheckpoint(pose);
+      }
+    };
     const render = () => {
-      if (disposed) return;
+      if (disposed || paused) return;
       const dt = Math.min(0.16, gl.getDeltaTime() / 1000);
       if (!document.hidden) tick += dt;
+      if (hush && tick >= hush) {
+        whisper.textContent = '';
+        hush = 0;
+      }
       drawPose(dt);
       world.render();
+      saveIn += dt;
+      if (saveIn > 0.65) {
+        saveIn = 0;
+        checkpoint();
+      }
     };
+    const whisper = root.querySelector<HTMLElement>('.linden-whisper')!;
+    let hush = 0;
     function interact() {
       if (!running || arrived || !panel.hidden) return;
       const a = actionAt(p, door);
       if (a === 'cellar') {
+        checkpoint();
         arrived = true;
         dispose();
         options.onCellar();
+      } else if (a === 'private') {
+        score.touch(false);
+        whisper.textContent = 'Личные покои закрыты. Морана ждёт внизу.';
+        hush = tick + 4;
       } else if (a) {
         door.open = a === 'open';
         score.touch(true);
+        checkpoint();
         canvas.focus();
       }
     }
@@ -286,7 +328,10 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
         } catch {
           music.title = 'Звук недоступен в этом браузере';
         } finally {
-          movingMusic = false;
+          ((movingMusic = false),
+            (scale = options.optics?.scale ?? 1),
+            (air = options.optics?.air ?? true),
+            (ao = options.optics?.contactAO ?? true));
           canvas.focus();
         }
       },
@@ -298,6 +343,7 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
       'KeyS',
       'KeyD',
       'KeyE',
+      'KeyM',
       'KeyV',
       'ArrowLeft',
       'ArrowRight',
@@ -313,6 +359,9 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
           if (!panel.hidden) {
             e.preventDefault();
             showHelp(false);
+          } else if (running && options.onMenu) {
+            e.preventDefault();
+            options.onMenu();
           }
           return;
         }
@@ -321,13 +370,36 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
         held.add(e.code);
         if (!e.repeat) {
           if (e.code === 'KeyE') interact();
+          if (e.code === 'KeyM') music.click();
           if (e.code === 'KeyV') apply(PRESETS[(PRESETS.findIndex((g) => g.id === active) + 1) % 3].id);
         }
       },
       sig,
     );
-    window.addEventListener('keyup', (e) => held.delete(e.code), sig);
-    window.addEventListener('blur', clear, sig);
+    window.addEventListener(
+      'keyup',
+      (e) => {
+        held.delete(e.code);
+        if (running) checkpoint();
+      },
+      sig,
+    );
+    window.addEventListener('pagehide', checkpoint, sig);
+    window.addEventListener(
+      'blur',
+      () => {
+        clear();
+        checkpoint();
+      },
+      sig,
+    );
+    root.querySelector('[data-menu]')?.addEventListener(
+      'click',
+      () => {
+        if (running) options.onMenu?.();
+      },
+      sig,
+    );
     root.addEventListener(
       'focusout',
       (e) => {
@@ -381,6 +453,7 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
       () => {
         clear();
         if (document.hidden) {
+          checkpoint();
           gl.stopRenderLoop(render);
           score.stop();
           music.setAttribute('aria-pressed', 'false');
@@ -399,18 +472,74 @@ export function mountLindenHouse(parent: HTMLElement, options: LindenOptions): L
       }
     });
     drawPose(0);
-    const ready = world.whenReadyAsync().then(() => {
+    function pause(value: boolean) {
       if (disposed) return;
-      plates.refreshShadow();
-      running = true;
-      status.textContent = '';
-      canvas.focus({ preventScroll: true });
-      if (!document.hidden) gl.runRenderLoop(render);
-    });
+      whisper.textContent = '';
+      hush = 0;
+      paused = value;
+      running = loaded && !paused;
+      root.inert = paused;
+      clear();
+      if (value) {
+        checkpoint();
+        gl.stopRenderLoop(render);
+        score.stop();
+        music.setAttribute('aria-pressed', 'false');
+      } else if (running && !document.hidden) {
+        gl.runRenderLoop(render);
+        canvas.focus({ preventScroll: true });
+      }
+    }
+    root.inert = paused;
+    const ready = fittings
+      .then(async () => {
+        if (disposed) return;
+        plates.optics(air, ao);
+        apply(active, false);
+        drawPose(0);
+        world.render();
+        await world.whenReadyAsync();
+        if (disposed) return;
+        plates.refreshShadow();
+        world.render();
+        loaded = true;
+        status.textContent = '';
+        pause(paused);
+      })
+      .catch((e) => {
+        if (!disposed) {
+          dispose();
+          throw e;
+        }
+      });
     return {
       dispose,
       ready,
+      pause,
+      setReduced: (v) => {
+        reduced = v;
+      },
+      setMix: (mix) => score.setMix(mix),
       setPreset: apply,
+      setOptics: (id, sz, a, o) => {
+        if (disposed) return;
+        scale = sz;
+        air = a;
+        ao = o;
+        plates.optics(a, o);
+        apply(id, false);
+      },
+      restart: (pose) => {
+        clear();
+        Object.assign(p, { x: pose.x, z: pose.z, yaw: pose.yaw, pitch: pose.pitch });
+        Object.assign(door, { angle: pose.angle, open: pose.open });
+        shownY = (support(p.x, p.z, door.angle) ?? 0) + eye;
+        tick = 0;
+        arrived = false;
+        saved = '';
+        drawPose(0);
+        checkpoint();
+      },
       snapshot: () => ({
         ...p,
         floor: support(p.x, p.z, door.angle) ?? 0,

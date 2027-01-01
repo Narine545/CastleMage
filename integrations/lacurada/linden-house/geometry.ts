@@ -38,6 +38,8 @@ export class Ink {
   uv: number[] = [];
   col: number[] = [];
   idx: number[] = [];
+  joint: number[] = [];
+  grain = false;
   wind = 0;
   vertex(p: V, n: V, uv: UV, color: Pig, wind = this.wind) {
     this.pos.push(...p);
@@ -72,23 +74,34 @@ export class Ink {
     this.vertex(c, normal, uv[2], color);
     this.idx.push(i, i + 1, i + 2);
   }
-  box(
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    color: Pig = 0xffffff,
-    scale = 1.6,
-  ) {
+  box(x: number, y: number, z: number, w: number, h: number, d: number, color: Pig = 0xffffff, scale = 1.6) {
     this.block([x, y, z], [w / 2, 0, 0], [0, h / 2, 0], [0, 0, d / 2], color, scale);
   }
   block(o: V, r: V, h: V, f: V, c: Pig, s = 1.6) {
     const pt = (i: number, j: number, k: number) =>
       plus(plus(o, times(r, i)), plus(times(h, j), times(f, k)));
-    const face = (a: V, b: V, e: V, g: V, n: V) =>
-      this.quad(a, b, e, g, c, Math.hypot(...minus(b, a)) / s, Math.hypot(...minus(g, a)) / s, norm(n));
+    const face = (a: V, b: V, e: V, g: V, n: V) => {
+      const u = Math.hypot(...minus(b, a)) / s,
+        v = Math.hypot(...minus(g, a)) / s;
+      this.quad(
+        a,
+        b,
+        e,
+        g,
+        c,
+        u,
+        v,
+        norm(n),
+        this.grain && u > v
+          ? [
+              [0, 0],
+              [0, u],
+              [v, u],
+              [v, 0],
+            ]
+          : undefined,
+      );
+    };
     face(pt(-1, -1, -1), pt(1, -1, -1), pt(1, 1, -1), pt(-1, 1, -1), times(f, -1));
     face(pt(1, -1, 1), pt(-1, -1, 1), pt(-1, 1, 1), pt(1, 1, 1), f);
     face(pt(-1, -1, 1), pt(-1, -1, -1), pt(-1, 1, -1), pt(-1, 1, 1), times(r, -1));
@@ -100,14 +113,7 @@ export class Ink {
     const delta = minus(b, a),
       axis = norm(delta),
       r = norm(cross(axis, Math.abs(axis[1]) > 0.94 ? [0, 0, 1] : [0, 1, 0]));
-    this.block(
-      mix(a, b, 0.5),
-      times(r, w / 2),
-      times(delta, 0.5),
-      times(norm(cross(r, axis)), d / 2),
-      c,
-      s,
-    );
+    this.block(mix(a, b, 0.5), times(r, w / 2), times(delta, 0.5), times(norm(cross(r, axis)), d / 2), c, s);
   }
   /** Arbitrary-axis tapered, smoothly lit shaft, with closed end grain. */
   tube(a: V, b: V, r: number, s: number, c: Pig, n = 8, rep = 1, vt = 1, spin = 0) {
@@ -172,6 +178,10 @@ export class Ink {
     v.colors = this.col;
     v.indices = this.idx;
     v.applyToMesh(m);
+    if (this.joint.length) {
+      m.setVerticesData('joint', new Float32Array(this.joint), false, 4);
+      this.joint = [];
+    }
     m.material = mat;
     m.isPickable = false;
     if (parent) m.parent = parent;
@@ -186,7 +196,10 @@ export function layers() {
     map,
     ink: (key: string) => {
       let v = map.get(key);
-      if (!v) map.set(key, (v = new Ink()));
+      if (!v) {
+        map.set(key, (v = new Ink()));
+        v.grain = key.endsWith(':wood') || key.endsWith(':oak');
+      }
       return v;
     },
   };

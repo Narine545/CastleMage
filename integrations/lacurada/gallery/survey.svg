@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="870" viewBox="0 0 900 870" role="img"><title>Игровой план лавки и разрез спуска</title><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#28574e"/></marker></defs><rect width="900" height="870" fill="#f4ead2"/><g font-family="Georgia,DejaVu Serif,serif"><text x="35" y="42" text-anchor="start" fill="#433a2d" font-size="32">Лавка Мораны</text>
+<text x="36" y="64" text-anchor="start" fill="#433a2d" font-size="12">ПЛАН  •  СЕЧЕНИЕ ЛЕСТНИЦЫ  •  МЕТРЫ</text>
+<rect x="95.54999999999998" y="83.81999999999994" width="323.90000000000003" height="614.1800000000001" fill="#eaddba" stroke="#433a2d"/>
+<rect x="320.64" y="53.889999999999986" width="91.42999999999999" height="321.03000000000003" fill="#d7cdae" stroke="#433a2d"/>
+<rect x="102.10999999999999" y="83.81999999999994" width="218.53" height="291.1" fill="#e4dabc" stroke="#433a2d"/>
+<rect x="125.6112" y="822.64" width="180.4" height="15.579999999999995" fill="#c8bea3" stroke="#433a2d"/>
+<rect x="140.00553559322034" y="807.06" width="171.55372881355933" height="15.579999999999995" fill="#c8bea3" stroke="#433a2d"/>
+<rect x="154.39987118644066" y="791.48" width="162.70745762711866" height="15.579999999999995" fill="#c8bea3" stroke="#433a2d"/>
+<rect x="168.794206779661" y="775.9" width="153.86118644067795" height="15.579999999999995" fill="#c8bea3" stroke="#433a2d"/>
+<rect x="183.18854237288136" y="760.32" width="145.01491525423728" height="15.579999999999995" fill="#c8bea3" stroke="#433a2d"/>
+<rect x="197.5828779661017" y="744.74" width="136.1686440677966" height="15.579999999999995" fill="#c8bea3" stroke="#433a2d"/>
+<path d="M 95.54999999999998 698 L 95.54999999999998 83.81999999999994" fill="none" stroke="#433a2d" stroke-width="6" />
+<path d="M 419.45000000000005 698 L 419.45000000000005 83.81999999999994" fill="none" stroke="#433a2d" stroke-width="6" />
+<path d="M 95.54999999999998 698 L 239.46 698" fill="none" stroke="#433a2d" stroke-width="6" />
+<path d="M 316.54 698 L 419.45000000000005 698" fill="none" stroke="#433a2d" stroke-width="6" />
+<path d="M 95.54999999999998 83.81999999999994 L 320.64 83.81999999999994" fill="none" stroke="#433a2d" stroke-width="6" />
+<path d="M 95.54999999999998 374.92 L 197.64 374.92" fill="none" stroke="#433a2d" stroke-width="6" />
+<path d="M 257.09 374.92 L 419.45000000000005 374.92" fill="none" stroke="#433a2d" stroke-width="6" />
+<path d="M 320.64 374.92 L 320.64 358.52000000000004" fill="none" stroke="#433a2d" stroke-width="6" />
+<path d="M 320.64 296.2 L 320.64 53.889999999999986" fill="none" stroke="#433a2d" stroke-width="6" />
+<rect x="223.88" y="453.64" width="184.5" height="36.08" fill="#aa8457" stroke="#433a2d"/>
+<rect x="282.92" y="378.61" width="121.36" height="30.34000000000001" fill="#658779" stroke="#433a2d"/>
+<rect x="395.26" y="510.22" width="20.5" height="154.98000000000002" fill="#658779" stroke="#433a2d"/>
+<rect x="104.16" y="165" width="45.92" height="109.88" fill="#aa8457" stroke="#433a2d"/>
+<rect x="194.77" y="92.84000000000003" width="109.47" height="24.599999999999987" fill="#967b59" stroke="#433a2d"/>
+<rect x="107.85" y="619.075" width="59.86" height="11.684999999999997" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="607.39" width="59.86" height="11.685000000000006" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="595.705" width="59.86" height="11.685000000000006" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="584.02" width="59.86" height="11.684999999999988" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="572.335" width="59.86" height="11.684999999999988" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="560.65" width="59.86" height="11.685000000000006" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="548.965" width="59.86" height="11.685000000000006" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="537.28" width="59.86" height="11.685000000000006" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="525.595" width="59.86" height="11.685000000000006" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="513.9100000000001" width="59.86" height="11.68499999999997" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="502.225" width="59.86" height="11.685000000000006" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="490.54" width="59.86" height="11.685000000000006" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="478.855" width="59.86" height="11.685000000000006" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="467.17" width="59.86" height="11.685000000000006" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="455.485" width="59.86" height="11.68499999999997" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="443.80000000000007" width="59.86" height="11.685000000000006" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="432.115" width="59.86" height="11.685000000000006" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="420.43" width="59.86" height="11.685000000000006" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="408.74500000000006" width="59.86" height="11.68499999999997" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="397.06000000000006" width="59.86" height="11.685000000000006" fill="#c7a980" stroke="#433a2d"/>
+<rect x="107.85" y="385.37500000000006" width="59.86" height="11.685000000000006" fill="#c7a980" stroke="#433a2d"/>
+<rect x="320.64" y="270.575" width="91.42999999999999" height="10.865000000000023" fill="#c5bba1" stroke="#433a2d"/>
+<rect x="320.64" y="259.71000000000004" width="91.42999999999999" height="10.86499999999995" fill="#c5bba1" stroke="#433a2d"/>
+<rect x="320.64" y="248.84499999999997" width="91.42999999999999" height="10.865000000000023" fill="#c5bba1" stroke="#433a2d"/>
+<rect x="320.64" y="237.97999999999996" width="91.42999999999999" height="10.865000000000023" fill="#c5bba1" stroke="#433a2d"/>
+<rect x="320.64" y="227.115" width="91.42999999999999" height="10.86499999999995" fill="#c5bba1" stroke="#433a2d"/>
+<rect x="320.64" y="216.25" width="91.42999999999999" height="10.865000000000023" fill="#c5bba1" stroke="#433a2d"/>
+<rect x="320.64" y="205.385" width="91.42999999999999" height="10.865000000000023" fill="#c5bba1" stroke="#433a2d"/>
+<rect x="320.64" y="194.51999999999998" width="91.42999999999999" height="10.865000000000023" fill="#c5bba1" stroke="#433a2d"/>
+<rect x="320.64" y="183.65499999999997" width="91.42999999999999" height="10.86499999999995" fill="#c5bba1" stroke="#433a2d"/>
+<rect x="320.64" y="172.78999999999996" width="91.42999999999999" height="10.865000000000023" fill="#c5bba1" stroke="#433a2d"/>
+<rect x="320.64" y="161.92500000000007" width="91.42999999999999" height="10.86499999999995" fill="#c5bba1" stroke="#433a2d"/>
+<rect x="320.64" y="151.06000000000006" width="91.42999999999999" height="10.865000000000023" fill="#c5bba1" stroke="#433a2d"/>
+<rect x="320.64" y="140.19499999999994" width="91.42999999999999" height="10.865000000000023" fill="#c5bba1" stroke="#433a2d"/>
+<rect x="320.64" y="129.32999999999993" width="91.42999999999999" height="10.865000000000023" fill="#c5bba1" stroke="#433a2d"/>
+<rect x="320.64" y="118.46500000000003" width="91.42999999999999" height="10.86499999999995" fill="#c5bba1" stroke="#433a2d"/>
+<rect x="320.64" y="107.60000000000002" width="91.42999999999999" height="10.865000000000023" fill="#c5bba1" stroke="#433a2d"/>
+<rect x="320.64" y="96.73500000000001" width="91.42999999999999" height="10.86499999999995" fill="#c5bba1" stroke="#433a2d"/>
+<path d="M 320.64 53.889999999999986 L 412.07 53.889999999999986" fill="none" stroke="#433a2d" stroke-width="4" />
+<path d="M278 845.6 L278 673.4 L269.8 575 L190.26 514.3199999999999 L190.26 428.63 L227.98000000000002 424.53000000000003 L227.98000000000002 324.90000000000003 L364.92 324.90000000000003 L364.92 64.95999999999992" fill="none" stroke="#28574e" stroke-width="3" stroke-dasharray="7 4" marker-end="url(#arr)"/>
+<text x="132.45000000000002" y="543.4300000000001" text-anchor="middle" fill="#433a2d" font-size="12">Личные</text>
+<text x="132.45000000000002" y="559.01" text-anchor="middle" fill="#433a2d" font-size="12">покои ↑</text>
+<text x="307.11" y="477.42" text-anchor="middle" fill="#433a2d" font-size="13">прилавок</text>
+<text x="265.7" y="584.02" text-anchor="middle" fill="#433a2d" font-size="17">торговый зал</text>
+<text x="217.32" y="197.8" text-anchor="middle" fill="#433a2d" font-size="17">задняя</text>
+<text x="217.32" y="218.3" text-anchor="middle" fill="#433a2d" font-size="17">комната</text>
+<text x="367.78999999999996" y="344.58000000000004" text-anchor="middle" fill="#433a2d" font-size="12">площадка</text>
+<text x="278.82" y="728.34" text-anchor="middle" fill="#433a2d" font-size="14">крыльцо</text>
+<text x="363.28" y="42.40999999999997" text-anchor="middle" fill="#433a2d" font-size="14">к Моране</text>
+<text x="481" y="107" text-anchor="start" fill="#433a2d" font-size="19">Разрез · от перегородки к погребу</text>
+<text x="482" y="131" text-anchor="start" fill="#433a2d" font-size="13">Боковой вход на площадку — до первого подступенка.</text>
+<path d="M485 202.2 L580.76 202.2 L580.76 209.76 L591.89 209.76 L591.89 217.32 L603.02 217.32 L603.02 224.88 L614.15 224.88 L614.15 232.44 L625.28 232.44 L625.28 240 L636.41 240 L636.41 247.56 L647.54 247.56 L647.54 255.12 L658.6700000000001 255.12 L658.6700000000001 262.68 L669.8000000000001 262.68 L669.8000000000001 270.24 L680.9300000000001 270.24 L680.9300000000001 277.8 L692.0600000000001 277.8 L692.0600000000001 285.36 L703.1899999999999 285.36 L703.1899999999999 292.92 L714.3199999999999 292.92 L714.3199999999999 300.48 L725.45 300.48 L725.45 308.04 L736.58 308.04 L736.58 315.6 L747.71 315.6 L747.71 323.15999999999997 L758.84 323.15999999999997 L758.84 330.72 L769.97 330.72 L813.86 330.72" fill="none" stroke="#96612e" stroke-width="4" />
+<path d="M485 240 L813.86 240" fill="none" stroke="#aa9c7d" stroke-width="1" stroke-dasharray="3 3"/>
+<path d="M813.86 330.72 L813.86 238.32" fill="none" stroke="#433a2d" stroke-width="4" />
+<text x="485" y="185" text-anchor="start" fill="#433a2d" font-size="13">+0,90</text>
+<text x="747" y="357" text-anchor="start" fill="#433a2d" font-size="13">−2,16</text>
+<text x="477" y="382" text-anchor="start" fill="#433a2d" font-size="15">2,28 м от перегородки до начала спуска</text>
+<text x="477" y="407" text-anchor="start" fill="#433a2d" font-size="15">17 ступеней · подъём 0,18 м · проступь 0,265 м</text>
+<text x="475" y="468" text-anchor="start" fill="#433a2d" font-size="20">Почему здесь есть поворот</text>
+<text x="476" y="497" text-anchor="start" fill="#433a2d" font-size="13">Выдвинутый ящик не открывается над провалом.</text>
+<text x="476" y="519" text-anchor="start" fill="#433a2d" font-size="13">За спиной продавца — ровный пол и стенка шкафа.</text>
+<text x="476" y="541" text-anchor="start" fill="#433a2d" font-size="13">Путь в погреб начинается из рабочей комнаты,</text>
+<text x="476" y="563" text-anchor="start" fill="#433a2d" font-size="13">а домашняя лестница остаётся закрытой со стороны зала.</text>
+<text x="476" y="628" text-anchor="start" fill="#433a2d" font-size="12">Обмер игровой модели, не историческая реконструкция.</text>
+<text x="476" y="649" text-anchor="start" fill="#433a2d" font-size="12">Источник координат: linden-house/plan.ts.</text>
+<path d="M 480 698 h 123" fill="none" stroke="#433a2d" stroke-width="2" />
+<path d="M 480 693 v 10" fill="none" stroke="#433a2d" stroke-width="2" />
+<text x="480" y="721" text-anchor="middle" fill="#433a2d" font-size="12">0</text>
+<path d="M 521 693 v 10" fill="none" stroke="#433a2d" stroke-width="2" />
+<text x="521" y="721" text-anchor="middle" fill="#433a2d" font-size="12">1</text>
+<path d="M 562 693 v 10" fill="none" stroke="#433a2d" stroke-width="2" />
+<text x="562" y="721" text-anchor="middle" fill="#433a2d" font-size="12">2</text>
+<path d="M 603 693 v 10" fill="none" stroke="#433a2d" stroke-width="2" />
+<text x="603" y="721" text-anchor="middle" fill="#433a2d" font-size="12">3 м</text></g></svg>

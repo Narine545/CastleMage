@@ -10,21 +10,21 @@ export const gateZ = -35.8,
   radius = 0.24,
   floor = 0.9,
   eye = 1.61;
-export const shell = { left: -4.45, right: 3.45, end: 11.8, eave: 6.65, ceiling: 4.52 };
-export const sill = { x: -0.91, z: 0.04, width: 1.82, spring: 3.07 };
+export const shell = { left: -4.45, right: 3.45, end: 14.98, eave: 6.65, ceiling: 4.52 };
+export const sill = { x: -0.91, z: 0.264, inset: 0.047, width: 1.82, spring: 3.07 };
 export const steps = { front: -3.42, run: 0.38, count: 6, rise: 0.15 };
 export const down = {
   left: 1.04,
   right: 3.27,
-  start: 6.98,
+  start: 10.16,
   run: 0.265,
   count: 17,
   rise: 0.18,
-  door: 12.53,
+  door: 15.71,
 };
 export const up = { x: -4.15, width: 1.46, start: 1.64, run: 0.285, count: 21 };
 export const counter = { left: -1.32, right: 3.18, front: 5.08, back: 5.96 };
-export const vault = { front: 10.76, spring: -0.02, rise: 0.61 };
+export const vault = { front: 13.94, spring: -0.02, rise: 0.61 };
 export const footZ = down.start + down.run * down.count,
   bottom = floor - down.rise * down.count;
 export const trailHalf = (z: number) => 1.67 + 0.13 * Math.sin(z * 0.31) + 0.07 * Math.sin(z * 0.83);
@@ -48,8 +48,8 @@ export const stairY = (z: number) =>
 export type Walker = { x: number; z: number; yaw: number; pitch: number };
 export type DoorState = { angle: number; open: boolean };
 export function doorDistance(x: number, z: number, angle: number) {
-  const dx = x - sill.x,
-    dz = z - sill.z,
+  const dx = x - (sill.x + sill.inset * Math.sin(angle)),
+    dz = z - (sill.z - sill.inset * Math.cos(angle)),
     co = Math.cos(angle),
     si = Math.sin(angle),
     along = Math.max(0, Math.min(sill.width, dx * co + dz * si));
@@ -57,14 +57,35 @@ export function doorDistance(x: number, z: number, angle: number) {
 }
 const rect = (x: number, z: number, x0: number, x1: number, z0: number, z1: number) =>
   x >= x0 && x <= x1 && z >= z0 && z <= z1;
+/** Rear counting/dispensing room and a box stair. The doorway in the crosswall
+ * is NOT aligned with the stair. Enter the level landing through its west flank. */
+export const service = { wall: 7.88, lo: -1.96, hi: -0.51, side: 1.04, opening: 8.28, endOpening: 9.8 };
 export const furniture = [
   [counter.left, counter.right, counter.front, counter.back],
   [up.x - 0.14, up.x + up.width + 0.09, up.start - 0.1, 8.37],
-  [2.94, 3.46, 0.79, 4.58],
-  [-4.46, -1.38, 10.85, 11.8],
-  [-4.42, -3.38, 8.67, 10.3],
-  [down.left - 0.1, down.left + 0.03, down.start + 0.02, shell.end],
+  [2.86, 3.46, 0.8, 4.58], // selling-room bottles
+  [-4.22, service.lo, service.wall - 0.1, service.wall + 0.1],
+  [service.hi, 3.46, service.wall - 0.1, service.wall + 0.1],
+  [0.12, 3.07, 7.05, 7.83], // gilt dispensing cabinet
+  [service.side - 0.095, service.side + 0.095, service.wall, service.opening],
+  [service.side - 0.095, service.side + 0.095, service.endOpening, down.door],
+  [-4.24, -3.12, 10.32, 13.0], // distilling bench
+  [-2.17, 0.79, 14.04, 14.91],
+  [-3.93, -2.4, 14.13, 14.88], // herb cupboard
 ] as const;
+// Test plant footprints including the caps/blades, not just cluster origins.
+export function plantingClear(x: number, z: number, margin: number) {
+  const h = inHouse(x, z);
+  return (
+    Math.abs(x) > trailHalf(z) + margin &&
+    !(h.x > -8.6 - margin && h.x < 7.55 + margin && h.z > -2.62 - margin && h.z < down.door + margin) &&
+    !(
+      Math.abs(h.x - stepCenter(h.z)) < stepHalf(h.z) + margin + 0.32 &&
+      h.z > steps.front - margin - 0.55 &&
+      h.z < 0.7
+    )
+  );
+}
 export function support(wx: number, wz: number, angle: number): number | null {
   const { x, z } = inHouse(wx, wz),
     r = radius;
@@ -86,7 +107,7 @@ export function support(wx: number, wz: number, angle: number): number | null {
   if (
     z >= 0.32 &&
     !rect(x, z, shell.left + 0.12 + r, shell.right - 0.12 - r, -1, shell.end - 0.13 - r) &&
-    !rect(x, z, down.left + r, down.right - r, footZ - 0.4, down.door - r - 0.07)
+    !rect(x, z, down.left + r, down.right - r, down.start + 0.01, down.door - r - 0.07)
   )
     return null;
   if (furniture.some(([a, b, c, d]) => rect(x, z, a - r, b + r, c - r, d + r))) return null;
@@ -120,7 +141,7 @@ export function swing(p: Walker, d: DoorState, dt: number) {
     d.angle + Math.sign(target - d.angle) * Math.min(Math.abs(target - d.angle), Math.min(dt, 0.08) * 2.05);
   if (doorDistance(q.x, q.z, next) >= radius + 0.075) d.angle = next;
 }
-export type Action = 'open' | 'close' | 'cellar' | null;
+export type Action = 'open' | 'close' | 'cellar' | 'private' | null;
 export function actionAt(p: Walker, d: DoorState): Action {
   const q = inHouse(p.x, p.z),
     yaw = p.yaw - YAW;
@@ -132,6 +153,7 @@ export function actionAt(p: Walker, d: DoorState): Action {
   }
   if (q.z > footZ - 0.26 && q.x > down.left + radius && near((down.left + down.right) / 2, down.door, 1.53))
     return 'cellar';
+  if (q.z < up.start + 0.05 && near(up.x + up.width * 0.68, up.start, 1.35)) return 'private';
   if (q.z < 2.48 && near(sill.x + 1.48 * Math.cos(d.angle), sill.z + 1.48 * Math.sin(d.angle), 1.92))
     return d.open ? 'close' : 'open';
   return null;

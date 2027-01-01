@@ -1,0 +1,14 @@
+{
+  "host": "Narine545/Lacurada",
+  "ref": "9236e25930d0849f65437178f68b75df10ace6f0",
+  "originalFiles": 622,
+  "changedExisting": [
+    "src/main.ts",
+    "tests/shop-approach.spec.mjs",
+    "vite.config.ts"
+  ],
+  "missingOriginal": [],
+  "addedSourceAndAssets": 60,
+  "assetBytes": 2863110,
+  "assetCount": 42
+}

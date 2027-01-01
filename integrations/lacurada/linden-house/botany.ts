@@ -1,5 +1,5 @@
 import { type Paint, type V, type Pig, Ink, TAU, plus, mix, norm, tint, random } from './geometry';
-import { soil, trailHalf, trailY, inHouse, gateZ, stepCenter, stepHalf } from './plan';
+import { soil, trailHalf, trailY, inHouse, gateZ, plantingClear } from './plan';
 const gold = 2.39996;
 /** Fold one spray along its midrib. Its bent, lit surface and darker foot are
  * shared by fir needles, lime fans and individual fern fronds. Not camera cards. */
@@ -288,6 +288,7 @@ export function woodlands(lot: (z: number) => Paint) {
   function plant(x: number, z: number, h: number, r: number, k: 'pine' | 'lime', near: boolean) {
     const q = inHouse(x, z);
     if (q.x > -9.7 && q.x < 9.4 && q.z > -5 && q.z < 16.1) return;
+    if (z > -11.1 && z < -1.0 && x > 1.2 && x < 7.8) return; // leave a sightline to the loggia
     if (used.some((p) => Math.hypot(p.x - x, p.z - z) < (near ? 2.9 : 3.3))) return;
     used.push({ x, z });
     tree(lot(z), x, z, h, r, k, rand, near);
@@ -317,13 +318,7 @@ export function woodlands(lot: (z: number) => Paint) {
       near,
     );
   }
-  const meadow = (x: number, z: number) => {
-    const q = inHouse(x, z);
-    return (
-      !(q.x > -8.6 && q.x < 7.5 && q.z > -0.89 && q.z < 13) &&
-      !(Math.abs(q.x - stepCenter(q.z)) < stepHalf(q.z) + 0.29 && q.z > -4.8 && q.z < 1)
-    );
-  };
+  const meadow = (x: number, z: number) => plantingClear(x, z, 0.36);
   for (let i = 0; i < 5750; i++) {
     const z = -43 + rand() * 69,
       side = rand() < 0.5 ? -1 : 1,
@@ -373,6 +368,7 @@ export function woodlands(lot: (z: number) => Paint) {
     for (let j = 0; j < 1 + (i % 3); j++) {
       const xx = x + j * 0.17,
         zz = z + rand() * 0.28;
+      if (!plantingClear(xx, zz, 0.35)) continue;
       mushroom(lot(z), xx, soil(xx, zz) - 0.02, zz, 0.16 + rand() * 0.27, rand);
     }
   }
@@ -478,7 +474,7 @@ export function woodlands(lot: (z: number) => Paint) {
       }
     }
   }
-  seal(lot(-40));
+  portalFrame(lot(-40));
   // The Verge's layered skyline, here all wooded ridges: no ruins or distant destination.
   const ridge = fixed('ridge:plain');
   for (let layer = 0; layer < 2; layer++) {
@@ -543,9 +539,8 @@ export function woodlands(lot: (z: number) => Paint) {
     }
   }
 }
-function seal(p: Paint) {
+export function portalFrame(p: Paint) {
   const b = p('out:rock'),
-    band = p('out:plain'),
     x = 0,
     z = gateZ,
     y = trailY(z),
@@ -558,45 +553,30 @@ function seal(p: Paint) {
         y + (h / 5) * (j + 0.5),
         z,
         0.55 + (j === 0 ? 0.24 : 0),
-        h / 5 - 0.012,
+        h / 5,
         0.7,
         0xd7cfad,
       );
     b.box(sign * (r + 0.23), y + h - 0.06, z, 0.73, 0.18, 0.85, 0xdee0c1);
   }
   const pt = (a: number, R: number, d: number): V => [Math.cos(a) * R, y + h + Math.sin(a) * R, z + d];
-  // An unbroken bedding ring behind the individual voussoirs. Looking up
-  // between two keys must reveal lime mortar, not a slit of bright sky.
-  for (let i = 0; i < 32; i++) {
-    const a = (Math.PI * i) / 32,
-      v = (Math.PI * (i + 1)) / 32;
-    b.quad(
-      pt(a, r + 0.004, 0.309),
-      pt(v, r + 0.004, 0.309),
-      pt(v, r + 0.46, 0.309),
-      pt(a, r + 0.46, 0.309),
-      0x837e68,
-      0.39,
-      0.46,
-      [0, 0, 1],
-    );
+  // Bonded voussoirs: one contiguous facet for each block and a narrow
+  // mortar sector all the way from intrados to extrados, front to back.
+  // Exactly coincident ENDPOINTS (not overlapping faces). Both springers bear on a solid pier.
+  const n = 19,
+    depth = 0.36;
+  function segment(a: number, v: number, R: number, m: V) {
+    b.quad(pt(a, r, depth), pt(v, r, depth), pt(v, R, depth), pt(a, R, depth), m, 0.6, 0.45, [0, 0, 1]);
+    b.quad(pt(a, R, -depth), pt(v, R, -depth), pt(v, r, -depth), pt(a, r, -depth), m, 0.6, 0.45, [0, 0, -1]);
+    b.quad(pt(a, r, -depth), pt(v, r, -depth), pt(v, r, depth), pt(a, r, depth), tint(m, 0.87));
+    b.quad(pt(a, R, depth), pt(v, R, depth), pt(v, R, -depth), pt(a, R, -depth), m);
   }
-  for (let i = 0; i < 19; i++) {
-    const a = (i / 19) * Math.PI + 0.005,
-      f = ((i + 1) / 19) * Math.PI - 0.005,
-      R = r + (i === 9 ? 0.76 : 0.47);
-    b.quad(
-      pt(a, r, 0.36),
-      pt(f, r, 0.36),
-      pt(f, R, 0.36),
-      pt(a, R, 0.36),
-      tint(0xdedcc3, 0.84 + 0.1 * Math.cos(i)),
-      1,
-      0.45,
-      [0, 0, 1],
-    );
-    b.quad(pt(a, r, -0.36), pt(a, r, 0.36), pt(f, r, 0.36), pt(f, r, -0.36), 0xa9a997);
-    b.quad(pt(a, R, 0.36), pt(f, R, 0.36), pt(f, R, -0.36), pt(a, R, -0.36), 0xcecaab);
+  for (let i = 0; i < n; i++) {
+    const a = (i * Math.PI) / n,
+      v = ((i + 1) * Math.PI) / n,
+      R = r + 0.47;
+    segment(a, v - 0.009, R, tint(0xdedcc3, 0.85 + 0.11 * Math.cos(i)));
+    segment(v - 0.009, v, R, tint(0x807f70));
   }
   const seal = p('gate:plain'),
     top = y + h + r;
@@ -614,30 +594,10 @@ function seal(p: Paint) {
       pts.map((v) => [(v[0] + r) / (2 * r), (v[1] - y) / (top - y)]),
     );
   }
-  q([-r, y, z], [r, y, z], [r, y + h, z], [-r, y + h, z]);
+  q([-r, y - 0.32, z], [r, y - 0.32, z], [r, y + h, z], [-r, y + h, z]);
   for (let i = 0; i < 24; i++) {
-    const a = pt((i * Math.PI) / 24, r, 0),
-      v = pt(((i + 1) * Math.PI) / 24, r, 0);
+    const a = pt((i * Math.PI) / 24, r + 0.025, 0),
+      v = pt(((i + 1) * Math.PI) / 24, r + 0.025, 0);
     q([v[0], y + h, z], [a[0], y + h, z], a, v);
   }
-  // A recessed brass seal, rather than a prompt or trigger.
-  const cy = y + 1.88;
-  for (let j = 0; j < 2; j++) {
-    const R = 0.4 + j * 0.12;
-    for (let i = 0; i < 32; i++) {
-      const u = (i * TAU) / 32,
-        v = ((i + 1) * TAU) / 32;
-      band.tube(
-        [R * Math.cos(u), cy + R * Math.sin(u), z + 0.026],
-        [R * Math.cos(v), cy + R * Math.sin(v), z + 0.026],
-        0.014,
-        0.014,
-        0xc9b68c,
-        4,
-      );
-    }
-  }
-  band.beam([0, cy - 0.29, z + 0.03], [0, cy + 0.29, z + 0.03], 0.035, 0.035, 0xd4c498);
-  for (const s of [-1, 1])
-    band.beam([0, cy - 0.13, z + 0.03], [s * 0.2, cy + 0.1, z + 0.03], 0.025, 0.025, 0xd4c498);
 }

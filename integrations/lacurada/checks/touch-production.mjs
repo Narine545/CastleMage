@@ -42,6 +42,9 @@ try {
     }),
   );
   await p.goto(new URL('./', base).href, { waitUntil: 'domcontentloaded' });
+  await p.locator('#startVisit').tap();
+  await p.locator('#skipPrologue').tap();
+  await p.waitForSelector('#frontDoor', { state: 'hidden', timeout: 95000 });
   await p.waitForSelector('.linden-status:empty', { state: 'attached', timeout: 90000 });
   await p.waitForSelector('[data-key="KeyW"]', { state: 'visible' });
   assert.equal(await p.evaluate(() => typeof window.__lindenWalk), 'undefined');
@@ -63,20 +66,26 @@ try {
   await use.tap();
   await p.waitForFunction(() => document.querySelector('.linden-use').textContent.includes('Прикрыть'));
   console.log('touch walked from spawn to the door; tap changed hinge target, no storage');
-  await p.goto(new URL('?table', base).href, { waitUntil: 'domcontentloaded' });
-  await p.waitForSelector('#visitBegin', { timeout: 90000 });
+  await p.locator('[data-menu]').tap();
+  assert.equal(await p.locator('#startVisit').innerText(), 'Продолжить путь');
+  await p.locator('#frontSettings').tap();
+  await p.locator('[data-walk-preset]').selectOption('psx360');
+  await p.locator('#frontBack').tap();
+  await p.locator('#startVisit').tap();
+  await p.waitForSelector('#frontDoor', { state: 'hidden' });
+  assert.equal(await p.locator('.linden-tools select').inputValue(), 'psx');
   const startup = urls.filter((i) => /^(dubious|room)[-.]/.test(i.file));
-  console.log('production cold preloads', startup, 'errors', errors);
+  console.log('native front door resources', startup, 'errors', errors);
   assert.deepEqual(errors, []);
   if (output)
     await writeFile(
       output,
       JSON.stringify(
         {
-          touch: 'spawn → open shop',
+          touch: 'title → prologue → real touch walk → open shop → native settings → resume',
           privateStorage: true,
           debugGlobals: false,
-          tablePreload: startup,
+          frontResources: startup,
           errors,
         },
         null,

@@ -8,6 +8,9 @@ import {
   bottom,
   down,
   counter,
+  service,
+  plantingClear,
+  stepCenter,
   steps,
   gateZ,
   homeToWorld,
@@ -46,7 +49,9 @@ test('one continuous route: spawn, splayed steps, door leaf, shop, left end of c
   local(p, 0, 3, d.angle);
   local(p, -2.07, 4.25, d.angle);
   local(p, -2.07, 6.49, d.angle);
-  local(p, 2.14, 6.49, d.angle);
+  local(p, -1.22, 6.54, d.angle);
+  local(p, -1.22, 9.04, d.angle);
+  local(p, 2.14, 9.04, d.angle);
   assert.equal(support(p.x, p.z, d.angle), floor);
   p.yaw = YAW;
   let h = floor;
@@ -59,7 +64,9 @@ test('one continuous route: spawn, splayed steps, door leaf, shop, left end of c
   local(p, 2.14, down.door - 0.38, d.angle);
   assert.equal(h, bottom);
   assert.equal(actionAt(p, d), 'cellar');
-  local(p, 2.14, 6.54, d.angle);
+  local(p, 2.14, 9.04, d.angle);
+  local(p, -1.22, 9.04, d.angle);
+  local(p, -1.22, 6.59, d.angle);
   assert.equal(support(p.x, p.z, d.angle), floor);
 });
 test('decorative seal and continuous banks are solid and have no use targets; vegetation has an unplanted path core', () => {
@@ -93,14 +100,14 @@ test('counter, lower gate to private rooms and stairwell cheeks block crossing f
     [0, counter.front + 0.21],
     [-3.39, 1.65],
     [1.02, 8.25],
-    [-3.91, 9.4],
+    [-3.91, 11.4],
     [3.2, 3.2],
   ]) {
     const q = pos(x, z);
     assert.equal(support(q.x, q.z, a), null);
   }
-  const p = pos(0.46, 9.2);
-  const q = pos(2.2, 9.2);
+  const p = pos(0.46, 11.29);
+  const q = pos(2.2, 11.29);
   walk(p, q.x - p.x, q.z - p.z, a);
   assert.ok(inHouse(p.x, p.z).x < down.left);
   assert.equal(support(p.x, p.z, a), floor);
@@ -120,4 +127,26 @@ test('all three prints are distinct; world and survey agree to submillimetre pre
       r = inHouse(q.x, q.z);
     assert.ok(Math.hypot(r.x - x, r.z - z) < 0.0001);
   }
+});
+
+test('a backward step from a drawer cannot drop the walker into a stair; accessible side landing', () => {
+  for (const x of [-0.22, 0.4, 1.2, 2.3, 2.88]) {
+    const p = pos(x, counter.back + 0.35);
+    const q = homeToWorld(x, down.start + 2);
+    walk(p, q.x - p.x, q.z - p.z, 1.6);
+    assert.equal(support(p.x, p.z, 1.6), floor);
+    assert.ok(inHouse(p.x, p.z).z < service.wall);
+  }
+  assert.ok(down.start - service.wall > 2);
+  assert.ok(service.endOpening - service.opening > 1.35);
+  for (let i = 0; i < steps.count; i++) {
+    const z = steps.front + (i + 0.5) * steps.run,
+      w = homeToWorld(stepCenter(z), z);
+    assert.equal(plantingClear(w.x, w.z, 0.25), false);
+  }
+});
+test('locked private gate has its own close-range response, not a second destination', () => {
+  const d = { open: true, angle: 1.6 };
+  assert.equal(actionAt(pos(-3.36, 1.02), d), 'private');
+  assert.notEqual(actionAt(pos(-1.86, 3.8), d), 'private');
 });

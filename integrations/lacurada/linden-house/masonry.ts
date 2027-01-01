@@ -87,32 +87,10 @@ export function wall(
         B = bounds(h, b);
       skin([A[0], B[0]]);
       low = [A[1], B[1]];
-      ext.quad(f(a, A[1], 0), f(b, B[1], 0), f(b, B[1], thickness), f(a, A[1], thickness), 0xa7a18b);
-      if (h.circle)
-        ext.quad(f(a, A[0], 0), f(b, B[0], 0), f(b, B[0], thickness), f(a, A[0], thickness), 0xc4b79b);
     }
     skin([top(a), top(b)]);
   }
   for (const h of holes) {
-    if (!h.circle) {
-      for (const s of [-1, 1]) {
-        const x = h.x + h.r * s;
-        ext.quad(
-          f(x, h.foot, 0),
-          f(x, h.spring, 0),
-          f(x, h.spring, thickness),
-          f(x, h.foot, thickness),
-          0xcbb99b,
-        );
-      }
-      ext.quad(
-        f(h.x - h.r, h.foot, 0),
-        f(h.x + h.r, h.foot, 0),
-        f(h.x + h.r, h.foot, thickness),
-        f(h.x - h.r, h.foot, thickness),
-        0xdfcdae,
-      );
-    }
     dressOpening(p, f, h, thickness);
   }
 }
@@ -151,53 +129,129 @@ function dressOpening(p: Paint, f: Frame, h: Opening, t: number) {
     W = h.door ? 0.216 : Math.min(0.115, r * 0.25),
     c: V = [1.62, 1.56, 1.38],
     d = t * 0.51;
-  archRing(stone, f, x, spring, r, W, -0.104, 0.075, c, h.circle, h.circle ? 20 : h.door ? 15 : 11);
-  if (!h.circle) {
-    for (const s of [-1, 1])
-      for (let y = foot; y < spring - 0.001; y += 0.36) {
-        const hi = Math.min(spring, y + 0.36);
-        stone.beam(f(x + s * (r + W / 2), y + 0.006, -0.01), f(x + s * (r + W / 2), hi, -0.01), W, 0.21, c);
-      }
-    stone.beam(
-      f(x - r - W - 0.062, foot - 0.033, -0.034),
-      f(x + r + W + 0.062, foot - 0.033, -0.034),
-      0.14,
-      0.29,
-      c,
-    );
-  }
-  if (h.door) {
-    // The rebated stop is on the weather side; the leaf opens away from it.
-    archRing(wood, f, x, spring, r - 0.065, 0.077, -0.067, -0.03, 0xa88357, false, 24);
-    for (const sign of [-1, 1])
-      wood.beam(
-        f(x + sign * (r - 0.024), foot, -0.049),
-        f(x + sign * (r - 0.024), spring, -0.049),
-        0.078,
-        0.04,
-        0xaa8662,
+  // The casing OWNS the cut, from outside arris to indoor return. Sweep
+  // one closed profile through both uprights and the arch; no second plaster
+  // soffit, no stone boxes sharing a plane with the wall or the glazing bead.
+  type Seat = [number, number]; // radius, reveal depth
+  const profile: Seat[] = [
+    [r + W - 0.025, -0.079],
+    [r + W - 0.008, -0.063],
+    [r + W, 0.016],
+    [r + W, t - 0.022],
+    [r + W * 0.64, t + 0.034],
+    [r - 0.012, t + 0.034],
+    [r - 0.022, t + 0.022],
+    [r - 0.022, t * 0.7],
+    [r - 0.026, t * 0.6],
+    [r - 0.026, t * 0.34],
+    [r - 0.017, 0.015],
+    [r - 0.013, -0.057],
+    [r + 0.009, -0.079],
+  ];
+  // Only rim sides whose surface is visible (incl. both ends inside the wall).
+  function course(path: (radius: number, depth: number, end: boolean) => V, k: number) {
+    for (let j = 0; j < profile.length; j++) {
+      const A = profile[j],
+        B = profile[(j + 1) % profile.length];
+      const a = path(...A, false),
+        b = path(...A, true),
+        v = path(...B, true),
+        d = path(...B, false);
+      stone.quad(
+        a,
+        b,
+        v,
+        d,
+        tint(c, (0.93 + 0.05 * Math.sin(k * 2.8)) * (j === 8 ? 0.83 : 1)),
+        Math.hypot(...minus(a, b)) / 0.66,
+        Math.max(0.09, Math.hypot(...minus(a, d)) / 0.63),
       );
-    return;
-  }
-  // Sunlit casements look out into the same woods. The upper storey's glass
-  // is bottle-green crown glass, not a view into an unfurnished roof void.
-  const inside = p('pane:plain'),
-    glaze = (u: number, v: number): V => f(u, v, d + 0.014);
-  if (!h.clear) {
-    for (let i = 0; i < 16; i++) {
-      const a = x - r * Math.cos((i * Math.PI) / 16),
-        b = x - r * Math.cos(((i + 1) * Math.PI) / 16),
-        A = bounds(h, a),
-        B = bounds(h, b),
-        col = tint(h.circle ? 0x518483 : 0x709295, 0.86 + 0.13 * Math.sin(i * 0.68));
-      inside.quad(glaze(a, A[0]), glaze(b, B[0]), glaze(b, B[1]), glaze(a, A[1]), col, 1, 1, outward(f));
     }
   }
+  function bay(fn: (R: number, z: number, t: number) => V, start: number, end: number, i: number) {
+    const joint = end - (end - start) * 0.039;
+    course((R, z, k) => fn(R, z, k ? joint : start), i);
+    course((R, z, k) => fn(R, z, k ? end : joint), i + 0.65);
+  }
+  const parts = h.circle ? 36 : 32;
+  for (let i = 0; i < parts; i++)
+    bay(
+      (R, z, a) => f(x + R * Math.cos(a), spring + R * Math.sin(a), z),
+      (i * (h.circle ? TAU : Math.PI)) / parts,
+      ((i + 1) * (h.circle ? TAU : Math.PI)) / parts,
+      Math.floor(i / 2),
+    );
+  if (!h.circle) {
+    for (const sign of [-1, 1]) {
+      const count = Math.ceil((spring - foot) / 0.36);
+      for (let i = 0; i < count; i++)
+        bay(
+          (R, z, y) => f(x + sign * R, y, z),
+          foot + ((spring - foot) * i) / count,
+          foot + ((spring - foot) * (i + 1)) / count,
+          i + sign,
+        );
+    }
+    // The top of the sill sits ABOVE the cut, the return overhangs both skins.
+    const y = foot + (h.door ? 0.002 : 0.026),
+      a = x - r - W * 0.68,
+      b = x + r + W * 0.68;
+    stone.quad(
+      f(a, y, -0.085),
+      f(b, y, -0.085),
+      f(b, y, t + 0.039),
+      f(a, y, t + 0.039),
+      c,
+      1,
+      0.35,
+      [0, 1, 0],
+    );
+    for (const z of [-0.085, t + 0.039])
+      stone.quad(f(a, y - 0.083, z), f(b, y - 0.083, z), f(b, y, z), f(a, y, z), c, 1, 0.2);
+  }
+  if (h.door) {
+    // A continuous rabbet covers the running clearance behind the exterior
+    // arch. Hinge pin is on the ROOM side, clear of this stationary stop.
+    const outR = r - 0.02,
+      inR = r - 0.088,
+      z = 0.132,
+      face = 0.164;
+    for (let i = 0; i < 40; i++) {
+      const pt = (j: number, R: number, d: number) =>
+        f(x + R * Math.cos((j * Math.PI) / 40), spring + R * Math.sin((j * Math.PI) / 40), d);
+      for (const dep of [z, face])
+        wood.quad(pt(i, inR, dep), pt(i + 1, inR, dep), pt(i + 1, outR, dep), pt(i, outR, dep), 0xc9a47a);
+      wood.quad(pt(i, inR, z), pt(i + 1, inR, z), pt(i + 1, inR, face), pt(i, inR, face), 0xab875b);
+    }
+    for (const sg of [-1, 1]) {
+      const a = x + sg * inR,
+        b = x + sg * outR;
+      for (const dep of [z, face])
+        wood.quad(f(a, foot, dep), f(b, foot, dep), f(b, spring, dep), f(a, spring, dep), 0xc9a47a);
+      wood.quad(f(a, foot, z), f(a, spring, z), f(a, spring, face), f(a, foot, face), 0xab875b);
+    }
+    return;
+  }
+  const inside = p('pane:plain'),
+    glaze = (u: number, v: number): V => f(u, v, d + 0.012);
+  if (!h.clear)
+    for (let i = 0; i < 32; i++) {
+      const a = x - r * Math.cos((i * Math.PI) / 32),
+        b = x - r * Math.cos(((i + 1) * Math.PI) / 32),
+        A = bounds(h, a),
+        B = bounds(h, b);
+      inside.quad(
+        glaze(a, A[0]),
+        glaze(b, B[0]),
+        glaze(b, B[1]),
+        glaze(a, A[1]),
+        tint(h.circle ? 0x50827f : 0x729799, 0.9 + 0.06 * Math.cos(i * 0.63)),
+      );
+    }
   const munt = (a: V, b: V, w = 0.035) => wood.tube(a, b, w, w, 0xe2af68, 7);
-  archRing(wood, f, x, spring, r - 0.039, 0.045, d - 0.038, d + 0.046, 0xb68b55, h.circle, 20);
+  archRing(wood, f, x, spring, r - 0.064, 0.029, d - 0.032, d + 0.034, 0xb68b55, h.circle, 20);
   if (!h.circle)
-    for (const s of [-1, 1])
-      munt(f(x + s * (r - 0.028), foot, d), f(x + s * (r - 0.028), spring, d), 0.029);
+    for (const s of [-1, 1]) munt(f(x + s * (r - 0.051), foot, d), f(x + s * (r - 0.051), spring, d), 0.029);
   const yy = h.circle ? spring - r : foot;
   munt(f(x, yy, d), f(x, spring + r, d), 0.026);
   munt(f(x - r, spring, d), f(x + r, spring, d), 0.025);

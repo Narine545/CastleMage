@@ -1,18 +1,8 @@
 {
-  "touch": "spawn → open shop",
+  "touch": "title → prologue → real touch walk → open shop → native settings → resume",
   "privateStorage": true,
   "debugGlobals": false,
-  "tablePreload": [
-    {
-      "file": "room-CcJoNLFn.webp",
-      "status": 200,
-      "bytes": 150830
-    },
-    {
-      "file": "dubious-CsUu-Ls-.webp",
-      "status": 200,
-      "bytes": 989278
-    },
+  "frontResources": [
     {
       "file": "room-CcJoNLFn.webp",
       "status": 200,
