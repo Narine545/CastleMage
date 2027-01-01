@@ -14,7 +14,10 @@
     "check:ao": "node tools/check-world-ao.mjs",
     "profile:cloister": "node tools/profile-cloister.mjs",
     "package:windows": "node tools/package-portable.mjs",
-    "size": "node tools/web-size.mjs"
+    "size": "node tools/web-size.mjs",
+    "lacurada:dev": "vite integrations/lacurada --config integrations/lacurada/vite.config.mjs",
+    "lacurada:build": "vite build integrations/lacurada --config integrations/lacurada/vite.config.mjs",
+    "lacurada:test": "node --test integrations/lacurada/checks/*.test.mjs"
   },
   "repository": {
     "type": "git",

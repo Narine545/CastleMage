@@ -1,0 +1,23 @@
+{
+  "touch": "spawn → open shop",
+  "privateStorage": true,
+  "debugGlobals": false,
+  "tablePreload": [
+    {
+      "file": "room-CcJoNLFn.webp",
+      "status": 200,
+      "bytes": 150830
+    },
+    {
+      "file": "dubious-CsUu-Ls-.webp",
+      "status": 200,
+      "bytes": 989278
+    },
+    {
+      "file": "room-CcJoNLFn.webp",
+      "status": 200,
+      "bytes": 150830
+    }
+  ],
+  "errors": []
+}
